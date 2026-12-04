@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageColor, ImageOps
 
 from .const import CONTENT_TYPES
+from .icons import render_icon
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number
 
 
@@ -119,6 +120,9 @@ class SceneRenderer:
         prepared = []
         total_bytes = 0
         for layer in scene["layers"]:
+            if "icon" in layer:
+                prepared.append((layer, None, None, None, None))
+                continue
             path = asset_path(self.root, self.directory, layer["source"])
             stat = path.stat()
             total_bytes += stat.st_size
@@ -144,30 +148,37 @@ class SceneRenderer:
             hue = number(layer["hue"])
             saturation = number(layer["saturation"], 0, 100)
             layout = layer["layout"]
-            new_width = round(coordinate(layout["width"], width))
+            if path is None:
+                image = render_icon(layer["icon"], layer["icon_style"])
+            else:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", Image.DecompressionBombWarning)
+                    with path.open("rb") as stream:
+                        raw = stream.read(MAX_FILE_BYTES + 1)
+                    if len(raw) > MAX_FILE_BYTES:
+                        raise ValueError("Image grew beyond the 32 MiB limit")
+                    with Image.open(BytesIO(raw)) as opened:
+                        if opened.format not in {"PNG", "JPEG", "WEBP"} or getattr(
+                            opened, "is_animated", False
+                        ):
+                            raise ValueError(
+                                "Only static PNG, JPEG and WebP images are supported"
+                            )
+                        if opened.width * opened.height > MAX_PIXELS:
+                            raise ValueError("Source image exceeds 16 megapixels")
+                        image = ImageOps.exif_transpose(opened).convert("RGBA")
+            total_pixels += image.width * image.height
+            if total_pixels > 128_000_000:
+                raise ValueError("Decoded scene exceeds 128 megapixels")
+            requested_width = layout["width"]
+            if path is None and requested_width == "auto":
+                new_width = image.width
+            else:
+                new_width = round(coordinate(requested_width, width))
             if not 1 <= new_width <= 4096:
                 raise ValueError(
                     "Resized layer width must be between 1 and 4096 pixels"
                 )
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", Image.DecompressionBombWarning)
-                with path.open("rb") as stream:
-                    raw = stream.read(MAX_FILE_BYTES + 1)
-                if len(raw) > MAX_FILE_BYTES:
-                    raise ValueError("Image grew beyond the 32 MiB limit")
-                with Image.open(BytesIO(raw)) as opened:
-                    if opened.format not in {"PNG", "JPEG", "WEBP"} or getattr(
-                        opened, "is_animated", False
-                    ):
-                        raise ValueError(
-                            "Only static PNG, JPEG and WebP images are supported"
-                        )
-                    if opened.width * opened.height > MAX_PIXELS:
-                        raise ValueError("Source image exceeds 16 megapixels")
-                    total_pixels += opened.width * opened.height
-                    if total_pixels > 128_000_000:
-                        raise ValueError("Decoded scene exceeds 128 megapixels")
-                    image = ImageOps.exif_transpose(opened).convert("RGBA")
             new_height = max(1, round(image.height * new_width / image.width))
             if new_height > 4096 or new_width * new_height > MAX_PIXELS:
                 raise ValueError("Resized layer exceeds dimension/pixel limits")

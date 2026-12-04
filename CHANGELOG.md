@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — Offline icon badges
+
+- Add `icon: mdi:...` layers backed by 7,447 bundled Material Design Icons.
+- Add templated glyph color, size, padding, rotation, background shape/color,
+  rounded corners, borders and independent glyph/background opacity.
+- Reuse layer opacity, hue, saturation, blends, conditions and positioning.
+- Icon badges default to intrinsic size; existing image layout defaults stay intact.
+- Watch icon/style template entities for immediate state-driven rendering.
+- Include offline font/codepoint assets, pinned archive integrity and licenses.
+
 ## 0.2.1 — Prompt state-driven updates
 
 - Automatically track native-condition and Jinja entity/domain dependencies,

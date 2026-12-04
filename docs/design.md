@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.2.1. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.3.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -19,13 +19,16 @@ supported; files are parsed with `yaml.safe_load`, not whole-document templating
   including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
   `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
   helpers. Conditions are checked after layer variables and before image fields.
-- `source`: literal/Jinja local PNG/JPEG/WebP path; required per layer.
+- Each layer has exactly one content field: `source` (local raster path) or `icon`
+  (literal/Jinja `mdi:` name). `icon_style` is only valid on icon layers.
+  Image layer behavior is unchanged.
 - `opacity`: literal/Jinja number 0–1, default 1.
 - `hue`: literal/Jinja rotation in degrees, default 0, modulo 360.
 - `saturation`: literal/Jinja multiplier 0–100, default 1; 0 is grayscale.
 - `blend_mode`: static `normal` (default), `lighten`, `screen`, `multiply`, `add`.
 - `layout`: optional `left`, `top`, `width` as pixel numbers or percentage strings
-  (Jinja allowed); defaults `50%`, `50%`, `100%`. Percentages are relative to
+  (Jinja allowed); defaults `50%`, `50%`, `100%` for images. Icon width defaults to `auto` (native badge size).
+  Percentages are relative to
   canvas dimensions. Width preserves aspect ratio. `anchor` is static `center`
   (default) or `top_left`. Out-of-canvas pixels are clipped; width must round to
   at least one pixel. CSS units other than `%` are not supported.
@@ -125,3 +128,29 @@ removed on cancellation/disconnection or scene unload. No HLS/video feature is
 advertised. Image/camera entity-picture URLs include the frame revision timestamp
 for cards that consume the attribute; the standard image entity also publishes
 its image_last_updated state. Live browser delivery still needs a viewer smoke test.
+
+## Icon badge rendering
+
+`icon_style` defaults: `size: 32`, `padding: 8`, `color: '#ffffff'`, `opacity: 1`,
+`background: '#20252ecc'`, `background_opacity: 1`, `shape: circle`,
+`border_color: '#00000000'`, `border_width: 0`, `border_radius: 8`, `rotation: 0`.
+All values may be Jinja templates. Size is 1–512 pixels; padding is 0–256 pixels,
+so a native square badge is bounded to 1024 pixels per side. Border width is
+0–half the badge side; corner radius is clamped to half the side. Rotation is a
+clockwise, modulo-360 glyph rotation, fitted back into the glyph box.
+
+Glyph and background opacity independently multiply their respective color alpha;
+the layer opacity then multiplies the whole badge's resulting alpha. Border color
+alpha is respected and composited over the background. Shapes are circle,
+rectangle, rounded_rectangle, or none (transparent padding, no background/border).
+Glyph/background/border are anti-aliased before passing through the existing RGBA
+hue/saturation/blend/positioning pipeline, output encoding and cache. Generated
+icon pixels count against the same per-scene decode/resize budget as images.
+
+Pillow uses the bundled MDI 7.4.47 TTF and codepoint map; there are no runtime
+network requests, SVG interpreters or user-supplied font paths. Only map-listed
+mdi names are accepted. Font instances are bounded to 16 cached sizes, guarded
+for concurrent scene workers; metadata is loaded once. Glyph drawing and all
+font/file work run in the executor. Colors/numbers/names are checked after
+resolution; errors retain the last successful scene frame. Bundled notices and
+archive integrity are documented in THIRD_PARTY_NOTICES.md.

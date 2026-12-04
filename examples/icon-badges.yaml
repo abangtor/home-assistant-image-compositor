@@ -1,0 +1,55 @@
+# Native badge sizes are glyph size + 2*padding. No image files required.
+version: 1
+canvas:
+  width: 480
+  height: 180
+  background: '#e6eaf0ff'
+layers:
+  - id: hall_light
+    icon: >-
+      {{ 'mdi:lightbulb-on' if is_state('light.hall', 'on') else 'mdi:lightbulb-off' }}
+    opacity: 0.95
+    icon_style:
+      size: 40
+      padding: 12
+      color: "{{ '#ffcc00' if is_state('light.hall', 'on') else '#aab2bf' }}"
+      opacity: 1
+      background: '#203050'
+      background_opacity: 0.9
+      shape: circle
+    layout: {left: '15%', top: '50%'}
+
+  - id: front_door
+    icon: >-
+      {{ 'mdi:door-open' if is_state('binary_sensor.front_door', 'on') else 'mdi:door-closed' }}
+    icon_style:
+      size: 40
+      padding: 12
+      color: '#ffffff'
+      background: >-
+        {{ '#c84545' if is_state('binary_sensor.front_door', 'on') else '#33805a' }}
+      shape: rounded_rectangle
+      border_radius: 8
+      border_color: '#ffffff'
+      border_width: 2
+    layout: {left: '40%', top: '50%'}
+
+  - id: fan
+    icon: mdi:fan
+    icon_style:
+      size: 40
+      padding: 12
+      background: '#287d9c'
+      rotation: "{{ 45 if is_state('fan.office', 'on') else 0 }}"
+      opacity: "{{ 1 if is_state('fan.office', 'on') else 0.4 }}"
+    layout: {left: '65%', top: '50%'}
+
+  - id: thermometer
+    icon: mdi:thermometer
+    icon_style:
+      size: 40
+      padding: 12
+      color: '#c84545'
+      background: '#ffffff'
+      shape: rectangle
+    layout: {left: '90%', top: '50%'}

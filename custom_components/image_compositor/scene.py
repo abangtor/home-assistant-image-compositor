@@ -37,14 +37,33 @@ LAYOUT = vol.Schema(
     {
         vol.Optional("left", default="50%"): vol.Any(str, int, float),
         vol.Optional("top", default="50%"): vol.Any(str, int, float),
-        vol.Optional("width", default="100%"): vol.Any(str, int, float),
+        vol.Optional("width"): vol.Any(str, int, float),
         vol.Optional("anchor", default="center"): vol.In(["center", "top_left"]),
     }
 )
-LAYER = vol.Schema(
+ICON_STYLE = vol.Schema(
+    {
+        vol.Optional("size", default=32): vol.Any(str, int, float),
+        vol.Optional("padding", default=8): vol.Any(str, int, float),
+        vol.Optional("color", default="#ffffff"): str,
+        vol.Optional("opacity", default=1): vol.Any(str, int, float),
+        vol.Optional("background", default="#20252ecc"): str,
+        vol.Optional("background_opacity", default=1): vol.Any(str, int, float),
+        vol.Optional("shape", default="circle"): str,
+        vol.Optional("border_color", default="#00000000"): str,
+        vol.Optional("border_width", default=0): vol.Any(str, int, float),
+        vol.Optional("border_radius", default=8): vol.Any(str, int, float),
+        vol.Optional("rotation", default=0): vol.Any(str, int, float),
+    }
+)
+
+
+LAYER_FIELDS = vol.Schema(
     {
         vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
-        vol.Required("source"): str,
+        vol.Optional("source"): str,
+        vol.Optional("icon"): str,
+        vol.Optional("icon_style"): ICON_STYLE,
         vol.Optional("variables", default=dict): VARIABLES,
         vol.Optional("conditions", default=list): list,
         vol.Optional("opacity", default=1): vol.Any(str, int, float),
@@ -54,6 +73,21 @@ LAYER = vol.Schema(
         vol.Optional("layout", default=dict): LAYOUT,
     }
 )
+
+
+def validate_layer(value):
+    layer = LAYER_FIELDS(value)
+    if ("source" in layer) == ("icon" in layer):
+        raise vol.Invalid("Each layer needs exactly one of source or icon")
+    if "source" in layer and "icon_style" in layer:
+        raise vol.Invalid("icon_style can only be used with an icon layer")
+    if "icon" in layer:
+        layer.setdefault("icon_style", ICON_STYLE({}))
+    layer["layout"].setdefault("width", "auto" if "icon" in layer else "100%")
+    return layer
+
+
+LAYER = validate_layer
 SCENE = vol.Schema(
     {
         vol.Required("version"): vol.All(int, vol.In([1])),

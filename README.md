@@ -10,6 +10,8 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 
 - YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
 - Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
+- Offline MDI icon badges with dynamic glyphs, colors, backgrounds, borders,
+  rotation and independent glyph/background opacity.
 - CSS-compatible hue rotation (degrees) and saturation multiplier.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
@@ -23,7 +25,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.2.1 is an early functional release.** Tested in the isolated Home Assistant
+**0.3.0 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -87,6 +89,50 @@ Hue rotates the artwork's existing colors, rather than setting an absolute hue.
 Use red overlay artwork as the reference for HA light hue values. For white/color
 mode switching, see the [full adapted floorplan example](examples/floorplan.yaml).
 Do not use these room entities blindly; replace them with your own.
+
+## Icon layers with backgrounds
+
+Icons are native layers, not image URLs. Mix them freely with floorplan images;
+**7,447 MDI icons** (font version 7.4.47) are bundled and rendered entirely offline.
+The icon name and every `icon_style` value can be a HA Jinja template, with the
+same automatic entity/attribute tracking as image layers.
+
+![Examples of rendered icon badges](docs/images/icon-badges.png)
+
+```yaml
+# Add this to your scene's layers list, after the floorplan images.
+- id: hall_icon
+  icon: "{{ 'mdi:lightbulb-on' if is_state('light.hall', 'on') else 'mdi:lightbulb-off' }}"
+  opacity: 0.9                     # Whole badge: glyph + background + border
+  icon_style:
+    size: 32                       # Glyph box in pixels
+    padding: 10                    # Badge becomes 52 × 52 pixels
+    color: "{{ '#ffcc00' if is_state('light.hall', 'on') else '#ffffff' }}"
+    opacity: 1                     # Glyph only
+    background: '#203050cc'         # Color can include its own alpha
+    background_opacity: 0.8         # Multiplies background color alpha
+    shape: rounded_rectangle       # circle, rectangle, rounded_rectangle, none
+    border_radius: 10
+    border_color: '#ffffff80'
+    border_width: 1
+    rotation: 0                    # Clockwise degrees; glyph only
+  layout:
+    left: '25%'
+    top: '40%'
+    anchor: center
+```
+
+Omit `layout.width` to keep a badge at its native size; use a pixel/percentage
+width to scale it. Image layers keep their existing 100%-width default. Colors
+accept CSS color names or `#RRGGBB`/`#RRGGBBAA` strings. `shape: none` draws just the
+glyph, keeping its padding transparent. Layer opacity, hue, saturation, blend
+modes and conditions also work on the complete badge. Use `blend_mode: normal`
+(the default) when a background should cover the floorplan rather than lighten it.
+
+A layer must have **exactly one of `source` or `icon`**. Icons unknown to the bundled
+version produce a useful render error and preserve the last good image. Arbitrary
+SVGs, remote icon lookups and custom icon packs are not supported.
+See [examples/icon-badges.yaml](examples/icon-badges.yaml) for a complete scene.
 
 ### Dashboard
 
@@ -196,4 +242,5 @@ resized layers per render; 1 MiB YAML. Assets and symlinks cannot escape `/confi
 `?version=...` cache busters from source filenames.
 
 See [schema and architecture](docs/design.md), [CONTRIBUTING.md](CONTRIBUTING.md)
-and [CHANGELOG.md](CHANGELOG.md). Licensed under [MIT](LICENSE).
+and [CHANGELOG.md](CHANGELOG.md). Licensed under [MIT](LICENSE); bundled icons retain their
+[upstream licenses](THIRD_PARTY_NOTICES.md).

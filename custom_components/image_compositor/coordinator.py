@@ -49,7 +49,12 @@ async def async_prepare_scene(hass, name):
         )
         layer["conditions"] = configs
         values.extend(layer["variables"].values())
-        values.extend(layer[key] for key in ("source", "hue", "saturation", "opacity"))
+        values.extend(
+            layer[key]
+            for key in ("source", "icon", "hue", "saturation", "opacity")
+            if key in layer
+        )
+        values.extend(layer.get("icon_style", {}).values())
         values.extend(layer["layout"].values())
     for value in values:
         if isinstance(value, str) and is_template_string(value):
@@ -250,13 +255,21 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     resolved = {
                         key: self._render_value(layer[key], local)
                         for key in (
-                            "source",
                             "opacity",
                             "hue",
                             "saturation",
                             "blend_mode",
                         )
                     }
+                    content_key = "icon" if "icon" in layer else "source"
+                    resolved[content_key] = self._render_value(
+                        layer[content_key], local
+                    )
+                    if content_key == "icon":
+                        resolved["icon_style"] = {
+                            key: self._render_value(value, local)
+                            for key, value in layer["icon_style"].items()
+                        }
                     resolved["id"] = layer["id"]
                     resolved["layout"] = {
                         key: self._render_value(value, local)
