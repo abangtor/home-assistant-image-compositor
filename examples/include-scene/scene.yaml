@@ -1,0 +1,10 @@
+# Copy this entire directory into /config/image_compositor/include-scene/.
+# Select image_compositor/include-scene/scene.yaml during integration setup.
+version: 1
+canvas:
+  width: 480
+  height: 270
+  background: '#00000000'
+variables:
+  palette: !include palette.yaml
+layers: !include_dir_merge_list layers

@@ -19,8 +19,9 @@ async def test_create_entry(hass, tmp_path):
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "image_compositor").mkdir()
     (tmp_path / "image_compositor/floorplan.yaml").write_text(
-        "version: 1\ncanvas: {width: 2, height: 2}\nlayers: []\n"
+        "version: 1\ncanvas: {width: 2, height: 2}\nlayers: !include layers.yaml\n"
     )
+    (tmp_path / "image_compositor/layers.yaml").write_text("[]\n")
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": "user"},

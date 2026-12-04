@@ -25,7 +25,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.3.0 is an early functional release.** Tested in the isolated Home Assistant
+**0.3.1 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -89,6 +89,67 @@ Hue rotates the artwork's existing colors, rather than setting an absolute hue.
 Use red overlay artwork as the reference for HA light hue values. For white/color
 mode switching, see the [full adapted floorplan example](examples/floorplan.yaml).
 Do not use these room entities blindly; replace them with your own.
+
+## Splitting scenes with YAML includes
+
+Home Assistant-style `!include` tags are supported, including nested includes:
+
+```yaml
+# /config/image_compositor/scene.yaml
+version: 1
+canvas: {width: 1038, height: 584, background: '#00000000'}
+variables: !include variables.yaml
+layers: !include layers.yaml
+```
+
+```yaml
+# /config/image_compositor/layers.yaml — a LIST, not a second scene document
+- id: hall_icon
+  icon: mdi:lightbulb
+  icon_style: !include styles/hall.yaml
+  layout: {left: '58%', top: '40%'}
+```
+
+```yaml
+# /config/image_compositor/styles/hall.yaml
+size: 32
+color: '#ffc107'
+background: '#203050cc'
+```
+
+Supported tags:
+
+- `!include file.yaml`: insert that file's YAML value (mapping/list/scalar).
+- `!include_dir_list folder`: one list item per `.yaml`/`.yml` file; each file
+  should be a single layer mapping when used for `layers`.
+- `!include_dir_merge_list folder`: combine files containing layer **lists**.
+- `!include_dir_named folder`: mapping keyed by filename stem; duplicate stems
+  are rejected rather than silently overwritten.
+- `!include_dir_merge_named folder`: merge mapping files; later sorted files
+  override earlier keys. Useful for splitting `variables`.
+
+Paths resolve relative to the file containing each include. Canonical paths and
+symlinks must stay within HA's configuration directory. Directory tags recurse
+in sorted relative-path order, skip hidden entries and `secrets.yaml`, and do not
+follow symlink directories. A single `!include` can explicitly name any readable
+YAML file within the configuration root. Remote URLs and Python tags are rejected;
+`!secret`/`!env_var` are not supported.
+
+Expansion happens **before scene validation**. `layers: !include layers.yaml`
+expects a list; `layers: [!include layer.yaml]` expects a single-layer mapping.
+An include does not automatically flatten nested lists or extract a whole scene's
+`layers` key. Do not include an entire second scene document as one layer.
+YAML anchors are local to each document; they cannot refer across files. Use
+`icon_style: !include styles/hall.yaml` to reuse mappings, not `<<: !include ...`.
+Asset `source` paths still resolve relative to the **main scene file**, not the
+included fragment; `/local/...` paths are unchanged.
+
+Limits: 1 MiB per document, 4 MiB total, 256 document reads/include references,
+16 document levels and 4096 scanned directory entries per load. Cycles, missing
+files, wrong list/mapping types and escapes fail with a render/setup error; the
+last good image remains available. Edit any include, then press **Reload scene**.
+
+See [the complete include example](examples/include-scene/scene.yaml).
 
 ## Icon layers with backgrounds
 

@@ -1,0 +1,6 @@
+- id: office_fan
+  variables:
+    icon_entity: fan.office
+  icon: mdi:fan
+  icon_style: !include ../styles/circle.yaml
+  layout: {left: '65%', top: '50%'}

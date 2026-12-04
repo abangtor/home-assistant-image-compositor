@@ -1,11 +1,13 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.3.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.3.1. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
-Unknown fields are rejected. Custom YAML tags, includes and secrets are not
-supported; files are parsed with `yaml.safe_load`, not whole-document templating.
+Unknown fields are rejected. A per-load PyYAML SafeLoader subclass resolves
+allowlisted `!include` and `!include_dir_*` tags before schema validation, without
+modifying global YAML constructors or templating whole documents. Secrets, env
+expansion, arbitrary custom tags and Python objects remain unsupported.
 
 - `version`: integer `1`.
 - `canvas`: positive integer `width`, `height` (1–4096), total ≤16 million pixels;
@@ -97,7 +99,7 @@ symlink resolution. Absolute asset paths, URL schemes, queries, fragments, NULs
 and backslashes are rejected. No external HTTP, SVG, animated files or execution.
 Use plain local filenames without old browser `?version=` cache busters.
 
-Limits: YAML 1 MiB, 128 layers, 32 MiB per source, 128 MiB source bytes,
+Limits: YAML 1 MiB per document/4 MiB per expanded load, 128 layers, 32 MiB per source, 128 MiB source bytes,
 16 MP per canvas/source/resized image and 128 MP combined source+resized pixels.
 Resized dimensions are capped at 4096. Pillow decompression-bomb warnings become
 errors. Output arrays are bounded; there is no unbounded decoded-image cache.
@@ -154,3 +156,21 @@ for concurrent scene workers; metadata is loaded once. Glyph drawing and all
 font/file work run in the executor. Colors/numbers/names are checked after
 resolution; errors retain the last successful scene frame. Bundled notices and
 archive integrity are documented in THIRD_PARTY_NOTICES.md.
+
+## Confined YAML includes (0.3.1)
+
+`SceneYamlReader` runs in the executor and implements `!include`, `!include_dir_list`,
+`!include_dir_named`, `!include_dir_merge_list` and `!include_dir_merge_named`.
+Includes resolve relative to each including file and are canonicalized against
+/config, including symlinks. Directory traversal is deterministic (sorted relative
+paths), bounded and does not follow symlink directories; hidden paths and
+secrets.yaml are skipped for directory tags. Named includes reject duplicate stems;
+merge-named follows last-file-wins semantics. Merge tags enforce container types.
+
+Each load owns its active include stack, document/reference count and byte budget.
+Cycles, >16 active documents, >256 reads/references, >4096 scanned entries,
+>1 MiB/doc and >4 MiB/load fail without installing a partial scene. Missing files
+and syntax errors retain helpful file context. Anchors cannot cross documents;
+merge-key `<<: !include` is not supported. Source asset paths retain the main scene
+as their base. Reload rereads all fragments; periodic state refresh does not poll
+YAML changes. Existing config-flow and runtime loading share this same reader.

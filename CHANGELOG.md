@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 — YAML includes
+
+- Support nested `!include` and HA-style include_dir list/named/merge variants.
+- Resolve include paths relative to their containing file, confined to /config.
+- Bound recursion, documents, bytes and directory scans; reject cycles and escapes.
+- Preserve safe YAML parsing and full scene validation after expansion.
+- Add working include examples and focused parser/setup/reload regressions.
+
 ## 0.3.0 — Offline icon badges
 
 - Add `icon: mdi:...` layers backed by 7,447 bundled Material Design Icons.

@@ -18,7 +18,8 @@ async def test_render_updates_reload_and_unload(hass, tmp_path, freezer):
     hass.config.config_dir = str(tmp_path)
     Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(tmp_path / "red.png")
     scene = tmp_path / "scene.yaml"
-    scene.write_text("""
+    included = tmp_path / "included.yaml"
+    included.write_text("""
 version: 1
 canvas: {width: 2, height: 2}
 variables:
@@ -33,6 +34,7 @@ layers:
         entity_id: light.test
         state: 'on'
 """)
+    scene.write_text("!include included.yaml\n")
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Floorplan",
@@ -66,14 +68,14 @@ layers:
     )
     # Failed reload retains the last good image and records the error.
     previous = coordinator.data
-    scene.write_text("invalid: yaml")
+    included.write_text("invalid: yaml")
     coordinator.reload_scene = True
     await coordinator.async_refresh()
     assert coordinator.data is previous
     assert not coordinator.last_update_success
     assert hass.states.get("image.floorplan").attributes["render_error"]
     # The real reload action recovers after fixing the YAML.
-    scene.write_text("""
+    included.write_text("""
 version: 1
 canvas: {width: 2, height: 2, background: '#00ff00ff'}
 layers: []

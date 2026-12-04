@@ -1,0 +1,5 @@
+size: 32
+padding: 10
+shape: circle
+color: "{{ palette.active if is_state(icon_entity, 'on') else palette.inactive }}"
+background: '{{ palette.background }}'

@@ -1,0 +1,6 @@
+- id: hall
+  variables:
+    icon_entity: light.hall
+  icon: mdi:lightbulb
+  icon_style: !include ../styles/circle.yaml
+  layout: {left: '35%', top: '50%'}
