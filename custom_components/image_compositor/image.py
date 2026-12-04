@@ -1,4 +1,4 @@
-"""Native image entity serving cached RGBA PNGs through HA's image proxy."""
+"""Native image entity serving cached encoded images through HA's image proxy."""
 
 from datetime import datetime
 
@@ -8,7 +8,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CompositorConfigEntry
+from .const import CONF_OUTPUT_FORMAT, CONTENT_TYPES
 from .coordinator import CompositorCoordinator
+from .entity import scene_device_info
 
 
 async def async_setup_entry(
@@ -23,6 +25,8 @@ async def async_setup_entry(
 class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     """Keep last good output available if a later render fails."""
 
+    _attr_has_entity_name = True
+    _attr_name = None
     _attr_should_poll = False
     _attr_content_type = "image/png"
     _attr_icon = "mdi:layers-triple"
@@ -30,8 +34,11 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     def __init__(self, hass: HomeAssistant, entry: CompositorConfigEntry) -> None:
         ImageEntity.__init__(self, hass)
         CoordinatorEntity.__init__(self, entry.runtime_data)
+        self._attr_content_type = CONTENT_TYPES[
+            entry.options.get(CONF_OUTPUT_FORMAT, "png")
+        ]
         self._attr_unique_id = entry.entry_id
-        self._attr_name = entry.title
+        self._attr_device_info = scene_device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         self.coordinator.output_entity = self.entity_id
@@ -56,4 +63,4 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
 
     async def async_image(self) -> bytes | None:
         frame = self.coordinator.data
-        return frame.png if frame else None
+        return frame.content if frame else None

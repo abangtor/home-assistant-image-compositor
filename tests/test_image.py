@@ -45,7 +45,12 @@ layers:
     await hass.async_block_till_done()
     coordinator = entry.runtime_data
     assert coordinator.last_update_success
-    assert Image.open(BytesIO(coordinator.data.png)).getpixel((0, 0)) == (0, 0, 0, 0)
+    assert Image.open(BytesIO(coordinator.data.content)).getpixel((0, 0)) == (
+        0,
+        0,
+        0,
+        0,
+    )
     assert hass.states.get("image.floorplan").state != "unavailable"
     # State change goes through the actual debounce listener and worker.
     hass.states.async_set("light.test", "on", {"brightness": 128})
@@ -53,7 +58,7 @@ layers:
     freezer.tick(timedelta(seconds=1))
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert Image.open(BytesIO(coordinator.data.png)).getpixel((0, 0)) == (
+    assert Image.open(BytesIO(coordinator.data.content)).getpixel((0, 0)) == (
         255,
         0,
         0,
@@ -77,7 +82,7 @@ layers: []
         DOMAIN, "reload", {"entry_id": entry.entry_id}, blocking=True
     )
     assert coordinator.last_update_success
-    assert Image.open(BytesIO(coordinator.data.png)).getpixel((0, 0)) == (
+    assert Image.open(BytesIO(coordinator.data.content)).getpixel((0, 0)) == (
         0,
         255,
         0,

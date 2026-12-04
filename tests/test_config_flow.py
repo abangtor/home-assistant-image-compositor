@@ -15,12 +15,20 @@ async def test_form(hass):
     assert result["step_id"] == "user"
 
 
-async def test_create_entry(hass):
+async def test_create_entry(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "image_compositor").mkdir()
+    (tmp_path / "image_compositor/floorplan.yaml").write_text(
+        "version: 1\ncanvas: {width: 2, height: 2}\nlayers: []\n"
+    )
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": "user"},
         data={"name": " Floorplan ", "scene_file": "image_compositor/./floorplan.yaml"},
     )
+    assert result["step_id"] == "confirm"
+    assert result["description_placeholders"]["layers"] == "0"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Floorplan"
     assert result["data"] == {
@@ -62,11 +70,136 @@ async def test_empty_name(hass):
 
 
 async def test_duplicate(hass):
-    MockConfigEntry(domain=DOMAIN, unique_id="scene.yaml", data={}).add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN, unique_id="scene.yaml", data={"scene_file": "scene.yaml"}
+    ).add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": "user"},
         data={"name": "Other name", "scene_file": "./scene.yaml"},
     )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"scene_file": "already_configured"}
+
+
+async def test_file_validation_and_preserved_input(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    data = {"name": "My floorplan", "scene_file": "missing.yaml"}
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": "user"},
+        data=data,
+    )
+    assert result["errors"] == {"scene_file": "file_not_found"}
+    assert result["data_schema"]({}) == {**data, "entity_type": "image"}
+    (tmp_path / "missing.yaml").write_text(
+        "version: 1\ncanvas: {width: 2, height: 2}\nlayers:\n"
+        "  - {id: bad, source: '{{ invalid( }}'}\n"
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["errors"] == {"base": "invalid_scene"}
+    assert result["description_placeholders"]["error"]
+
+
+async def test_reconfigure_and_options(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    scene = "version: 1\ncanvas: {width: 2, height: 2}\nlayers: []\n"
+    (tmp_path / "old.yaml").write_text(scene)
+    (tmp_path / "new.yaml").write_text(scene)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Floorplan",
+        unique_id="old.yaml",
+        data={"name": "Floorplan", "scene_file": "old.yaml"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = "image.floorplan"
+    assert hass.states.get(entity_id)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": "reconfigure", "entry_id": entry.entry_id},
+        data={"name": "Renamed scene", "scene_file": "new.yaml"},
+    )
+    assert result["step_id"] == "confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.title == "Renamed scene"
+    assert entry.unique_id == "new.yaml"
+    assert hass.states.get(entity_id)  # Registry identity survives rename/path changes.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"debounce_ms": 500, "refresh_interval": 120}
+    )
+    assert result["step_id"] == "encoding"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"png_compression": 3}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.runtime_data.renderer.png_compression == 3
+    assert entry.runtime_data.update_interval.total_seconds() == 120
+    assert entry.runtime_data._debounced_refresh.cooldown == 0.5
+    assert hass.states.get(entity_id)
+    # Both management buttons remain usable through HA services.
+    buttons = hass.states.async_entity_ids("button")
+    assert len(buttons) == 2
+    for button in buttons:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    assert entry.runtime_data.last_update_success
+
+    # Switch platforms/formats via the real options flow, without orphan entities.
+    from homeassistant.components.camera import async_get_image
+    from homeassistant.helpers import entity_registry as er
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "entity_type": "camera",
+            "output_format": "jpeg",
+            "debounce_ms": 500,
+            "refresh_interval": 120,
+        },
+    )
+    assert result["step_id"] == "encoding"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"quality": 85, "jpeg_background": "#ffffff"}
+    )
+    await hass.async_block_till_done()
+    camera_id = er.async_get(hass).async_get_entity_id("camera", DOMAIN, entry.entry_id)
+    assert camera_id
+    assert (
+        er.async_get(hass).async_get_entity_id("image", DOMAIN, entry.entry_id) is None
+    )
+    assert hass.states.get("image.floorplan") is None
+    assert hass.states.get(camera_id).state == "idle"
+    image = await async_get_image(hass, camera_id)
+    assert image.content_type == "image/jpeg"
+    assert image.content.startswith(b"\xff\xd8")
+    assert len(hass.states.async_entity_ids("button")) == 2
+    # Switching back unloads camera even though the selected options are already image.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "entity_type": "image",
+            "output_format": "webp",
+            "debounce_ms": 250,
+            "refresh_interval": 60,
+        },
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"quality": 90, "webp_lossless": True}
+    )
+    await hass.async_block_till_done()
+    assert (
+        er.async_get(hass).async_get_entity_id("camera", DOMAIN, entry.entry_id) is None
+    )
+    assert hass.states.get(camera_id) is None
+    assert entry.runtime_data.data.content_type == "image/webp"

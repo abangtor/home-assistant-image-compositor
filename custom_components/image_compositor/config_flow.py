@@ -1,4 +1,4 @@
-"""UI setup for a future composited image scene."""
+"""Validated scene setup, reconfiguration and rendering settings."""
 
 from pathlib import PurePosixPath
 from typing import Any
@@ -6,53 +6,296 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
 
-from .const import CONF_SCENE_FILE, DEFAULT_SCENE_FILE, DOMAIN
+from .const import (
+    CONF_DEBOUNCE_MS,
+    CONF_ENTITY_TYPE,
+    CONF_JPEG_BACKGROUND,
+    CONF_OUTPUT_FORMAT,
+    CONF_PNG_COMPRESSION,
+    CONF_QUALITY,
+    CONF_REFRESH_INTERVAL,
+    CONF_SCENE_FILE,
+    CONF_WEBP_LOSSLESS,
+    DEFAULT_DEBOUNCE_MS,
+    DEFAULT_PNG_COMPRESSION,
+    DEFAULT_QUALITY,
+    DEFAULT_REFRESH_INTERVAL,
+    DEFAULT_SCENE_FILE,
+    DOMAIN,
+)
+from .coordinator import async_prepare_scene
+
+
+def normalize_scene_file(value: str) -> str:
+    """Normalize relative paths without allowing traversal or URL schemes."""
+    raw = value.strip()
+    path = PurePosixPath(raw)
+    if (
+        not raw
+        or path.is_absolute()
+        or ".." in path.parts
+        or any(char in raw for char in ("\\", ":", "\x00"))
+        or path.suffix.lower() not in {".yaml", ".yml"}
+    ):
+        raise ValueError("invalid_scene_file")
+    return path.as_posix()
+
+
+def output_selector():
+    return selector.SelectSelector(
+        {
+            "options": [
+                {"value": "image", "label": "Image entity"},
+                {"value": "camera", "label": "Camera entity (still images)"},
+            ],
+            "mode": selector.SelectSelectorMode.DROPDOWN,
+        }
+    )
+
+
+def scene_form(values):
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NAME, default=values.get(CONF_NAME, "Floorplan")
+            ): selector.TextSelector(),
+            vol.Required(
+                CONF_SCENE_FILE, default=values.get(CONF_SCENE_FILE, DEFAULT_SCENE_FILE)
+            ): selector.TextSelector({"type": selector.TextSelectorType.TEXT}),
+            vol.Required(
+                CONF_ENTITY_TYPE, default=values.get(CONF_ENTITY_TYPE, "image")
+            ): output_selector(),
+        }
+    )
 
 
 class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Register scenes without reading or rendering their files in this skeleton."""
+    """Configure a local scene with validation and a scene summary."""
 
     VERSION = 1
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Handle user setup."""
-        errors: dict[str, str] = {}
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return CompositorOptionsFlow()
+
+    async def async_step_user(self, user_input=None) -> FlowResult:
+        return await self._async_scene_step("user", user_input)
+
+    async def async_step_reconfigure(self, user_input=None) -> FlowResult:
+        return await self._async_scene_step("reconfigure", user_input)
+
+    async def _async_scene_step(self, step_id, user_input):
+        entry = self._get_reconfigure_entry() if step_id == "reconfigure" else None
+        values = (
+            {
+                **entry.data,
+                CONF_ENTITY_TYPE: entry.options.get(CONF_ENTITY_TYPE, "image"),
+            }
+            if entry
+            else {}
+        )
+        errors, detail = {}, ""
         if user_input is not None:
-            name = user_input[CONF_NAME].strip()
-            raw_path = user_input[CONF_SCENE_FILE].strip()
-            path = PurePosixPath(raw_path)
+            values.update(user_input)
+            name = values[CONF_NAME].strip()
             if not name:
                 errors[CONF_NAME] = "empty_name"
-            if (
-                not raw_path
-                or path.is_absolute()
-                or ".." in path.parts
-                or "\\" in raw_path
-                or ":" in raw_path
-                or "\x00" in raw_path
-                or path.suffix.lower() not in {".yaml", ".yml"}
-            ):
+            try:
+                path = normalize_scene_file(values[CONF_SCENE_FILE])
+            except ValueError:
                 errors[CONF_SCENE_FILE] = "invalid_scene_file"
             if not errors:
-                scene_file = path.as_posix()
-                await self.async_set_unique_id(scene_file)
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=name,
-                    data={CONF_NAME: name, CONF_SCENE_FILE: scene_file},
-                )
-
+                duplicates = [
+                    e
+                    for e in self._async_current_entries()
+                    if e.entry_id != (entry.entry_id if entry else None)
+                    and e.data.get(CONF_SCENE_FILE) == path
+                ]
+                if duplicates:
+                    errors[CONF_SCENE_FILE] = "already_configured"
+                else:
+                    try:
+                        scene, _, _ = await async_prepare_scene(self.hass, path)
+                    except FileNotFoundError:
+                        errors[CONF_SCENE_FILE] = "file_not_found"
+                    except PermissionError:
+                        errors[CONF_SCENE_FILE] = "cannot_read"
+                    except Exception as err:
+                        errors["base"] = "invalid_scene"
+                        detail = str(err)
+                    else:
+                        self._pending = {CONF_NAME: name, CONF_SCENE_FILE: path}
+                        self._pending_options = dict(entry.options) if entry else {}
+                        self._pending_options[CONF_ENTITY_TYPE] = values.get(
+                            CONF_ENTITY_TYPE, "image"
+                        )
+                        self._summary = {
+                            "entity_type": self._pending_options[CONF_ENTITY_TYPE],
+                            "name": name,
+                            "scene_file": path,
+                            "width": str(scene["canvas"]["width"]),
+                            "height": str(scene["canvas"]["height"]),
+                            "layers": str(len(scene["layers"])),
+                        }
+                        self._reconfigure_entry = entry
+                        return await self.async_step_confirm()
         return self.async_show_form(
-            step_id="user",
+            step_id=step_id,
+            data_schema=scene_form(values),
+            errors=errors,
+            description_placeholders={"error": detail},
+        )
+
+    async def async_step_confirm(self, user_input=None):
+        """Confirm the parsed scene; no assets are rendered or files modified."""
+        if user_input is not None:
+            if self._reconfigure_entry:
+                return self.async_update_reload_and_abort(
+                    self._reconfigure_entry,
+                    unique_id=self._pending[CONF_SCENE_FILE],
+                    title=self._pending[CONF_NAME],
+                    data_updates=self._pending,
+                    options=self._pending_options,
+                )
+            await self.async_set_unique_id(self._pending[CONF_SCENE_FILE])
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=self._pending[CONF_NAME],
+                data=self._pending,
+                options=self._pending_options,
+            )
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders=self._summary,
+        )
+
+
+class CompositorOptionsFlow(config_entries.OptionsFlow):
+    """Guided output/timing settings followed by format-specific encoding controls."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._settings = {**self.config_entry.options, **user_input}
+            return await self.async_step_encoding()
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_NAME, default="Floorplan"): str,
-                    vol.Required(CONF_SCENE_FILE, default=DEFAULT_SCENE_FILE): str,
+                    vol.Required(
+                        CONF_ENTITY_TYPE, default=options.get(CONF_ENTITY_TYPE, "image")
+                    ): output_selector(),
+                    vol.Required(
+                        CONF_OUTPUT_FORMAT,
+                        default=options.get(CONF_OUTPUT_FORMAT, "png"),
+                    ): selector.SelectSelector(
+                        {
+                            "options": [
+                                {
+                                    "value": "png",
+                                    "label": "PNG — lossless, transparency",
+                                },
+                                {
+                                    "value": "jpeg",
+                                    "label": "JPEG — lossy, no transparency",
+                                },
+                                {
+                                    "value": "webp",
+                                    "label": "WebP — transparency, lossless or lossy",
+                                },
+                            ],
+                            "mode": selector.SelectSelectorMode.DROPDOWN,
+                        }
+                    ),
+                    vol.Required(
+                        CONF_DEBOUNCE_MS,
+                        default=options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS),
+                    ): selector.NumberSelector(
+                        {
+                            "min": 50,
+                            "max": 5000,
+                            "step": 50,
+                            "unit_of_measurement": "ms",
+                            "mode": selector.NumberSelectorMode.BOX,
+                        }
+                    ),
+                    vol.Required(
+                        CONF_REFRESH_INTERVAL,
+                        default=options.get(
+                            CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL
+                        ),
+                    ): selector.NumberSelector(
+                        {
+                            "min": 5,
+                            "max": 3600,
+                            "step": 1,
+                            "unit_of_measurement": "s",
+                            "mode": selector.NumberSelectorMode.BOX,
+                        }
+                    ),
                 }
             ),
-            errors=errors,
+        )
+
+    async def async_step_encoding(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(
+                title="", data={**self._settings, **user_input}
+            )
+        output = self._settings.get(CONF_OUTPUT_FORMAT, "png")
+        fields = {}
+        if output == "png":
+            fields[
+                vol.Required(
+                    CONF_PNG_COMPRESSION,
+                    default=self._settings.get(
+                        CONF_PNG_COMPRESSION, DEFAULT_PNG_COMPRESSION
+                    ),
+                )
+            ] = selector.NumberSelector(
+                {
+                    "min": 0,
+                    "max": 9,
+                    "step": 1,
+                    "mode": selector.NumberSelectorMode.SLIDER,
+                }
+            )
+        else:
+            fields[
+                vol.Required(
+                    CONF_QUALITY,
+                    default=self._settings.get(CONF_QUALITY, DEFAULT_QUALITY),
+                )
+            ] = selector.NumberSelector(
+                {
+                    "min": 1,
+                    "max": 100,
+                    "step": 1,
+                    "mode": selector.NumberSelectorMode.SLIDER,
+                }
+            )
+            if output == "jpeg":
+                fields[
+                    vol.Required(
+                        CONF_JPEG_BACKGROUND,
+                        default=self._settings.get(CONF_JPEG_BACKGROUND, "#000000"),
+                    )
+                ] = vol.All(str, vol.Match(r"^#[0-9a-fA-F]{6}$"))
+            else:
+                fields[
+                    vol.Required(
+                        CONF_WEBP_LOSSLESS,
+                        default=self._settings.get(CONF_WEBP_LOSSLESS, True),
+                    )
+                ] = selector.BooleanSelector()
+        return self.async_show_form(
+            step_id="encoding",
+            data_schema=vol.Schema(fields),
+            description_placeholders={"format": output.upper()},
         )

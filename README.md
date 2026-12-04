@@ -1,8 +1,10 @@
 # Image Compositor for Home Assistant
 
+<img src="brand/icon.png" alt="Image Compositor icon" width="128">
+
 A HACS custom integration for **server-side, state-driven floorplan rendering**.
 Stack local images and conditional light overlays, then use the resulting native
-Home Assistant `image` entity in your dashboard.
+Home Assistant `image` or still-image `camera` entity in your dashboard.
 
 ## Features
 
@@ -11,15 +13,19 @@ Home Assistant `image` entity in your dashboard.
 - CSS-compatible hue rotation (degrees) and saturation multiplier.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
-- Cached lossless RGBA PNG output through HA's authenticated image proxy.
+- PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
+- Selectable image or still-camera entity through HA's authenticated proxy.
+- Validated setup with scene summary, editable settings and reconfiguration.
+- Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
+- Local light/dark branding with high-DPI assets (HA 2026.3+).
 - State-driven updates (250 ms debounce), one-minute time/file refresh,
   unchanged-input caching, and reload/render actions.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.1.0 is an early functional release.** Tested in the isolated Home Assistant
+**0.2.0 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
-There is no video stream/camera platform; HA image entities are the output.
+Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
 ## Installation
 
@@ -31,7 +37,11 @@ listed/approved in the default HACS catalog or an official HA integration.
 3. Download **Image Compositor**, then restart Home Assistant.
 4. Create `/config/image_compositor/floorplan.yaml` (example below).
 5. Settings → Devices & services → Add integration → **Image Compositor**.
-6. Enter a name, e.g. `Floorplan`, and `image_compositor/floorplan.yaml`.
+6. Enter a name, e.g. `Floorplan`, select image or camera output, and enter
+   `image_compositor/floorplan.yaml`.
+7. Review canvas size/layer count and confirm. Missing files, invalid YAML, native
+   conditions and Jinja syntax errors are caught before saving. Image sources and
+   current template results are checked during rendering.
 
 Manual installation: copy `custom_components/image_compositor` into
 `/config/custom_components/`, restart and add the integration.
@@ -87,12 +97,15 @@ show_name: false
 show_state: false
 ```
 
-Use the actual entity ID created by your chosen integration name.
+Use the actual entity ID created by your chosen integration name. In camera mode,
+use `entity: camera.floorplan` instead. The integration only creates one output
+entity per scene, plus its two management buttons.
 
 ### Updating scenes
 
-After editing YAML, run **Developer tools → Actions → `image_compositor.reload`**.
-After replacing source images, wait up to one minute or use
+After editing YAML, press **Reload scene** on the scene device, or run
+**Developer tools → Actions → `image_compositor.reload`**.
+After replacing source images, wait for the periodic refresh (default one minute) or use
 `image_compositor.render` to force fresh output immediately.
 
 ```yaml
@@ -105,6 +118,35 @@ entry ID. `render` rerenders without rereading YAML; `reload` rereads and recomp
 YAML, templates and conditions before rendering. Invalid YAML does not replace the
 last good output. Check the image's `render_error` attribute and HA logs.
 
+## Configuration interface
+
+**Settings → Devices & services → Image Compositor → Configure** opens two steps:
+
+1. Choose **Image** or **Camera**, the **PNG/JPEG/WebP** encoding, debounce delay
+   (50–5000 ms) and periodic refresh (5–3600 seconds).
+2. Format-specific controls: **PNG compression** (0–9, default 6), or **quality**
+   (1–100, default 90). JPEG also offers a `#RRGGBB` background color (default black);
+   WebP offers a lossless switch (default on). Save to apply automatically.
+
+PNG compression never changes pixels: level 0 is fastest/largest; 9 favors smaller
+files at greater CPU cost. PNG and WebP support alpha. JPEG blends transparent
+pixels onto the selected background and is always lossy. For lossless WebP, the
+quality setting controls compression effort rather than visual fidelity.
+
+Use the integration entry's **⋮ → Reconfigure** to change the scene name or YAML
+path. The new scene is validated and summarized before applying. File/name changes
+preserve entity identity **unless you switch output entity type**. Switching between
+image and camera removes the old output entity and creates the new domain entity;
+update dashboards/automations that reference the previous ID. Switching back does
+not restore customizations of the removed entity. Existing 0.1.0 scenes keep image,
+PNG, compression 6, 250 ms debounce and 60-second refresh without migration.
+
+Scene devices group the output with **Render now** and **Reload scene** buttons.
+Diagnostics include dimensions, layer count, selected settings, timestamp and
+error type—not YAML, entity IDs, image bytes, filesystem paths or template values.
+Bundled branding works natively on HA 2026.3+; earlier supported versions may show
+a generic integration icon. No upstream brands submission is required.
+
 ## Performance and limits
 
 This fast-track version listens to **all state changes** so dynamic Jinja entity
@@ -112,7 +154,7 @@ references and native conditions are not missed. Changes are debounced; unchange
 resolved layers and file metadata reuse the cached PNG. Template resolution and
 file stats still have overhead; start with one scene and sensible image sizes.
 `watch_entities` is accepted as a forward-compatible hint, not a restrictive
-subscription list. Time templates/conditions update roughly once per minute,
+subscription list. Time templates/conditions update at the configured periodic interval,
 not at exact second boundaries. YAML file edits require `reload`.
 
 Image I/O, decode, composition and PNG encoding run off the event loop, serialized

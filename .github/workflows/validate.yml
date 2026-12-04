@@ -25,8 +25,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # A custom repository need not be in the default HACS store.
-          ignore: brands
   hassfest:
     runs-on: ubuntu-latest
     steps:

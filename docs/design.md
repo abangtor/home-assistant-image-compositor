@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.1.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.2.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -44,7 +44,9 @@ the renderer. Invalid active layers fail the render; no silent partial frame.
    change. Red artwork is the reference for HA hs hue, not an absolute-hue setter.
 3. Effective source alpha = source alpha × layer opacity.
 4. Apply the RGB blend function with source-over alpha composition.
-5. Encode RGBA PNG through the existing HA image entity proxy.
+5. Encode PNG, JPEG or WebP through the selected HA image/camera proxy.
+   PNG preserves RGBA and exposes compression 0–9; WebP defaults to lossless with
+   alpha. JPEG flattens RGBA onto the configured RGB background before encoding.
 
 For straight RGB colors Cb/Cs and alphas ab/as, `ao = as + ab*(1-as)`.
 Premultiplied output RGB is
@@ -55,15 +57,17 @@ is zero. Chunked NumPy operations bound scratch memory; the output is uint8.
 
 ## Runtime
 
-- Config entry → coordinator → scene loader, HA Jinja and native conditions.
+- Validated config flow → scene summary → config entry → coordinator → loader,
+  HA Jinja and native conditions. Reconfigure changes file/name; options configure
+  entity type, encoding and update timing. Existing entries retain their defaults.
 - Variables and active layer fields resolve on HA's event loop; rendering, file
   access and PNG encoding run in HA's executor. A per-scene lock serializes jobs.
-- State events (except the scene's own output entity) request a 250 ms debounced
+- State events (except the scene's own output entity) request a configurable debounced (default 250 ms)
   refresh. Broad listening is deliberate for dynamic template dependencies.
-- A one-minute coordinator interval handles time templates/conditions and source
+- A configurable coordinator interval (default one minute) handles time templates/conditions and source
   file metadata changes. Time transitions are not guaranteed second-exact.
 - A worker-owned cache compares resolved fields plus canonical source paths,
-  byte sizes, mtime and ctime. Unchanged inputs reuse PNG bytes and timestamp.
+  byte sizes, mtime and ctime. Unchanged inputs reuse PNG bytes and timestamp. Settings reload creates a new worker cache.
 - `image_compositor.reload` reloads YAML/recompiles and renders.
   `image_compositor.render` forces encoding without reloading YAML. Both accept
   optional `entry_id`; otherwise all loaded scenes are targeted.
@@ -93,5 +97,11 @@ for malicious administrator-written Jinja or concurrent filesystem replacement.
 
 - Live HA install/dashboard smoke test (not performed automatically).
 - Selective template/condition dependency tracking for high-traffic installations.
-- Options editor, richer diagnostics, advanced image transforms and camera wrapper.
+- Richer diagnostics and advanced image transforms.
+
+Version 0.2.0 adds format-specific encoding controls, output entity selection,
+scene management buttons, local light/dark brands and a minimal safe diagnostics
+export. The camera is a cached still-image platform; it advertises no video
+stream features. Changing output entity type unloads the actually loaded platform
+and removes its old entity registry entry before creating the new output.
 - Newer HA version matrix and HACS default-catalog submission.

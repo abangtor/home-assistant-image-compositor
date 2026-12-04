@@ -10,15 +10,17 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageColor, ImageOps
 
+from .const import CONTENT_TYPES
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number
 
 
 @dataclass(frozen=True, slots=True)
 class RenderedFrame:
-    """An encoded RGBA PNG plus its timezone-aware render timestamp."""
+    """Encoded image, MIME type and timezone-aware render timestamp."""
 
-    png: bytes
+    content: bytes
     updated_at: datetime
+    content_type: str = "image/png"
 
 
 def coordinate(value, size):
@@ -89,9 +91,24 @@ def composite(destination, source, opacity, hue, saturation, mode):
 
 
 class SceneRenderer:
-    """One serialized worker-owned cache per scene; unchanged inputs reuse PNGs."""
+    """One worker-owned cache per scene; reuse output for unchanged inputs."""
 
-    def __init__(self, root: Path, directory: Path):
+    def __init__(
+        self,
+        root: Path,
+        directory: Path,
+        *,
+        output_format="png",
+        png_compression=6,
+        quality=90,
+        jpeg_background="#000000",
+        webp_lossless=True,
+    ):
+        self.output_format = output_format
+        self.png_compression = int(png_compression)
+        self.quality = int(quality)
+        self.jpeg_background = jpeg_background
+        self.webp_lossless = webp_lossless
         self.root = root
         self.directory = directory
         self._key = None
@@ -180,7 +197,25 @@ class SceneRenderer:
                 layer["blend_mode"],
             )
         output = BytesIO()
-        Image.fromarray(pixels).save(output, format="PNG")
-        frame = RenderedFrame(output.getvalue(), datetime.now(UTC))
+        image = Image.fromarray(pixels)
+        if self.output_format == "png":
+            image.save(output, format="PNG", compress_level=self.png_compression)
+        elif self.output_format == "jpeg":
+            background = Image.new("RGB", image.size, self.jpeg_background)
+            background.paste(image, mask=image.getchannel("A"))
+            background.save(output, format="JPEG", quality=self.quality)
+        elif self.output_format == "webp":
+            image.save(
+                output,
+                format="WEBP",
+                quality=self.quality,
+                lossless=self.webp_lossless,
+                method=4,
+            )
+        else:
+            raise ValueError("Unknown output format")
+        frame = RenderedFrame(
+            output.getvalue(), datetime.now(UTC), CONTENT_TYPES[self.output_format]
+        )
         self._key, self._frame = key, frame
         return frame

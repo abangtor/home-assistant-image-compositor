@@ -4,3 +4,6 @@ ruff==0.14.8
 
 # HA 2025.12 aiodns uses the pre-5 pycares typed API.
 pycares<5
+
+# Core camera platform requirement for camera-mode lifecycle checks.
+PyTurboJPEG==1.8.0

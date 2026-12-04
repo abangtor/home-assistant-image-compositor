@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — Configuration and output options
+
+- Scene-file/schema/condition/Jinja validation with actionable setup errors and
+  a canvas/layer summary before confirmation.
+- Reconfigure name/path without recreating the scene; editable rendering options.
+- Select image or still-camera output, PNG/JPEG/WebP format and encoding settings.
+- PNG compression 0–9, JPEG quality/background, lossless/lossy WebP.
+- Adjustable state debounce and periodic refresh; automatic apply/reload.
+- Scene device with Render now / Reload scene buttons and safe diagnostics.
+- Bundled light/dark/high-DPI icons served locally by HA 2026.3+.
+- Existing scenes retain their default image/PNG behavior.
+
 ## 0.1.0 — Functional rendering
 
 - Safe local scene loading, strict schema and confined paths.

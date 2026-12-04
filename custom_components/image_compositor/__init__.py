@@ -6,12 +6,12 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import CONF_ENTITY_TYPE, DOMAIN
 from .coordinator import CompositorCoordinator
 
-PLATFORMS = [Platform.IMAGE]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type CompositorConfigEntry = ConfigEntry[CompositorCoordinator]
@@ -52,13 +52,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -> bool:
     """Load and render; initial errors create an unavailable, recoverable entity."""
+    selected = Platform(entry.options.get(CONF_ENTITY_TYPE, "image"))
+    registry = er.async_get(hass)
+    other = "camera" if selected == Platform.IMAGE else "image"
+    if old_entity := registry.async_get_entity_id(other, DOMAIN, entry.entry_id):
+        registry.async_remove(old_entity)
     coordinator = entry.runtime_data = CompositorCoordinator(hass, entry)
+    coordinator.platforms = [selected, Platform.BUTTON]
     await coordinator.async_refresh()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)
     coordinator.start()
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -> bool:
     """Unload entities; entry unload callbacks stop subscriptions and worker output."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    return await hass.config_entries.async_unload_platforms(
+        entry, entry.runtime_data.platforms
+    )
+
+
+async def async_reload_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -> None:
+    """Apply UI option changes through the normal unload/setup lifecycle."""
+    await hass.config_entries.async_reload(entry.entry_id)

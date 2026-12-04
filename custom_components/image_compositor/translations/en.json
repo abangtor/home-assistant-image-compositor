@@ -3,20 +3,95 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add an image scene",
-        "description": "Create an image from a scene YAML file relative to your Home Assistant configuration directory. Create the file first; missing or invalid scenes remain unavailable with a render_error attribute until corrected and reloaded.",
+        "title": "Choose your image scene",
+        "description": "Render a local YAML scene as an image entity. YAML structure, conditions and template syntax are checked before setup.\n\n{error}",
         "data": {
-          "name": "Name",
-          "scene_file": "Scene YAML path (relative to /config)"
+          "name": "Scene name",
+          "scene_file": "Scene YAML file",
+          "entity_type": "Output entity"
+        },
+        "data_description": {
+          "name": "Used for the scene device and image entity.",
+          "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
+          "entity_type": "Choose a native image entity or a still-image camera. Switching types changes the entity ID; update dashboard references afterwards."
         }
+      },
+      "reconfigure": {
+        "title": "Change the scene file or name",
+        "description": "Keep the same image entity and rendering settings while changing this scene.\n\n{error}",
+        "data": {
+          "name": "Scene name",
+          "scene_file": "Scene YAML file",
+          "entity_type": "Output entity"
+        },
+        "data_description": {
+          "name": "Used for the scene device and image entity.",
+          "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
+          "entity_type": "Choose a native image entity or a still-image camera. Switching types changes the entity ID; update dashboard references afterwards."
+        }
+      },
+      "confirm": {
+        "title": "Ready to add {name}",
+        "description": "**File:** `{scene_file}`\n\n**Output:** {entity_type} entity\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in the image entity’s render_error attribute. Continue to apply this scene."
       }
     },
     "error": {
       "empty_name": "Enter a name.",
-      "invalid_scene_file": "Use a relative .yaml/.yml path without parent traversal or a URL."
+      "invalid_scene_file": "Use a relative .yaml/.yml path without parent traversal or a URL.",
+      "already_configured": "Another scene already uses this file.",
+      "file_not_found": "File not found. Create the YAML file inside your Home Assistant configuration directory first.",
+      "cannot_read": "Home Assistant cannot read this file. Check its permissions.",
+      "invalid_scene": "The scene YAML, conditions or templates are invalid. See the details above."
     },
     "abort": {
-      "already_configured": "This scene file is already configured."
+      "already_configured": "This scene file is already configured.",
+      "reconfigure_successful": "Scene configuration updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Output and rendering settings",
+        "description": "Choose the entity and file format, then configure encoding on the next screen. Switching image ↔ camera removes the old output entity; update dashboard references. Existing buttons and scene settings are preserved. State changes are grouped by the debounce delay; periodic refresh handles time conditions and source image changes.",
+        "data": {
+          "debounce_ms": "State-change debounce",
+          "refresh_interval": "Periodic refresh interval",
+          "entity_type": "Output entity",
+          "output_format": "Image format"
+        },
+        "data_description": {
+          "debounce_ms": "Lower is more responsive; higher combines more rapid state changes. Default: 250 ms.",
+          "refresh_interval": "How often to check time conditions and image files. Default: 60 seconds.",
+          "entity_type": "Image is the simplest option; camera exposes cached still images, not a video source.",
+          "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color."
+        }
+      },
+      "encoding": {
+        "title": "{format} encoding",
+        "description": "Only settings relevant to {format} are shown. PNG compression changes file size and CPU cost, never visual quality: 0 is fastest/largest, 9 is slowest/smallest. JPEG always loses alpha. With lossless WebP enabled, quality controls compression effort rather than image fidelity. Settings apply automatically when saved.",
+        "data": {
+          "png_compression": "PNG compression level",
+          "quality": "Quality / WebP lossless effort",
+          "jpeg_background": "JPEG background color",
+          "webp_lossless": "Lossless WebP"
+        },
+        "data_description": {
+          "png_compression": "0–9; default 6. Lower values reduce encoding latency.",
+          "quality": "1–100; default 90. Higher improves lossy quality, or increases lossless WebP effort.",
+          "jpeg_background": "Used behind transparent pixels. Enter #RRGGBB, for example #000000.",
+          "webp_lossless": "Preserve RGB and alpha without lossy compression; enabled by default."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "render": {
+        "name": "Render now"
+      },
+      "reload": {
+        "name": "Reload scene"
+      }
     }
   }
 }

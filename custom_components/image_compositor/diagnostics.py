@@ -1,0 +1,23 @@
+"""Minimal diagnostics without scene files, entity IDs or filesystem paths."""
+
+
+async def async_get_config_entry_diagnostics(hass, entry):
+    coordinator = entry.runtime_data
+    scene = coordinator.scene
+    return {
+        "options": dict(entry.options),
+        "render_success": coordinator.last_update_success,
+        "has_image": coordinator.data is not None,
+        "content_type": coordinator.data.content_type if coordinator.data else None,
+        "encoded_bytes": len(coordinator.data.content) if coordinator.data else 0,
+        "last_image_updated": (
+            coordinator.data.updated_at.isoformat() if coordinator.data else None
+        ),
+        "error_type": (
+            type(coordinator.last_exception).__name__
+            if coordinator.last_exception
+            else None
+        ),
+        "canvas": dict(scene["canvas"]) if scene else None,
+        "layer_count": len(scene["layers"]) if scene else None,
+    }
