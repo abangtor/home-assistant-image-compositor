@@ -1,0 +1,22 @@
+{
+  "title": "Image Compositor",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add an image scene",
+        "description": "Skeleton only: creates an unavailable image entity. Rendering is not implemented. The scene file is stored, not loaded or checked for existence yet.",
+        "data": {
+          "name": "Name",
+          "scene_file": "Scene YAML path (relative to /config)"
+        }
+      }
+    },
+    "error": {
+      "empty_name": "Enter a name.",
+      "invalid_scene_file": "Use a relative .yaml/.yml path without parent traversal or a URL."
+    },
+    "abort": {
+      "already_configured": "This scene file is already configured."
+    }
+  }
+}

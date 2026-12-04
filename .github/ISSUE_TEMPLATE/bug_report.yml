@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a skeleton or integration issue
+body:
+  - type: markdown
+    attributes:
+      value: "Rendering is not implemented yet. Please do not include secrets or private image URLs."
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and integration versions
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs and minimal configuration
+      render: text

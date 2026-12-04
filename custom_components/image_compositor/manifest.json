@@ -1,0 +1,15 @@
+{
+  "domain": "image_compositor",
+  "name": "Image Compositor",
+  "codeowners": [
+    "@abangtor"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/abangtor/home-assistant-image-compositor",
+  "integration_type": "helper",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/abangtor/home-assistant-image-compositor/issues",
+  "requirements": [],
+  "version": "0.0.1"
+}

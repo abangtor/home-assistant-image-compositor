@@ -1,0 +1,57 @@
+# Proposed schema only; not yet loaded by version 0.0.1.
+version: 1
+canvas:
+  width: 1920
+  height: 1080
+  background: "#00000000"
+
+variables:
+  hall_entity: light.living_hall_leds_hall_indirect_light
+  hall_hs: "{{ state_attr(hall_entity, 'hs_color') or [0, 0] }}"
+  hall_colored: >-
+    {{ state_attr(hall_entity, 'color_mode') in ['hs', 'rgb', 'rgbw', 'rgbww', 'xy']
+       and (hall_hs[1] | float(0)) > 0 }}
+
+# Explicit because the templates use an indirect entity ID.
+watch_entities:
+  - light.living_hall_leds_hall_indirect_light
+
+layers:
+  # Fallback remains visible at night; add a separate night image if available.
+  - id: base
+    source: /local/floorplan/tile/0725/base.jpeg
+
+  - id: entrance_day
+    conditions:
+      - condition: state
+        entity_id: light.entrance_switch_down_light
+        state: "on"
+      - condition: state
+        entity_id: sun.sun
+        state: above_horizon
+    source: /local/floorplan/tile/0725/light.entrance_switch_down_light.jpeg
+    blend_mode: lighten
+    layout:
+      left: "50%"
+      top: "50%"
+      width: "100%"
+      anchor: center
+
+  - id: hall_indirect_day
+    conditions:
+      - condition: state
+        entity_id: light.living_hall_leds_hall_indirect_light
+        state: "on"
+      - condition: state
+        entity_id: sun.sun
+        state: above_horizon
+    source: >-
+      {{ '/local/floorplan/tile/0725/light.living_hall_leds_hall_indirect_light.red.png'
+         if hall_colored else
+         '/local/floorplan/tile/0725/light.living_hall_leds_hall_indirect_light.png' }}
+    hue: "{{ hall_hs[0] if hall_colored else 0 }}"
+    saturation: "{{ (hall_hs[1] | float(0)) / 100 if hall_colored else 1 }}"
+    opacity: >-
+      {{ (state_attr(hall_entity, 'brightness') | float(0)) / 255
+         if is_state(hall_entity, 'on') else 0 }}
+    blend_mode: lighten
