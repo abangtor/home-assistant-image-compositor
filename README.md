@@ -25,7 +25,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.3.2 is an early functional release.** Tested in the isolated Home Assistant
+**0.3.3 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -153,10 +153,29 @@ Merge several mappings using a single YAML merge list (flow-style lists work too
   - !include res/fallbacks.yaml
 ```
 
-**Standard YAML precedence:** explicit local keys always win, wherever `<<:` is
-written. Within a merge list, **earlier mappings win** over later ones. Merges are
-**shallow**: duplicate `canvas`, `variables` or `layers` values are not recursively
-combined. To combine layer files, declare the list explicitly:
+**Scene-aware root composition (0.3.3+):** root `<<:` merges now combine complete
+scene fragments rather than losing all but one `layers` value:
+
+```yaml
+version: 1
+canvas: {width: 1038, height: 584, background: '#00000000'}
+<<:
+  - !include res/floorplan-base.yaml
+  - !include res/floorplan-icons-overlay-base.yaml
+```
+
+- Included `layers` lists concatenate in include order: base first, overlay above.
+- Included `variables` mappings combine recursively, preserving declaration order.
+  Earlier includes win conflicting variable values; explicit local variables
+  override individual keys without discarding other included variables.
+- Included and local `watch_entities` lists are combined without duplicates.
+- Explicit local `version`/`canvas` and other ordinary keys retain YAML precedence.
+  A local `layers:` value deliberately **replaces** the composed included layers.
+- Nested style/other non-scene mapping merges remain standard, shallow YAML merges.
+  This root scene composition is intentionally an integration feature, not plain
+  YAML behavior. Duplicate layer IDs still fail with a clear error.
+
+You can also combine files containing layer lists directly:
 
 ```yaml
 layers:

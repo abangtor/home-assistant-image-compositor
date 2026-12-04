@@ -105,6 +105,79 @@ class IncludedValueNode(Node):
         super().__init__("tag:yaml.org,2002:str", value, mark.start_mark, mark.end_mark)
 
 
+def merge_variable_maps(current, incoming, *, overwrite=False, depth=0, active=None):
+    """Merge variable namespaces without reordering declarations or mutating sources."""
+    if depth > 16:
+        raise ValueError("Scene variable merges exceed 16 levels")
+    active = set() if active is None else active
+    pair = (id(current), id(incoming))
+    if pair in active:
+        raise ValueError("Circular scene variable merge")
+    active.add(pair)
+    result = dict(current)
+    try:
+        for key, value in incoming.items():
+            if key not in result:
+                result[key] = value
+            elif isinstance(result[key], dict) and isinstance(value, dict):
+                result[key] = merge_variable_maps(
+                    result[key],
+                    value,
+                    overwrite=overwrite,
+                    depth=depth + 1,
+                    active=active,
+                )
+            elif overwrite:
+                result[key] = value
+    finally:
+        active.remove(pair)
+    return result
+
+
+def compose_scene(data, sources, explicit):
+    """Compose scene-root collections; keep normal YAML semantics elsewhere."""
+    if not isinstance(data, dict) or "layers" not in data or not sources:
+        return data
+    if "layers" not in explicit:
+        layers = []
+        for source in sources:
+            if "layers" in source:
+                if not isinstance(source["layers"], list):
+                    raise ValueError("Merged scene layers must be lists")
+                layers.extend(source["layers"])
+        data["layers"] = layers
+    variables = {}
+    for source in sources:
+        if "variables" in source:
+            if not isinstance(source["variables"], dict):
+                raise ValueError("Merged scene variables must be mappings")
+            variables = merge_variable_maps(variables, source["variables"])
+    if "variables" in explicit:
+        if not isinstance(data["variables"], dict):
+            raise ValueError("Scene variables must be a mapping")
+        variables = merge_variable_maps(variables, data["variables"], overwrite=True)
+    if variables or "variables" in data:
+        data["variables"] = variables
+    watched, seen = [], set()
+    watch_sources = [
+        source["watch_entities"] for source in sources if "watch_entities" in source
+    ]
+    if "watch_entities" in explicit:
+        watch_sources.append(data["watch_entities"])
+    for entities in watch_sources:
+        if not isinstance(entities, list) or any(
+            not isinstance(x, str) for x in entities
+        ):
+            raise ValueError("Scene watch_entities must be lists of entity IDs")
+        for entity in entities:
+            if entity not in seen:
+                seen.add(entity)
+                watched.append(entity)
+    if watch_sources:
+        data["watch_entities"] = watched
+    return data
+
+
 class IncludeLoader(yaml.SafeLoader):
     """Allowlist include constructors without modifying PyYAML's global loader."""
 
@@ -113,6 +186,14 @@ class IncludeLoader(yaml.SafeLoader):
         self.reader = reader
         self.path = path
         self._flattening = set()
+        self._document_root = None
+        self._scene_sources = []
+        self._explicit_root_keys = set()
+
+    def construct_document(self, node):
+        self._document_root = node
+        data = super().construct_document(node)
+        return compose_scene(data, self._scene_sources, self._explicit_root_keys)
 
     def construct_object(self, node, deep=False):
         if isinstance(node, IncludedValueNode):
@@ -184,9 +265,24 @@ class IncludeLoader(yaml.SafeLoader):
         try:
             for index, (key, value) in enumerate(node.value):
                 if key.tag == "tag:yaml.org,2002:merge":
-                    node.value[index] = (key, self._merge_node(value))
-            # Preserve YAML semantics: explicit keys win; earlier merge-list
-            # mappings win over later mappings. Container values are not deep-merged.
+                    expanded = self._merge_node(value)
+                    node.value[index] = (key, expanded)
+                    if node is self._document_root:
+                        members = (
+                            expanded.value
+                            if isinstance(expanded, SequenceNode)
+                            else [expanded]
+                        )
+                        for member in members:
+                            # Let the normal constructor report invalid merge types.
+                            if isinstance(member, MappingNode):
+                                self._scene_sources.append(
+                                    self.construct_object(member, deep=True)
+                                )
+                elif node is self._document_root:
+                    self._explicit_root_keys.add(self.construct_object(key))
+            # Standard YAML handles nested/non-scene mappings. Scene-root collection
+            # composition runs after construction, with explicit layer overrides.
             super().flatten_mapping(node)
         finally:
             self._flattening.remove(node)

@@ -1,0 +1,12 @@
+variables:
+  badge_color: '#ffc107'
+watch_entities:
+  - fan.office
+layers:
+  - id: overlaid_badge
+    icon: mdi:fan
+    icon_style:
+      size: 24
+      color: '{{ badge_color }}'
+      background: '#203050'
+    layout: {left: '56%', top: '42%'}

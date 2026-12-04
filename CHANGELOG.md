@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3 — Compose full scene fragments
+
+- Fix root include merges silently keeping only the first scene's layers.
+- Concatenate included scene layer lists in order, so base + icons both render.
+- Merge variable namespaces/palettes and union watched entities across fragments.
+- Keep local canvas/version overrides; explicit local layers replace defaults.
+- Preserve normal shallow nested/style YAML merges and duplicate-ID checks.
+- Add a real-render regression using the reported base-plus-icons configuration.
+
 ## 0.3.2 — Included mapping merges and include lists
 
 - Fix the reported `<<: !include res/floorplan-base.yaml` parser error.

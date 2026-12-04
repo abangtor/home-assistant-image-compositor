@@ -1,0 +1,12 @@
+variables:
+  base_icon_color: '#44739e'
+watch_entities:
+  - light.hall
+layers:
+  - id: base_room
+    icon: mdi:home
+    icon_style:
+      size: 80
+      shape: none
+      color: '{{ base_icon_color }}'
+    layout: {left: '50%', top: '50%'}

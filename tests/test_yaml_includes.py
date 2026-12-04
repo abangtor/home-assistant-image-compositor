@@ -232,3 +232,124 @@ def test_merge_include_safety_and_flat_layer_limits(tmp_path):
     file.write_text(HEADER + "layers: []\nvariables: &self {<<: *self}\n")
     with pytest.raises(ValueError, match="circular YAML merge alias"):
         load_scene(root, "scene.yaml")
+
+
+async def test_two_full_scene_includes_render_base_and_icons(hass, tmp_path):
+    from io import BytesIO
+
+    from PIL import Image
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.image_compositor.const import DOMAIN
+
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "res").mkdir()
+    Image.new("RGBA", (1038, 584), "red").save(tmp_path / "base.png")
+    (tmp_path / "res/floorplan-base.yaml").write_text("""
+version: 1
+canvas: {width: 10, height: 10}
+variables:
+  base_opacity: 1
+  palette: {shared: first, base_only: 1}
+watch_entities: [light.base, light.shared]
+layers:
+  - id: base
+    source: base.png
+    opacity: '{{ base_opacity }}'
+""")
+    (tmp_path / "res/floorplan-icons-overlay-base.yaml").write_text("""
+version: 1
+variables:
+  icon_color: '#00ff00'
+  palette: {shared: second, icon_only: 2}
+watch_entities: [light.shared, light.icons]
+layers:
+  - id: icon
+    icon: mdi:square
+    icon_style:
+      size: 32
+      padding: 0
+      shape: none
+      color: '{{ icon_color }}'
+    layout: {left: '75%', top: '50%'}
+""")
+    # Exact user configuration, including filenames and dimensions.
+    (tmp_path / "floorplan.yaml").write_text("""
+version: 1
+canvas:
+  width: 1038
+  height: 584
+  background: '#00000000'
+<<:
+  - !include res/floorplan-base.yaml
+  - !include res/floorplan-icons-overlay-base.yaml
+""")
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Combined", data={"scene_file": "floorplan.yaml"}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    c = entry.runtime_data
+    assert c.last_update_success, str(c.last_exception)
+    assert [layer["id"] for layer in c.scene["layers"]] == ["base", "icon"]
+    assert c.scene["variables"]["palette"] == {
+        "shared": "first",
+        "base_only": 1,
+        "icon_only": 2,
+    }
+    assert c.scene["watch_entities"] == ["light.base", "light.shared", "light.icons"]
+    image = Image.open(BytesIO(c.data.content))
+    assert image.size == (1038, 584)
+    assert image.getpixel((0, 0)) == (255, 0, 0, 255)
+    assert image.getpixel((778, 292)) == (0, 255, 0, 255)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_scene_composition_local_overrides_and_style_isolation(tmp_path):
+    (tmp_path / "first.yaml").write_text("""
+variables: {x: first, palette: {a: 1, shared: first}}
+watch_entities: [light.first]
+layers: [{id: first, icon: 'mdi:home'}]
+""")
+    (tmp_path / "second.yaml").write_text("""
+variables: {y: second, palette: {b: 2, shared: second}}
+watch_entities: [light.second, light.first]
+layers: [{id: second, icon: 'mdi:fan'}]
+""")
+    (tmp_path / "scene.yaml").write_text(
+        HEADER
+        + """
+<<: [!include first.yaml, !include second.yaml]
+variables: {palette: {shared: local}, z: local}
+watch_entities: [light.extra]
+"""
+    )
+    scene = load_scene(tmp_path, "scene.yaml")
+    assert [x["id"] for x in scene["layers"]] == ["first", "second"]
+    assert scene["variables"] == {
+        "x": "first",
+        "palette": {"a": 1, "b": 2, "shared": "local"},
+        "y": "second",
+        "z": "local",
+    }
+    assert list(scene["variables"]) == ["x", "palette", "y", "z"]
+    assert scene["watch_entities"] == ["light.first", "light.second", "light.extra"]
+    # Local layers explicitly replace the composed defaults, preserving 0.3.2 behavior.
+    with (tmp_path / "scene.yaml").open("a") as stream:
+        stream.write("layers: [{id: local, icon: 'mdi:star'}]\n")
+    assert [x["id"] for x in load_scene(tmp_path, "scene.yaml")["layers"]] == ["local"]
+    # Ordinary style mappings retain standard shallow YAML behavior.
+    (tmp_path / "style.yaml").write_text("""
+a: &a {palette: {a: 1}}
+b: &b {palette: {b: 2}}
+style: {<<: [*a, *b]}
+""")
+    data = yaml_loader.SceneYamlReader(tmp_path).read(tmp_path / "style.yaml")
+    assert data["style"] == {"palette": {"a": 1}}
+    # Duplicated IDs across composed scene fragments must fail, not silently drop one.
+    (tmp_path / "scene.yaml").write_text(
+        HEADER + "<<: [!include first.yaml, !include first.yaml]\n"
+    )
+    with pytest.raises(ValueError, match="unique"):
+        load_scene(tmp_path, "scene.yaml")

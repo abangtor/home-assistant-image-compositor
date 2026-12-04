@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.3.2. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.3.3. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -182,11 +182,31 @@ mapping/sequence nodes. Internal IncludedValueNode instances carry values alread
 constructed by the confined SafeLoader; they are not a public/custom YAML tag and
 cannot construct arbitrary objects. No dump/reparse step or unsafe loader is used.
 Mapping order and scalar types survive unchanged. PyYAML applies its normal shallow
-merge precedence: explicit keys override merges; earlier merge-list members win.
+precedence to nested/non-scene merges. Scene-root collection composition is applied
+after construction (see 0.3.3 below).
 Invalid merge values and cyclic merge aliases fail. All include budgets still apply.
 
 The scene schema flattens explicit nested layer lists, allowing a `layers` list of
 single-layer and multi-layer includes. Flattening preserves order, rejects cycles,
 and bounds depth/items/final layers (16/4096/128); existing unique-ID validation
-still runs. Merging two whole scene mappings does NOT concatenate their layers:
-users must declare `layers: [!include lights.yaml, !include icons.yaml]` explicitly.
+still runs. Explicit `layers: [!include lights.yaml, !include icons.yaml]` remains
+available alongside complete scene-fragment composition in 0.3.3.
+
+## Scene-root composition (0.3.3)
+
+For a document root with scene layers and `<<:` sources, the loader retains merge
+members in declared order before YAML flattens them. After safe construction it:
+
+- concatenates members' layer lists, unless the root has an explicit local layers
+  field, in which case that field replaces the included defaults;
+- combines variable dictionaries recursively without changing declaration order;
+  first include wins conflicts, then local variable keys override included keys;
+- unions source/local watch_entities in order without duplicates.
+
+Version/canvas/other keys and nested style merges keep normal YAML precedence.
+Composition does not mutate source mappings and variable recursion is guarded to
+16 levels with cycle detection. Final layer flattening, schema validation, unique
+IDs and all file/path budgets still apply. This scene-aware root behavior is an
+intentional extension beyond YAML's shallow merge semantics so full floorplan and
+icon scene fragments compose naturally. Earlier 0.3.2 only parsed the merge syntax;
+it did not combine duplicate collection fields, which caused the reported loss.

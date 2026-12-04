@@ -1,0 +1,9 @@
+# Full scene-fragment composition: both files contribute layers and variables.
+version: 1
+canvas:
+  width: 480
+  height: 270
+  background: '#00000000'
+<<:
+  - !include fragments/base.yaml
+  - !include fragments/icons.yaml
