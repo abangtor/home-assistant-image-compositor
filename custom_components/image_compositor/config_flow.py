@@ -12,7 +12,7 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_DEBOUNCE_MS,
-    CONF_ENTITY_TYPE,
+    CONF_ENTITY_TYPES,
     CONF_JPEG_BACKGROUND,
     CONF_OUTPUT_FORMAT,
     CONF_PNG_COMPRESSION,
@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import async_prepare_scene
+from .outputs import output_options, selected_outputs
 
 
 def normalize_scene_file(value: str) -> str:
@@ -46,13 +47,15 @@ def normalize_scene_file(value: str) -> str:
 
 
 def output_selector():
+    """Render native checkboxes instead of a single-choice dropdown."""
     return selector.SelectSelector(
         {
             "options": [
                 {"value": "image", "label": "Image entity"},
                 {"value": "camera", "label": "Camera entity (still images)"},
             ],
-            "mode": selector.SelectSelectorMode.DROPDOWN,
+            "mode": selector.SelectSelectorMode.LIST,
+            "multiple": True,
         }
     )
 
@@ -67,7 +70,7 @@ def scene_form(values):
                 CONF_SCENE_FILE, default=values.get(CONF_SCENE_FILE, DEFAULT_SCENE_FILE)
             ): selector.TextSelector({"type": selector.TextSelectorType.TEXT}),
             vol.Required(
-                CONF_ENTITY_TYPE, default=values.get(CONF_ENTITY_TYPE, "image")
+                CONF_ENTITY_TYPES, default=values.get(CONF_ENTITY_TYPES, ["image"])
             ): output_selector(),
         }
     )
@@ -94,7 +97,7 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         values = (
             {
                 **entry.data,
-                CONF_ENTITY_TYPE: entry.options.get(CONF_ENTITY_TYPE, "image"),
+                CONF_ENTITY_TYPES: list(selected_outputs(entry.options)),
             }
             if entry
             else {}
@@ -105,6 +108,10 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             name = values[CONF_NAME].strip()
             if not name:
                 errors[CONF_NAME] = "empty_name"
+            try:
+                outputs = selected_outputs(values)
+            except ValueError:
+                errors[CONF_ENTITY_TYPES] = "no_outputs_selected"
             try:
                 path = normalize_scene_file(values[CONF_SCENE_FILE])
             except ValueError:
@@ -130,12 +137,14 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         detail = str(err)
                     else:
                         self._pending = {CONF_NAME: name, CONF_SCENE_FILE: path}
-                        self._pending_options = dict(entry.options) if entry else {}
-                        self._pending_options[CONF_ENTITY_TYPE] = values.get(
-                            CONF_ENTITY_TYPE, "image"
+                        self._pending_options = output_options(
+                            {
+                                **(entry.options if entry else {}),
+                                CONF_ENTITY_TYPES: list(outputs),
+                            }
                         )
                         self._summary = {
-                            "entity_type": self._pending_options[CONF_ENTITY_TYPE],
+                            "outputs": " + ".join(outputs),
                             "name": name,
                             "scene_file": path,
                             "width": str(scene["canvas"]["width"]),
@@ -180,16 +189,26 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
     """Guided output/timing settings followed by format-specific encoding controls."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
+        options = {**self.config_entry.options, **(user_input or {})}
+        errors = {}
         if user_input is not None:
-            self._settings = {**self.config_entry.options, **user_input}
-            return await self.async_step_encoding()
-        options = self.config_entry.options
+            try:
+                self._settings = output_options(options)
+            except ValueError:
+                errors[CONF_ENTITY_TYPES] = "no_outputs_selected"
+            else:
+                return await self.async_step_encoding()
         return self.async_show_form(
             step_id="init",
+            errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_ENTITY_TYPE, default=options.get(CONF_ENTITY_TYPE, "image")
+                        CONF_ENTITY_TYPES,
+                        default=options.get(
+                            CONF_ENTITY_TYPES,
+                            list(selected_outputs(self.config_entry.options)),
+                        ),
                     ): output_selector(),
                     vol.Required(
                         CONF_OUTPUT_FORMAT,

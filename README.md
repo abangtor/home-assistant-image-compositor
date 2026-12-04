@@ -4,7 +4,7 @@
 
 A HACS custom integration for **server-side, state-driven floorplan rendering**.
 Stack local images and conditional light overlays, then use the resulting native
-Home Assistant `image` or still-image `camera` entity in your dashboard.
+Home Assistant `image` and/or still-image `camera` entities in your dashboard.
 
 ## Features
 
@@ -16,7 +16,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
 - PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
-- Selectable image or still-camera entity through HA's authenticated proxy.
+- Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
 - Local light/dark branding with high-DPI assets (HA 2026.3+).
@@ -25,7 +25,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.3.3 is an early functional release.** Tested in the isolated Home Assistant
+**0.4.0 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -39,7 +39,7 @@ listed/approved in the default HACS catalog or an official HA integration.
 3. Download **Image Compositor**, then restart Home Assistant.
 4. Create `/config/image_compositor/floorplan.yaml` (example below).
 5. Settings → Devices & services → Add integration → **Image Compositor**.
-6. Enter a name, e.g. `Floorplan`, select image or camera output, and enter
+6. Enter a name, e.g. `Floorplan`, tick **Image**, **Camera**, or both, and enter
    `image_compositor/floorplan.yaml`.
 7. Review canvas size/layer count and confirm. Missing files, invalid YAML, native
    conditions and Jinja syntax errors are caught before saving. Image sources and
@@ -90,168 +90,14 @@ Use red overlay artwork as the reference for HA light hue values. For white/colo
 mode switching, see the [full adapted floorplan example](examples/floorplan.yaml).
 Do not use these room entities blindly; replace them with your own.
 
-## Splitting scenes with YAML includes
+## Scene guides
 
-Home Assistant-style `!include` tags are supported, including nested includes:
+- [Split scenes and compose multiple includes](docs/scenes.md#splitting-scenes-with-yaml-includes)
+- [Render MDI icons, backgrounds and opacity](docs/scenes.md#icon-layers-with-backgrounds)
+- [Full YAML schema and rendering behavior](docs/design.md)
+- [Examples](examples/) · [Troubleshooting](docs/troubleshooting.md)
 
-```yaml
-# /config/image_compositor/scene.yaml
-version: 1
-canvas: {width: 1038, height: 584, background: '#00000000'}
-variables: !include variables.yaml
-layers: !include layers.yaml
-```
-
-```yaml
-# /config/image_compositor/layers.yaml — a LIST, not a second scene document
-- id: hall_icon
-  icon: mdi:lightbulb
-  icon_style: !include styles/hall.yaml
-  layout: {left: '58%', top: '40%'}
-```
-
-```yaml
-# /config/image_compositor/styles/hall.yaml
-size: 32
-color: '#ffc107'
-background: '#203050cc'
-```
-
-Supported tags:
-
-- `!include file.yaml`: insert that file's YAML value (mapping/list/scalar).
-- `!include_dir_list folder`: one list item per `.yaml`/`.yml` file; each file
-  should be a single layer mapping when used for `layers`.
-- `!include_dir_merge_list folder`: combine files containing layer **lists**.
-- `!include_dir_named folder`: mapping keyed by filename stem; duplicate stems
-  are rejected rather than silently overwritten.
-- `!include_dir_merge_named folder`: merge mapping files; later sorted files
-  override earlier keys. Useful for splitting `variables`.
-
-Paths resolve relative to the file containing each include. Canonical paths and
-symlinks must stay within HA's configuration directory. Directory tags recurse
-in sorted relative-path order, skip hidden entries and `secrets.yaml`, and do not
-follow symlink directories. A single `!include` can explicitly name any readable
-YAML file within the configuration root. Remote URLs and Python tags are rejected;
-`!secret`/`!env_var` are not supported.
-
-### Multiple includes and mapping merges
-
-Your reported root-mapping syntax is supported:
-
-```yaml
-version: 1
-canvas: {width: 1038, height: 584, background: '#00000000'}
-<<: !include res/floorplan-base.yaml
-```
-
-Merge several mappings using a single YAML merge list (flow-style lists work too):
-
-```yaml
-<<:
-  - !include res/base.yaml
-  - !include res/fallbacks.yaml
-```
-
-**Scene-aware root composition (0.3.3+):** root `<<:` merges now combine complete
-scene fragments rather than losing all but one `layers` value:
-
-```yaml
-version: 1
-canvas: {width: 1038, height: 584, background: '#00000000'}
-<<:
-  - !include res/floorplan-base.yaml
-  - !include res/floorplan-icons-overlay-base.yaml
-```
-
-- Included `layers` lists concatenate in include order: base first, overlay above.
-- Included `variables` mappings combine recursively, preserving declaration order.
-  Earlier includes win conflicting variable values; explicit local variables
-  override individual keys without discarding other included variables.
-- Included and local `watch_entities` lists are combined without duplicates.
-- Explicit local `version`/`canvas` and other ordinary keys retain YAML precedence.
-  A local `layers:` value deliberately **replaces** the composed included layers.
-- Nested style/other non-scene mapping merges remain standard, shallow YAML merges.
-  This root scene composition is intentionally an integration feature, not plain
-  YAML behavior. Duplicate layer IDs still fail with a clear error.
-
-You can also combine files containing layer lists directly:
-
-```yaml
-layers:
-  - !include res/lights.yaml
-  - !include res/icons.yaml
-  - !include res/single-room-icon.yaml
-```
-
-Each layer include may contain one layer mapping or a list of layers. Their layers
-are concatenated in order, preserving draw order and duplicate-ID checks. Nested
-layer lists are limited to 16 levels/4096 visited items, with 128 final layers.
-Merge includes accept mappings or lists of mappings; scalars and invalid list
-members fail with a useful error. All original confinement/budget checks apply.
-
-Expansion happens **before scene validation**. `layers: !include layers.yaml`
-expects a list; `layers: [!include layer.yaml]` expects a single-layer mapping.
-At `layers:`, nested lists from multiple explicit includes are concatenated in
-order. A complete scene document is not a layer: include layer mappings/lists,
-not another scene's version/canvas/layers wrapper. YAML anchors remain local to
-each document; they cannot refer across files. Both `icon_style: !include ...`
-and `icon_style: {<<: !include ..., color: red}` are supported.
-Asset `source` paths still resolve relative to the **main scene file**, not the
-included fragment; `/local/...` paths are unchanged.
-
-Limits: 1 MiB per document, 4 MiB total, 256 document reads/include references,
-16 document levels and 4096 scanned directory entries per load. Cycles, missing
-files, wrong list/mapping types and escapes fail with a render/setup error; the
-last good image remains available. Edit any include, then press **Reload scene**.
-
-See [the complete include example](examples/include-scene/scene.yaml).
-
-## Icon layers with backgrounds
-
-Icons are native layers, not image URLs. Mix them freely with floorplan images;
-**7,447 MDI icons** (font version 7.4.47) are bundled and rendered entirely offline.
-The icon name and every `icon_style` value can be a HA Jinja template, with the
-same automatic entity/attribute tracking as image layers.
-
-![Examples of rendered icon badges](docs/images/icon-badges.png)
-
-```yaml
-# Add this to your scene's layers list, after the floorplan images.
-- id: hall_icon
-  icon: "{{ 'mdi:lightbulb-on' if is_state('light.hall', 'on') else 'mdi:lightbulb-off' }}"
-  opacity: 0.9                     # Whole badge: glyph + background + border
-  icon_style:
-    size: 32                       # Glyph box in pixels
-    padding: 10                    # Badge becomes 52 × 52 pixels
-    color: "{{ '#ffcc00' if is_state('light.hall', 'on') else '#ffffff' }}"
-    opacity: 1                     # Glyph only
-    background: '#203050cc'         # Color can include its own alpha
-    background_opacity: 0.8         # Multiplies background color alpha
-    shape: rounded_rectangle       # circle, rectangle, rounded_rectangle, none
-    border_radius: 10
-    border_color: '#ffffff80'
-    border_width: 1
-    rotation: 0                    # Clockwise degrees; glyph only
-  layout:
-    left: '25%'
-    top: '40%'
-    anchor: center
-```
-
-Omit `layout.width` to keep a badge at its native size; use a pixel/percentage
-width to scale it. Image layers keep their existing 100%-width default. Colors
-accept CSS color names or `#RRGGBB`/`#RRGGBBAA` strings. `shape: none` draws just the
-glyph, keeping its padding transparent. Layer opacity, hue, saturation, blend
-modes and conditions also work on the complete badge. Use `blend_mode: normal`
-(the default) when a background should cover the floorplan rather than lighten it.
-
-A layer must have **exactly one of `source` or `icon`**. Icons unknown to the bundled
-version produce a useful render error and preserve the last good image. Arbitrary
-SVGs, remote icon lookups and custom icon packs are not supported.
-See [examples/icon-badges.yaml](examples/icon-badges.yaml) for a complete scene.
-
-### Dashboard
+## Dashboard
 
 ```yaml
 type: picture-entity
@@ -260,9 +106,11 @@ show_name: false
 show_state: false
 ```
 
-Use the actual entity ID created by your chosen integration name. In camera mode,
-use `entity: camera.floorplan` instead. The integration only creates one output
-entity per scene, plus its two management buttons.
+Use the actual entity IDs shown on the scene device. Tick **Image** to create
+`image.floorplan`, **Camera** to create `camera.floorplan`, or both to create both.
+They share one coordinator, one rendered frame and one set of encoding/timing
+settings—enabling both does not double rendering work. Each scene also has two
+management buttons. Rendered icons are pixels, not clickable dashboard controls.
 
 ### Immediate camera display updates
 
@@ -285,7 +133,7 @@ is the most compatible encoding for live multipart camera feeds; PNG/WebP suppor
 can vary by client. Image entities need no `camera_view` setting. Cards using a
 hard-coded image URL may still cache/poll independently: bind them to the entity.
 
-### Updating scenes
+## Updating scenes
 
 After editing YAML, press **Reload scene** on the scene device, or run
 **Developer tools → Actions → `image_compositor.reload`**.
@@ -306,8 +154,10 @@ last good output. Check the image's `render_error` attribute and HA logs.
 
 **Settings → Devices & services → Image Compositor → Configure** opens two steps:
 
-1. Choose **Image** or **Camera**, the **PNG/JPEG/WebP** encoding, burst coalescing delay
-   (0–5000 ms) and periodic refresh (5–3600 seconds).
+1. Tick **Image**, **Camera**, or both under **Output entities**. At least one
+   checkbox must stay ticked; saving with neither selected shows a validation
+   error. Then choose **PNG/JPEG/WebP**, burst coalescing delay (0–5000 ms) and
+   periodic refresh (5–3600 seconds).
 2. Format-specific controls: **PNG compression** (0–9, default 6), or **quality**
    (1–100, default 90). JPEG also offers a `#RRGGBB` background color (default black);
    WebP offers a lossless switch (default on). Save to apply automatically.
@@ -319,19 +169,29 @@ quality setting controls compression effort rather than visual fidelity.
 
 Use the integration entry's **⋮ → Reconfigure** to change the scene name or YAML
 path. The new scene is validated and summarized before applying. File/name changes
-preserve entity identity **unless you switch output entity type**. Switching between
-image and camera removes the old output entity and creates the new domain entity;
-update dashboards/automations that reference the previous ID. Switching back does
-not restore customizations of the removed entity. Existing 0.1.0 scenes keep image,
-PNG, compression 6, 250 ms debounce and 60-second refresh without migration.
+preserve existing entity IDs and customizations.
 
-Scene devices group the output with **Render now** and **Reload scene** buttons.
+Changing the checkboxes reloads the scene automatically. Deselected outputs are
+**disabled, not deleted**, so selecting them again restores their existing IDs,
+names and customizations. HA may show a retained, deselected entity as unavailable.
+An entity manually disabled in HA stays disabled; re-enable it on its entity page
+if you want to use it. Selecting a new output creates that domain's entity without
+renaming the other one.
+
+On upgrade, existing single-output scenes keep their selected image or camera
+output. Their legacy setting is converted to the new checkbox list the next time
+you save setup/options; no scene YAML changes are required. Older scenes without
+an explicit selection still default to Image only. Encoding and timing settings
+are preserved (defaults: PNG, compression 6, 250 ms burst delay, 60-second refresh).
+
+Scene devices group selected outputs with **Render now** and **Reload scene**
+buttons.
 Diagnostics include dimensions, layer count, selected settings, timestamp and
 error type—not YAML, entity IDs, image bytes, filesystem paths or template values.
 Bundled branding works natively on HA 2026.3+; earlier supported versions may show
 a generic integration icon. No upstream brands submission is required.
 
-## Performance and limits
+## Updates, performance and limits
 
 The integration watches native condition entities and the entities/domains read
 by HA Jinja templates, including indirect entity IDs and attribute-only changes
@@ -351,7 +211,7 @@ Versioned entity-picture URLs invalidate caches in cards that use that attribute
 Time templates and file changes still use the configured periodic refresh;
 YAML edits require `reload`.
 
-Image I/O, decode, composition and PNG encoding run off the event loop, serialized
+Image I/O, decode, composition and output encoding run off the event loop, serialized
 per scene. Limits: 4096 pixels per dimension, 16 MP canvas/source/resized image,
 128 layers, 32 MiB per source, 128 MiB source bytes and 128 MP combined decoded/
 resized layers per render; 1 MiB YAML. Assets and symlinks cannot escape `/config`;

@@ -3,6 +3,9 @@
 from datetime import timedelta
 from io import BytesIO
 
+import pytest
+from homeassistant.components.camera import async_get_image as camera_image
+from homeassistant.components.image import async_get_image as entity_image
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 from PIL import Image
@@ -14,7 +17,8 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.image_compositor.const import DOMAIN
 
 
-async def test_render_updates_reload_and_unload(hass, tmp_path, freezer):
+@pytest.mark.parametrize("outputs", [["image"], ["image", "camera"]])
+async def test_render_updates_reload_and_unload(hass, tmp_path, freezer, outputs):
     hass.config.config_dir = str(tmp_path)
     Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(tmp_path / "red.png")
     scene = tmp_path / "scene.yaml"
@@ -40,6 +44,7 @@ layers:
         title="Floorplan",
         unique_id="scene.yaml",
         data={"name": "Floorplan", "scene_file": "scene.yaml"},
+        options={"entity_types": outputs},
     )
     entry.add_to_hass(hass)
     hass.states.async_set("light.test", "off")
@@ -66,6 +71,25 @@ layers:
         0,
         128,
     )
+    assert coordinator.output_entities == {f"{domain}.floorplan" for domain in outputs}
+    if "camera" in outputs:
+        # Both authenticated proxies serve the very same cached render.
+        rendered = coordinator.data
+        image = await entity_image(hass, "image.floorplan")
+        camera = await camera_image(hass, "camera.floorplan")
+        assert image.content == camera.content == rendered.content
+        assert coordinator.data is rendered
+        assert (
+            hass.states.get("camera.floorplan").attributes["last_rendered"]
+            == rendered.updated_at.isoformat()
+        )
+    # Even broad templates must not feed output state changes back into rendering.
+    coordinator._dependencies.all_states = True
+    revision = coordinator._state_revision
+    for entity_id in coordinator.output_entities:
+        hass.bus.async_fire("state_changed", {"entity_id": entity_id})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator._state_revision == revision
     # Failed reload retains the last good image and records the error.
     previous = coordinator.data
     included.write_text("invalid: yaml")
@@ -94,6 +118,7 @@ layers: []
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert coordinator._stopped
+    assert not coordinator.output_entities
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.runtime_data.last_update_success

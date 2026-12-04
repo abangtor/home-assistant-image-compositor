@@ -4,35 +4,35 @@
     "step": {
       "user": {
         "title": "Choose your image scene",
-        "description": "Render a local YAML scene as an image entity. YAML structure, conditions and template syntax are checked before setup.\n\n{error}",
+        "description": "Render a local YAML scene as an image entity, a camera entity, or both. YAML structure, conditions and template syntax are checked before setup.\n\n{error}",
         "data": {
           "name": "Scene name",
           "scene_file": "Scene YAML file",
-          "entity_type": "Output entity"
+          "entity_types": "Output entities"
         },
         "data_description": {
-          "name": "Used for the scene device and image entity.",
+          "name": "Used for the scene device and its output entities.",
           "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
-          "entity_type": "Choose a native image entity or a still-image camera. Switching types changes the entity ID; update dashboard references afterwards."
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share one rendered frame and the same encoding settings."
         }
       },
       "reconfigure": {
         "title": "Change the scene file or name",
-        "description": "Keep the same image entity and rendering settings while changing this scene.\n\n{error}",
+        "description": "Change this scene while keeping its rendering settings and existing entity identities.\n\n{error}",
         "data": {
           "name": "Scene name",
           "scene_file": "Scene YAML file",
-          "entity_type": "Output entity"
+          "entity_types": "Output entities"
         },
         "data_description": {
-          "name": "Used for the scene device and image entity.",
+          "name": "Used for the scene device and its output entities.",
           "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
-          "entity_type": "Choose a native image entity or a still-image camera. Switching types changes the entity ID; update dashboard references afterwards."
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share one rendered frame and the same encoding settings."
         }
       },
       "confirm": {
         "title": "Ready to add {name}",
-        "description": "**File:** `{scene_file}`\n\n**Output:** {entity_type} entity\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in the image entity’s render_error attribute. Continue to apply this scene."
+        "description": "**File:** `{scene_file}`\n\n**Outputs:** {outputs}\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in each output entity’s render_error attribute. Continue to apply this scene."
       }
     },
     "error": {
@@ -41,7 +41,8 @@
       "already_configured": "Another scene already uses this file.",
       "file_not_found": "File not found. Create the YAML file inside your Home Assistant configuration directory first.",
       "cannot_read": "Home Assistant cannot read this file. Check its permissions.",
-      "invalid_scene": "The scene YAML, conditions or templates are invalid. See the details above."
+      "invalid_scene": "The scene YAML, conditions or templates are invalid. See the details above.",
+      "no_outputs_selected": "Select at least one output: Image, Camera, or both."
     },
     "abort": {
       "already_configured": "This scene file is already configured.",
@@ -52,18 +53,18 @@
     "step": {
       "init": {
         "title": "Output and rendering settings",
-        "description": "Choose the entity and file format, then configure encoding on the next screen. Switching image ↔ camera removes the old output entity; update dashboard references. Existing buttons and scene settings are preserved. Relevant entity/attribute changes render immediately; the delay only coalesces follow-up bursts. periodic refresh handles time conditions and source image changes.",
+        "description": "Select one or both outputs and a shared file format, then configure encoding on the next screen. Deselected outputs are disabled, not deleted; selecting them again restores their entity IDs and customizations. Relevant state/attribute changes render immediately; periodic refresh checks time conditions and source files.",
         "data": {
           "debounce_ms": "Burst coalescing delay",
           "refresh_interval": "Periodic refresh interval",
-          "entity_type": "Output entity",
-          "output_format": "Image format"
+          "output_format": "Image format",
+          "entity_types": "Output entities"
         },
         "data_description": {
           "debounce_ms": "First relevant change renders immediately. This delay combines follow-up bursts; changes during rendering are caught up immediately. Set 0 for no cooldown. Default: 250 ms.",
           "refresh_interval": "How often to check time conditions and image files. Default: 60 seconds.",
-          "entity_type": "Image is the simplest option; camera exposes cached still images, not a video source.",
-          "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color."
+          "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color.",
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both use the same cached frame without extra rendering. Manually disabled entities stay disabled."
         }
       },
       "encoding": {
@@ -82,6 +83,9 @@
           "webp_lossless": "Preserve RGB and alpha without lossy compression; enabled by default."
         }
       }
+    },
+    "error": {
+      "no_outputs_selected": "Select at least one output: Image, Camera, or both."
     }
   },
   "entity": {

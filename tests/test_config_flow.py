@@ -92,7 +92,7 @@ async def test_file_validation_and_preserved_input(hass, tmp_path):
         data=data,
     )
     assert result["errors"] == {"scene_file": "file_not_found"}
-    assert result["data_schema"]({}) == {**data, "entity_type": "image"}
+    assert result["data_schema"]({}) == {**data, "entity_types": ["image"]}
     (tmp_path / "missing.yaml").write_text(
         "version: 1\ncanvas: {width: 2, height: 2}\nlayers:\n"
         "  - {id: bad, source: '{{ invalid( }}'}\n"
@@ -112,6 +112,7 @@ async def test_reconfigure_and_options(hass, tmp_path):
         title="Floorplan",
         unique_id="old.yaml",
         data={"name": "Floorplan", "scene_file": "old.yaml"},
+        options={"entity_type": "image"},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -127,6 +128,8 @@ async def test_reconfigure_and_options(hass, tmp_path):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
+    assert entry.options["entity_types"] == ["image"]
+    assert "entity_type" not in entry.options
     assert entry.title == "Renamed scene"
     assert entry.unique_id == "new.yaml"
     assert hass.states.get(entity_id)  # Registry identity survives rename/path changes.
@@ -158,11 +161,13 @@ async def test_reconfigure_and_options(hass, tmp_path):
     from homeassistant.components.camera import async_get_image
     from homeassistant.helpers import entity_registry as er
 
+    registry = er.async_get(hass)
+    registry.async_update_entity(entity_id, name="Custom floorplan")
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "entity_type": "camera",
+            "entity_types": ["camera"],
             "output_format": "jpeg",
             "debounce_ms": 500,
             "refresh_interval": 120,
@@ -175,10 +180,13 @@ async def test_reconfigure_and_options(hass, tmp_path):
     await hass.async_block_till_done()
     camera_id = er.async_get(hass).async_get_entity_id("camera", DOMAIN, entry.entry_id)
     assert camera_id
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("image", DOMAIN, entry.entry_id) == entity_id
     assert (
-        er.async_get(hass).async_get_entity_id("image", DOMAIN, entry.entry_id) is None
+        registry.async_get(entity_id).disabled_by
+        is er.RegistryEntryDisabler.INTEGRATION
     )
-    assert hass.states.get("image.floorplan") is None
+    assert hass.states.get("image.floorplan").state == "unavailable"
     assert hass.states.get(camera_id).state == "idle"
     image = await async_get_image(hass, camera_id)
     assert image.content_type == "image/jpeg"
@@ -189,7 +197,7 @@ async def test_reconfigure_and_options(hass, tmp_path):
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "entity_type": "image",
+            "entity_types": ["image"],
             "output_format": "webp",
             "debounce_ms": 250,
             "refresh_interval": 60,
@@ -199,8 +207,81 @@ async def test_reconfigure_and_options(hass, tmp_path):
         result["flow_id"], {"quality": 90, "webp_lossless": True}
     )
     await hass.async_block_till_done()
+    assert registry.async_get_entity_id("camera", DOMAIN, entry.entry_id) == camera_id
     assert (
-        er.async_get(hass).async_get_entity_id("camera", DOMAIN, entry.entry_id) is None
+        registry.async_get(camera_id).disabled_by
+        is er.RegistryEntryDisabler.INTEGRATION
     )
-    assert hass.states.get(camera_id) is None
+    assert registry.async_get(entity_id).disabled_by is None
+    assert registry.async_get(entity_id).name == "Custom floorplan"
+    assert hass.states.get(entity_id)
+    assert hass.states.get(camera_id).state == "unavailable"
     assert entry.runtime_data.data.content_type == "image/webp"
+
+
+async def test_checkbox_validation_and_legacy_camera(hass, tmp_path):
+    """Reject empty selections without losing input; keep legacy camera identity."""
+    from homeassistant.helpers import entity_registry as er
+
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 2, height: 2}\nlayers: []\n"
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": "user"},
+        data={"name": "Floorplan", "scene_file": "scene.yaml", "entity_types": []},
+    )
+    assert result["errors"] == {"entity_types": "no_outputs_selected"}
+    assert result["data_schema"]({})["entity_types"] == []
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "Floorplan",
+            "scene_file": "scene.yaml",
+            "entity_types": ["image", "camera"],
+        },
+    )
+    assert result["step_id"] == "confirm"
+    assert result["description_placeholders"]["outputs"] == "image + camera"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["options"]["entity_types"] == ["image", "camera"]
+    await hass.async_block_till_done()
+    await hass.config_entries.async_remove(result["result"].entry_id)
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Legacy",
+        unique_id="scene.yaml",
+        data={"name": "Legacy", "scene_file": "scene.yaml"},
+        options={"entity_type": "camera"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    camera_id = registry.async_get_entity_id("camera", DOMAIN, entry.entry_id)
+    assert hass.states.get(camera_id)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["data_schema"]({})["entity_types"] == ["camera"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"entity_types": [], "refresh_interval": 77}
+    )
+    assert result["errors"] == {"entity_types": "no_outputs_selected"}
+    assert result["data_schema"]({})["refresh_interval"] == 77
+    assert entry.options == {"entity_type": "camera"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"entity_types": ["image", "camera"]}
+    )
+    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("camera", DOMAIN, entry.entry_id) == camera_id
+    assert hass.states.get("image.legacy")
+    assert hass.states.get(camera_id)
+    # Respect manual disabling, even when both outputs are selected.
+    registry.async_update_entity(camera_id, disabled_by=er.RegistryEntryDisabler.USER)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(camera_id).disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.get(camera_id) is None
+    assert hass.states.get("image.legacy")

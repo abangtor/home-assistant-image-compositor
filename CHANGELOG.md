@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — Image and camera together
+
+- Replace the single-output dropdown with native Image/Camera checkboxes in setup,
+  reconfigure and options; require at least one selection.
+- Enable both entities for one scene, sharing cached bytes, timestamps and encoding
+  settings without duplicate rendering.
+- Preserve legacy image/camera selections and unrelated settings on upgrade/save.
+- Disable deselected registry entries instead of deleting their IDs/customizations;
+  restore integration-disabled entries on reselection, respecting user disables.
+- Exclude both output entities from state watching to prevent render feedback loops.
+- Restructure documentation into a quick start, scene guides, schema reference and
+  troubleshooting; remove obsolete single-output/switching instructions.
+- Extend focused lifecycle coverage for dual output, empty selections and upgrades.
+
 ## 0.3.3 — Compose full scene fragments
 
 - Fix root include merges silently keeping only the first scene's layers.

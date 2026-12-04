@@ -41,8 +41,12 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
         self._attr_device_info = scene_device_info(entry)
 
     async def async_added_to_hass(self) -> None:
-        self.coordinator.output_entity = self.entity_id
+        self.coordinator.output_entities.add(self.entity_id)
         await super().async_added_to_hass()
+
+    async def async_will_remove_from_hass(self) -> None:
+        await super().async_will_remove_from_hass()
+        self.coordinator.output_entities.discard(self.entity_id)
 
     @property
     def entity_picture(self):

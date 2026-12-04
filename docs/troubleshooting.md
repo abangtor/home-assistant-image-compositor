@@ -1,0 +1,73 @@
+# Troubleshooting
+
+[Quick start](../README.md) · [Scene guides](scenes.md) · [Schema reference](design.md)
+
+## Image or camera missing
+
+Open **Settings → Devices & services → Image Compositor → Configure** and check
+**Output entities**. Tick Image, Camera, or both; at least one is required. The
+outputs appear on the same scene device. Use their actual entity IDs in cards.
+
+Deselected entities remain in HA's entity registry, disabled by the integration,
+and may show as unavailable. Selecting them again preserves IDs/customizations.
+If you manually disabled an entity, enable it on its entity page as well; the
+integration does not override user disables. Both outputs share format/timing
+settings; create separate scenes if you need different encodings.
+
+## Slow dashboard updates
+
+- Relevant state and attribute changes start a render immediately. The burst delay
+  only combines follow-up changes; lowering PNG compression can reduce CPU time.
+- Camera cards using `auto` poll thumbnails independently, roughly every 10 seconds.
+  Use `camera_view: live` and preferably JPEG for compatible cached-frame delivery.
+- Bind a card to its entity, not a hard-coded proxy URL. Other cards may cache URLs.
+- Time-based conditions/templates and source file changes use periodic refresh.
+  Press **Render now** after changing image files, or **Reload scene** after YAML edits.
+- Automatic template/condition tracking normally needs no configuration. Add
+  `watch_entities` for extra dependencies; it does not restrict automatic tracking.
+
+Rendering and browser delivery are not zero-latency. Live browser display still
+needs verification on your HA/client combination.
+
+## Render error or unavailable output
+
+Check the output entity's `render_error` attribute and the Home Assistant logs.
+An initial render failure leaves the output unavailable; later failures retain
+the last successful frame and timestamp. Fix YAML/assets, then press **Reload scene**.
+Download integration diagnostics for dimensions, selected settings and error type;
+image bytes, scene files, entity IDs and paths are not included.
+
+- Create the scene YAML before adding the integration. Paths are relative to
+  `/config`; `/local/floorplan/example.png` means `/config/www/floorplan/example.png`.
+- Remove browser cache suffixes such as `?version=...` from source filenames.
+- Use HA Jinja (`{{ ... }}`), not JavaScript (`${...}`), CSS expressions or Inja.
+- Native conditions use `entity_id`, not Lovelace's `entity` field.
+- Each layer must have a unique ID and exactly one of `source` or `icon`.
+- Quote colors such as `"#ffffff"` in YAML; otherwise `#` starts a comment.
+- Assets/includes and resolved symlinks must remain inside `/config`. Remote URLs,
+  arbitrary SVG files, `!secret` and `!env_var` are not supported.
+
+## Only one included scene appears
+
+Use a single root merge list to compose full scene fragments:
+
+```yaml
+version: 1
+canvas: {width: 1038, height: 584, background: '#00000000'}
+<<:
+  - !include res/floorplan-base.yaml
+  - !include res/floorplan-icons-overlay-base.yaml
+```
+
+Layer lists concatenate in order. A local `layers:` key deliberately replaces
+the included layers, so omit it when composing full fragments. When including
+layer-only files, use `layers: [!include lights.yaml, !include icons.yaml]` instead.
+Include paths are relative to their containing YAML file; image source paths are
+relative to the **main scene file**. Read the [include guide](scenes.md).
+
+## Transparent areas turn black
+
+JPEG does not support alpha; it uses the configured background color. Choose PNG
+or WebP for transparency. The live camera feed is most compatible with JPEG;
+PNG/WebP multipart support varies between clients. Rendered badges are static
+pixels, so navigation/tap actions still belong in dashboard overlays.

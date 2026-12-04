@@ -1,11 +1,14 @@
 """Minimal diagnostics without scene files, entity IDs or filesystem paths."""
 
+from .outputs import selected_outputs
+
 
 async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     scene = coordinator.scene
     return {
         "options": dict(entry.options),
+        "selected_outputs": list(selected_outputs(entry.options)),
         "render_success": coordinator.last_update_success,
         "dependency_entity_count": len(coordinator._dependencies.entities),
         "dependency_domain_count": len(coordinator._dependencies.domains),

@@ -9,8 +9,9 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_ENTITY_TYPE, DOMAIN
+from .const import DOMAIN
 from .coordinator import CompositorCoordinator
+from .outputs import OUTPUT_TYPES, selected_outputs
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -52,13 +53,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -> bool:
     """Load and render; initial errors create an unavailable, recoverable entity."""
-    selected = Platform(entry.options.get(CONF_ENTITY_TYPE, "image"))
+    selected = selected_outputs(entry.options)
     registry = er.async_get(hass)
-    other = "camera" if selected == Platform.IMAGE else "image"
-    if old_entity := registry.async_get_entity_id(other, DOMAIN, entry.entry_id):
-        registry.async_remove(old_entity)
+    for domain in OUTPUT_TYPES:
+        entity_id = registry.async_get_entity_id(domain, DOMAIN, entry.entry_id)
+        if entity_id is None:
+            continue
+        entity = registry.async_get(entity_id)
+        if domain not in selected and entity.disabled_by is None:
+            registry.async_update_entity(
+                entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+            )
+        elif (
+            domain in selected
+            and entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        ):
+            registry.async_update_entity(entity_id, disabled_by=None)
     coordinator = entry.runtime_data = CompositorCoordinator(hass, entry)
-    coordinator.platforms = [selected, Platform.BUTTON]
+    coordinator.platforms = [
+        *(Platform(domain) for domain in selected),
+        Platform.BUTTON,
+    ]
     coordinator.start()
     await coordinator.async_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)

@@ -95,7 +95,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._stopped = False
         self.reload_scene = True
         self.force_render = False
-        self.output_entity = None
+        self.output_entities: set[str] = set()
         self._dependencies = SceneDependencies()
         self._dependencies.all_states = True  # Recover while the scene is not loaded.
         self._static_dependencies = SceneDependencies()
@@ -120,7 +120,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             entity_id = event.data.get("entity_id", "")
             if (
                 self._stopped
-                or entity_id == self.output_entity
+                or entity_id in self.output_entities
                 or not self._dependencies.matches(entity_id)
             ):
                 return

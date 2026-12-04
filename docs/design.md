@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.3.3. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.4.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -37,8 +37,8 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
 - `watch_entities`: optional additional entity dependencies, combined with automatic
   discovery from native conditions and HA Jinja render information.
 
-Only variable values and source/opacity/hue/saturation/layout numeric fields are
-intended as templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
+Variable values, source/icon, opacity/hue/saturation, icon_style values and
+layout numeric fields support templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
 static. Booleans, NaN/Infinity and out-of-range numeric results are rejected by
 the renderer. Invalid active layers fail the render; no silent partial frame.
 
@@ -49,7 +49,7 @@ the renderer. Invalid active layers fail the render; no silent partial frame.
    change. Red artwork is the reference for HA hs hue, not an absolute-hue setter.
 3. Effective source alpha = source alpha × layer opacity.
 4. Apply the RGB blend function with source-over alpha composition.
-5. Encode PNG, JPEG or WebP through the selected HA image/camera proxy.
+5. Encode once as PNG, JPEG or WebP for the selected HA image/camera proxies.
    PNG preserves RGBA and exposes compression 0–9; WebP defaults to lossless with
    alpha. JPEG flattens RGBA onto the configured RGB background before encoding.
 
@@ -64,9 +64,11 @@ is zero. Chunked NumPy operations bound scratch memory; the output is uint8.
 
 - Validated config flow → scene summary → config entry → coordinator → loader,
   HA Jinja and native conditions. Reconfigure changes file/name; options configure
-  entity type, encoding and update timing. Existing entries retain their defaults.
+  one or both output entities, encoding and update timing. Existing entries retain
+  their output selection and defaults; legacy `entity_type` is read until the next
+  save normalizes it to an `entity_types` list.
 - Variables and active layer fields resolve on HA's event loop; rendering, file
-  access and PNG encoding run in HA's executor. A per-scene lock serializes jobs.
+  access and output encoding run in HA's executor. A per-scene lock serializes jobs.
 - A state-event listener filters native condition entities, current Jinja RenderInfo
   entities/domains, and explicit `watch_entities`. Nested/inactive condition branches
   are included; attribute changes count. Dynamic template dependencies are rebuilt
@@ -106,17 +108,28 @@ errors. Output arrays are bounded; there is no unbounded decoded-image cache.
 The config directory is assumed to be operator-controlled; this is not a sandbox
 for malicious administrator-written Jinja or concurrent filesystem replacement.
 
-## Remaining work (not prerequisites for local image rendering)
+## Output lifecycle
+
+The native multiple-selection **list** selector renders Image/Camera checkboxes.
+Setup, reconfigure and options reject an empty selection. New scenes default to
+Image only; one scene can load both platforms and its two management buttons.
+Both entities reference the same coordinator and cached `RenderedFrame`, including
+its timestamp, content type, encoded bytes and last-render error. HTTP requests
+never perform a second render.
+
+Registry identities use the scene entry ID, independently within each domain.
+Deselection unloads the platform and marks existing registry entries disabled by
+the integration; reselection only clears integration-owned disables. User disables
+are respected. Registry IDs/customizations are not deleted. Unload uses the
+platforms actually loaded, even after options change. Both output IDs are excluded
+from the coordinator's own state-event listener, preventing render feedback loops
+when templates watch all states.
+
+## Remaining work
 
 - Live HA install/dashboard smoke test (not performed automatically).
-- Richer diagnostics and advanced image transforms.
-
-Version 0.2.0 adds format-specific encoding controls, output entity selection,
-scene management buttons, local light/dark brands and a minimal safe diagnostics
-export. The camera is a cached still-image platform; it advertises no video
-stream features. Changing output entity type unloads the actually loaded platform
-and removes its old entity registry entry before creating the new output.
 - Newer HA version matrix and HACS default-catalog submission.
+- Richer diagnostics and advanced image transforms.
 
 ## Camera/frontend latency
 
@@ -157,7 +170,7 @@ font/file work run in the executor. Colors/numbers/names are checked after
 resolution; errors retain the last successful scene frame. Bundled notices and
 archive integrity are documented in THIRD_PARTY_NOTICES.md.
 
-## Confined YAML includes (0.3.1)
+## Confined YAML includes
 
 `SceneYamlReader` runs in the executor and implements `!include`, `!include_dir_list`,
 `!include_dir_named`, `!include_dir_merge_list` and `!include_dir_merge_named`.
@@ -175,7 +188,7 @@ merge-key `<<: !include` and lists of mapping includes are supported. Source ass
 as their base. Reload rereads all fragments; periodic state refresh does not poll
 YAML changes. Existing config-flow and runtime loading share this same reader.
 
-## Included mapping merges and explicit layer lists (0.3.2)
+## Included mapping merges and explicit layer lists
 
 Before PyYAML flattens `<<:`, IncludeLoader resolves allowlisted include nodes into
 mapping/sequence nodes. Internal IncludedValueNode instances carry values already
@@ -183,16 +196,16 @@ constructed by the confined SafeLoader; they are not a public/custom YAML tag an
 cannot construct arbitrary objects. No dump/reparse step or unsafe loader is used.
 Mapping order and scalar types survive unchanged. PyYAML applies its normal shallow
 precedence to nested/non-scene merges. Scene-root collection composition is applied
-after construction (see 0.3.3 below).
+after construction (see [scene-root composition](#scene-root-composition)).
 Invalid merge values and cyclic merge aliases fail. All include budgets still apply.
 
 The scene schema flattens explicit nested layer lists, allowing a `layers` list of
 single-layer and multi-layer includes. Flattening preserves order, rejects cycles,
 and bounds depth/items/final layers (16/4096/128); existing unique-ID validation
 still runs. Explicit `layers: [!include lights.yaml, !include icons.yaml]` remains
-available alongside complete scene-fragment composition in 0.3.3.
+available alongside complete scene-fragment composition.
 
-## Scene-root composition (0.3.3)
+## Scene-root composition
 
 For a document root with scene layers and `<<:` sources, the loader retains merge
 members in declared order before YAML flattens them. After safe construction it:
@@ -208,5 +221,4 @@ Composition does not mutate source mappings and variable recursion is guarded to
 16 levels with cycle detection. Final layer flattening, schema validation, unique
 IDs and all file/path budgets still apply. This scene-aware root behavior is an
 intentional extension beyond YAML's shallow merge semantics so full floorplan and
-icon scene fragments compose naturally. Earlier 0.3.2 only parsed the merge syntax;
-it did not combine duplicate collection fields, which caused the reported loss.
+icon scene fragments compose naturally.
