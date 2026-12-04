@@ -1,0 +1,14 @@
+# Same renderer scene, illustrating local overrides and multiple explicit includes.
+version: 1
+canvas:
+  width: 1038
+  height: 584
+  background: '#00000000'
+# Earlier mappings win over later mappings; these local canvas/version keys win.
+<<:
+  - !include scene.yaml
+  - !include fallbacks.yaml
+# Layer LISTS from both files concatenate in this explicit order.
+layers:
+  - !include layers/10-hall.yaml
+  - !include layers/20-office.yaml

@@ -88,6 +88,37 @@ def validate_layer(value):
     return layer
 
 
+def validate_layers(value):
+    """Concatenate explicit single-layer/list includes in order, without deep merges."""
+    if not isinstance(value, list):
+        raise vol.Invalid("layers must be a list of layer mappings or included lists")
+    result, active, visited = [], set(), 0
+
+    def visit(items, depth):
+        nonlocal visited
+        if id(items) in active:
+            raise vol.Invalid("Circular layer list alias")
+        if depth > 16:
+            raise vol.Invalid("Layer lists exceed 16 nesting levels")
+        active.add(id(items))
+        try:
+            for item in items:
+                visited += 1
+                if visited > 4096:
+                    raise vol.Invalid("Layer lists exceed the item budget")
+                if isinstance(item, list):
+                    visit(item, depth + 1)
+                else:
+                    result.append(validate_layer(item))
+                    if len(result) > 128:
+                        raise vol.Invalid("Scene exceeds 128 layers")
+        finally:
+            active.remove(id(items))
+
+    visit(value, 1)
+    return result
+
+
 LAYER = validate_layer
 SCENE = vol.Schema(
     {
@@ -101,7 +132,7 @@ SCENE = vol.Schema(
         },
         vol.Optional("variables", default=dict): VARIABLES,
         vol.Optional("watch_entities", default=list): [str],
-        vol.Required("layers"): vol.All([LAYER], vol.Length(max=128)),
+        vol.Required("layers"): validate_layers,
     }
 )
 

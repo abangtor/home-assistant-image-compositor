@@ -1,0 +1,4 @@
+# These keys are used when the preceding merge sources did not supply them.
+watch_entities:
+  - light.hall
+  - fan.office

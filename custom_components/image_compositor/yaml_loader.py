@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 
 import yaml
+from yaml.constructor import ConstructorError
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 MAX_DOCUMENT_BYTES = 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
@@ -94,6 +96,15 @@ class SceneYamlReader:
         return sorted(paths, key=lambda p: p.relative_to(directory).as_posix())
 
 
+class IncludedValueNode(Node):
+    """Internal node carrying an already safe-constructed value; never a YAML tag."""
+
+    id = "included value"
+
+    def __init__(self, value, mark):
+        super().__init__("tag:yaml.org,2002:str", value, mark.start_mark, mark.end_mark)
+
+
 class IncludeLoader(yaml.SafeLoader):
     """Allowlist include constructors without modifying PyYAML's global loader."""
 
@@ -101,6 +112,84 @@ class IncludeLoader(yaml.SafeLoader):
         super().__init__(stream)
         self.reader = reader
         self.path = path
+        self._flattening = set()
+
+    def construct_object(self, node, deep=False):
+        if isinstance(node, IncludedValueNode):
+            return node.value
+        return super().construct_object(node, deep=deep)
+
+    def _merge_node(self, node, depth=0):
+        """Resolve includes to structural nodes before PyYAML flattens merge keys."""
+        if depth > 16:
+            raise ConstructorError(
+                "while merging YAML",
+                node.start_mark,
+                "merge sequences exceed 16 nesting levels",
+                node.start_mark,
+            )
+        if isinstance(node, ScalarNode) and node.tag in INCLUDE_TAGS:
+            value = self.construct_object(node, deep=True)
+
+            def mapping(item):
+                if not isinstance(item, dict):
+                    raise ConstructorError(
+                        "while merging included YAML",
+                        node.start_mark,
+                        "expected a mapping or list of mappings",
+                        node.start_mark,
+                    )
+                return MappingNode(
+                    "tag:yaml.org,2002:map",
+                    [
+                        (IncludedValueNode(k, node), IncludedValueNode(v, node))
+                        for k, v in item.items()
+                    ],
+                    node.start_mark,
+                    node.end_mark,
+                )
+
+            if isinstance(value, list):
+                return SequenceNode(
+                    "tag:yaml.org,2002:seq",
+                    [mapping(item) for item in value],
+                    node.start_mark,
+                    node.end_mark,
+                )
+            return mapping(value)
+        if isinstance(node, SequenceNode):
+            values = []
+            for item in node.value:
+                resolved = self._merge_node(item, depth + 1)
+                if (
+                    isinstance(item, ScalarNode)
+                    and item.tag in INCLUDE_TAGS
+                    and isinstance(resolved, SequenceNode)
+                ):
+                    values.extend(resolved.value)
+                else:
+                    values.append(resolved)
+            return SequenceNode(node.tag, values, node.start_mark, node.end_mark)
+        return node
+
+    def flatten_mapping(self, node):
+        if node in self._flattening:
+            raise ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                "circular YAML merge alias",
+                node.start_mark,
+            )
+        self._flattening.add(node)
+        try:
+            for index, (key, value) in enumerate(node.value):
+                if key.tag == "tag:yaml.org,2002:merge":
+                    node.value[index] = (key, self._merge_node(value))
+            # Preserve YAML semantics: explicit keys win; earlier merge-list
+            # mappings win over later mappings. Container values are not deep-merged.
+            super().flatten_mapping(node)
+        finally:
+            self._flattening.remove(node)
 
     def target(self, node):
         self.reader.include_count += 1
@@ -142,6 +231,14 @@ def include_directory(loader, node):
             result.update(value)
     return result
 
+
+INCLUDE_TAGS = {
+    "!include",
+    *[
+        f"!include_dir_{kind}"
+        for kind in ("list", "named", "merge_list", "merge_named")
+    ],
+}
 
 IncludeLoader.add_constructor("!include", include)
 for _kind in ("list", "named", "merge_list", "merge_named"):

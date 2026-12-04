@@ -110,3 +110,125 @@ def test_include_resource_budgets(tmp_path, monkeypatch):
     monkeypatch.setattr(yaml_loader, "MAX_DOCUMENT_BYTES", 4)
     with pytest.raises(ValueError, match="exceeds 1 MiB"):
         yaml_loader.SceneYamlReader(tmp_path).read(file)
+
+
+def test_reported_root_merge_and_nested_style_merge(tmp_path):
+    (tmp_path / "res/styles").mkdir(parents=True)
+    (tmp_path / "res/styles/base.yaml").write_text("color: blue\nsize: 24\n")
+    (tmp_path / "res/floorplan-base.yaml").write_text("""
+version: 99
+canvas: {width: 999, height: 999}
+variables:
+  first: 2
+  second: '{{ first + 1 }}'
+layers:
+  - id: hall
+    icon: mdi:lightbulb
+    icon_style:
+      <<: !include styles/base.yaml
+      color: red
+""")
+    # Exact layout/order from the reported error: merge after explicit local keys.
+    (tmp_path / "floorplan.yaml").write_text("""
+version: 1
+canvas:
+  width: 1038
+  height: 584
+  background: '#00000000'
+<<: !include res/floorplan-base.yaml
+""")
+    scene = load_scene(tmp_path, "floorplan.yaml")
+    assert scene["version"] == 1
+    assert scene["canvas"] == {"width": 1038, "height": 584, "background": "#00000000"}
+    assert list(scene["variables"]) == ["first", "second"]
+    assert scene["layers"][0]["icon_style"]["size"] == 24
+    assert scene["layers"][0]["icon_style"]["color"] == "red"
+
+
+def test_multiple_merge_includes_and_layer_list_includes(tmp_path):
+    (tmp_path / "base.yaml").write_text(
+        "variables: {winner: first}\nlayers: [{id: ignored, icon: 'mdi:home'}]\n"
+    )
+    (tmp_path / "other.yaml").write_text("variables: {winner: second}\n")
+    (tmp_path / "lights.yaml").write_text(
+        "- {id: light_a, icon: 'mdi:lightbulb'}\n"
+        "- {id: light_b, icon: 'mdi:lightbulb'}\n"
+    )
+    (tmp_path / "icons.yaml").write_text("- {id: fan, icon: 'mdi:fan'}\n")
+    (tmp_path / "single.yaml").write_text("id: door\nicon: mdi:door\n")
+    # Both merge-list spellings, mixed with existing local YAML merge aliases.
+    for merges in (
+        "<<: [!include base.yaml, !include other.yaml]\n",
+        "<<:\n  - !include base.yaml\n  - !include other.yaml\n",
+    ):
+        (tmp_path / "scene.yaml").write_text(
+            HEADER
+            + merges
+            + """
+layers:
+  - !include lights.yaml
+  - !include icons.yaml
+  - !include single.yaml
+  - &local {id: local, icon: 'mdi:home'}
+  - {<<: *local, id: local_override}
+"""
+        )
+        scene = load_scene(tmp_path, "scene.yaml")
+        assert scene["variables"]["winner"] == "first"
+        assert [layer["id"] for layer in scene["layers"]] == [
+            "light_a",
+            "light_b",
+            "fan",
+            "door",
+            "local",
+            "local_override",
+        ]
+    # An included list of mappings also works directly as a merge source.
+    (tmp_path / "merge-list.yaml").write_text(
+        "- variables: {winner: first}\n- layers: []\n"
+    )
+    (tmp_path / "scene.yaml").write_text(HEADER + "<<: !include merge-list.yaml\n")
+    assert load_scene(tmp_path, "scene.yaml")["variables"]["winner"] == "first"
+
+
+def test_merge_include_safety_and_flat_layer_limits(tmp_path):
+    root = tmp_path / "config"
+    root.mkdir()
+    file = root / "scene.yaml"
+    (tmp_path / "outside.yaml").write_text("layers: []\n")
+    file.write_text(HEADER + "<<: !include ../outside.yaml\n")
+    with pytest.raises(ValueError, match="inside the configuration"):
+        load_scene(root, "scene.yaml")
+    file.write_text(HEADER + "<<: !include loop.yaml\n")
+    (root / "loop.yaml").write_text("<<: !include scene.yaml\n")
+    with pytest.raises(ValueError, match="Circular YAML include"):
+        load_scene(root, "scene.yaml")
+    for invalid in ("scalar", "- 1\n- 2", "- {layers: []}\n- invalid"):
+        (root / "bad.yaml").write_text(invalid)
+        file.write_text(HEADER + "<<: !include bad.yaml\n")
+        with pytest.raises(ValueError, match="expected a mapping"):
+            load_scene(root, "scene.yaml")
+    file.write_text(HEADER + "layers: &loop [*loop]\n")
+    with pytest.raises(vol.Invalid, match="Circular layer list"):
+        load_scene(root, "scene.yaml")
+    file.write_text(HEADER + "layers: " + "[" * 17 + "]" * 17)
+    with pytest.raises(vol.Invalid, match="nesting levels"):
+        load_scene(root, "scene.yaml")
+    file.write_text(
+        HEADER
+        + "layers: ["
+        + ",".join(f"{{id: layer_{i}, icon: 'mdi:home'}}" for i in range(129))
+        + "]"
+    )
+    with pytest.raises(vol.Invalid, match="128 layers"):
+        load_scene(root, "scene.yaml")
+
+    file.write_text(
+        HEADER + "layers: [[{id: duplicate, icon: 'mdi:home'}], "
+        "[{id: duplicate, icon: 'mdi:fan'}]]"
+    )
+    with pytest.raises(ValueError, match="unique"):
+        load_scene(root, "scene.yaml")
+    file.write_text(HEADER + "layers: []\nvariables: &self {<<: *self}\n")
+    with pytest.raises(ValueError, match="circular YAML merge alias"):
+        load_scene(root, "scene.yaml")

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2 — Included mapping merges and include lists
+
+- Fix the reported `<<: !include res/floorplan-base.yaml` parser error.
+- Support block/flow merge lists containing multiple single includes.
+- Preserve standard shallow YAML precedence and explicit local overrides.
+- Concatenate explicit lists of single-layer/multi-layer includes at `layers`.
+- Retain path/resource safeguards and reject invalid/cyclic merge/list values.
+
 ## 0.3.1 — YAML includes
 
 - Support nested `!include` and HA-style include_dir list/named/merge variants.

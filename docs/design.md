@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.3.1. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.3.2. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -171,6 +171,22 @@ Each load owns its active include stack, document/reference count and byte budge
 Cycles, >16 active documents, >256 reads/references, >4096 scanned entries,
 >1 MiB/doc and >4 MiB/load fail without installing a partial scene. Missing files
 and syntax errors retain helpful file context. Anchors cannot cross documents;
-merge-key `<<: !include` is not supported. Source asset paths retain the main scene
+merge-key `<<: !include` and lists of mapping includes are supported. Source asset paths retain the main scene
 as their base. Reload rereads all fragments; periodic state refresh does not poll
 YAML changes. Existing config-flow and runtime loading share this same reader.
+
+## Included mapping merges and explicit layer lists (0.3.2)
+
+Before PyYAML flattens `<<:`, IncludeLoader resolves allowlisted include nodes into
+mapping/sequence nodes. Internal IncludedValueNode instances carry values already
+constructed by the confined SafeLoader; they are not a public/custom YAML tag and
+cannot construct arbitrary objects. No dump/reparse step or unsafe loader is used.
+Mapping order and scalar types survive unchanged. PyYAML applies its normal shallow
+merge precedence: explicit keys override merges; earlier merge-list members win.
+Invalid merge values and cyclic merge aliases fail. All include budgets still apply.
+
+The scene schema flattens explicit nested layer lists, allowing a `layers` list of
+single-layer and multi-layer includes. Flattening preserves order, rejects cycles,
+and bounds depth/items/final layers (16/4096/128); existing unique-ID validation
+still runs. Merging two whole scene mappings does NOT concatenate their layers:
+users must declare `layers: [!include lights.yaml, !include icons.yaml]` explicitly.

@@ -25,7 +25,7 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.3.1 is an early functional release.** Tested in the isolated Home Assistant
+**0.3.2 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -135,12 +135,49 @@ follow symlink directories. A single `!include` can explicitly name any readable
 YAML file within the configuration root. Remote URLs and Python tags are rejected;
 `!secret`/`!env_var` are not supported.
 
+### Multiple includes and mapping merges
+
+Your reported root-mapping syntax is supported:
+
+```yaml
+version: 1
+canvas: {width: 1038, height: 584, background: '#00000000'}
+<<: !include res/floorplan-base.yaml
+```
+
+Merge several mappings using a single YAML merge list (flow-style lists work too):
+
+```yaml
+<<:
+  - !include res/base.yaml
+  - !include res/fallbacks.yaml
+```
+
+**Standard YAML precedence:** explicit local keys always win, wherever `<<:` is
+written. Within a merge list, **earlier mappings win** over later ones. Merges are
+**shallow**: duplicate `canvas`, `variables` or `layers` values are not recursively
+combined. To combine layer files, declare the list explicitly:
+
+```yaml
+layers:
+  - !include res/lights.yaml
+  - !include res/icons.yaml
+  - !include res/single-room-icon.yaml
+```
+
+Each layer include may contain one layer mapping or a list of layers. Their layers
+are concatenated in order, preserving draw order and duplicate-ID checks. Nested
+layer lists are limited to 16 levels/4096 visited items, with 128 final layers.
+Merge includes accept mappings or lists of mappings; scalars and invalid list
+members fail with a useful error. All original confinement/budget checks apply.
+
 Expansion happens **before scene validation**. `layers: !include layers.yaml`
 expects a list; `layers: [!include layer.yaml]` expects a single-layer mapping.
-An include does not automatically flatten nested lists or extract a whole scene's
-`layers` key. Do not include an entire second scene document as one layer.
-YAML anchors are local to each document; they cannot refer across files. Use
-`icon_style: !include styles/hall.yaml` to reuse mappings, not `<<: !include ...`.
+At `layers:`, nested lists from multiple explicit includes are concatenated in
+order. A complete scene document is not a layer: include layer mappings/lists,
+not another scene's version/canvas/layers wrapper. YAML anchors remain local to
+each document; they cannot refer across files. Both `icon_style: !include ...`
+and `icon_style: {<<: !include ..., color: red}` are supported.
 Asset `source` paths still resolve relative to the **main scene file**, not the
 included fragment; `/local/...` paths are unchanged.
 
