@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import CompositorConfigEntry
 from .const import CONF_OUTPUT_FORMAT, CONTENT_TYPES
 from .coordinator import CompositorCoordinator
-from .entity import scene_device_info
+from .entity import scene_device_info, versioned_picture_url
 
 
 async def async_setup_entry(
@@ -43,6 +43,10 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     async def async_added_to_hass(self) -> None:
         self.coordinator.output_entity = self.entity_id
         await super().async_added_to_hass()
+
+    @property
+    def entity_picture(self):
+        return versioned_picture_url(super().entity_picture, self.coordinator.data)
 
     @property
     def available(self) -> bool:

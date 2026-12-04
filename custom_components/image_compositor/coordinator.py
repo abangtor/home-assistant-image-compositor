@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_QUALITY,
     DEFAULT_REFRESH_INTERVAL,
 )
+from .dependencies import SceneDependencies, condition_dependencies
 from .renderer import RenderedFrame, SceneRenderer
 from .scene import load_scene, scene_path
 
@@ -46,6 +47,7 @@ async def async_prepare_scene(hass, name):
         checks.append(
             [await condition.async_from_config(hass, item) for item in configs]
         )
+        layer["conditions"] = configs
         values.extend(layer["variables"].values())
         values.extend(layer[key] for key in ("source", "hue", "saturation", "opacity"))
         values.extend(layer["layout"].values())
@@ -75,7 +77,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 _LOGGER,
                 cooldown=entry.options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS)
                 / 1000,
-                immediate=False,
+                immediate=True,
             ),
         )
         self.entry = entry
@@ -89,37 +91,101 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self.reload_scene = True
         self.force_render = False
         self.output_entity = None
+        self._dependencies = SceneDependencies()
+        self._dependencies.all_states = True  # Recover while the scene is not loaded.
+        self._static_dependencies = SceneDependencies()
+        self._condition_templates = []
+        self._collecting = None
+        self._state_dirty = False
+        self._state_revision = 0
+        self._state_task = None
+        self._state_timer = None
+        self._stream_events = set()
+        self._cooldown_until = 0
+        self._burst_delay = (
+            entry.options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS) / 1000
+        )
 
     @callback
     def start(self):
-        """Listen broadly to cover dynamic template and condition dependencies."""
+        """Start before the initial render so startup changes cannot be missed."""
 
         @callback
         def changed(event):
-            if self._stopped or event.data.get("entity_id") == self.output_entity:
+            entity_id = event.data.get("entity_id", "")
+            if (
+                self._stopped
+                or entity_id == self.output_entity
+                or not self._dependencies.matches(entity_id)
+            ):
                 return
-            self.entry.async_create_background_task(
-                self.hass, self.async_request_refresh(), "Image Compositor state change"
-            )
+            self._state_revision += 1
+            self._state_dirty = True
+            if self._state_task is None and self._state_timer is None:
+                remaining = self._cooldown_until - self.hass.loop.time()
+                if remaining > 0:
+                    self._state_timer = self.hass.loop.call_later(
+                        remaining, self._start_state_task
+                    )
+                else:
+                    self._start_state_task()
 
         self.entry.async_on_unload(
             self.hass.bus.async_listen(EVENT_STATE_CHANGED, changed)
         )
         self.entry.async_on_unload(self.stop)
 
+    @callback
+    def _start_state_task(self):
+        self._state_timer = None
+        if self._stopped or self._state_task is not None:
+            return
+        self._state_task = self.entry.async_create_background_task(
+            self.hass,
+            self._async_state_updates(),
+            "Image Compositor entity updates",
+            eager_start=False,
+        )
+
+    async def _async_state_updates(self):
+        """Refresh now and drain in-flight changes without dropping requests."""
+        try:
+            while not self._stopped:
+                self._state_dirty = False
+                await self.async_refresh()
+                if not self._state_dirty:
+                    break
+        finally:
+            self._state_task = None
+            self._cooldown_until = self.hass.loop.time() + self._burst_delay
+
     async def stop(self):
-        """Prevent late worker output; let an already-running executor job finish."""
+        """Stop timers and drain pending work without cancelling executor jobs."""
         self._stopped = True
+        for event in tuple(self._stream_events):
+            event.set()
+        if self._state_timer is not None:
+            self._state_timer.cancel()
+            self._state_timer = None
         await self.async_shutdown()
+        if self._state_task is not None:
+            await asyncio.gather(self._state_task, return_exceptions=True)
         async with self._lock:
             pass
 
     def _render_value(self, value, variables):
-        if not isinstance(value, str) or not is_template_string(value):
+        if isinstance(value, Template):
+            template = value
+        elif isinstance(value, str) and is_template_string(value):
+            if value not in self._templates:
+                self._templates[value] = Template(value, self.hass)
+            template = self._templates[value]
+        else:
             return value
-        if value not in self._templates:
-            self._templates[value] = Template(value, self.hass)
-        return self._templates[value].async_render(variables, strict=True)
+        info = template.async_render_to_info(variables, strict=True)
+        if self._collecting is not None:
+            self._collecting.add_render(info)
+        return info.result()
 
     def _variables(self, definitions, parent):
         result = dict(parent)
@@ -143,6 +209,14 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             jpeg_background=self.entry.options.get(CONF_JPEG_BACKGROUND, "#000000"),
             webp_lossless=self.entry.options.get(CONF_WEBP_LOSSLESS, True),
         )
+        self._static_dependencies = SceneDependencies()
+        self._static_dependencies.entities.update(scene["watch_entities"])
+        self._condition_templates = []
+        for layer in scene["layers"]:
+            deps, templates = condition_dependencies(layer["conditions"])
+            self._static_dependencies.entities.update(deps.entities)
+            self._static_dependencies.all_states |= deps.all_states
+            self._condition_templates.append(templates)
         self._templates.clear()
         self.reload_scene = False
 
@@ -153,12 +227,24 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             try:
                 if self.reload_scene:
                     await self._load()
+                revision = self._state_revision
+                self._collecting = SceneDependencies()
+                self._collecting.entities.update(self._static_dependencies.entities)
+                self._collecting.all_states = self._static_dependencies.all_states
                 variables = self._variables(self.scene["variables"], {})
                 layers = []
-                for layer, checks in zip(
-                    self.scene["layers"], self._checks, strict=True
+                for layer, checks, templates in zip(
+                    self.scene["layers"],
+                    self._checks,
+                    self._condition_templates,
+                    strict=True,
                 ):
                     local = self._variables(layer["variables"], variables)
+                    # Inspect every condition branch for dependencies, even if
+                    # native and/or checks short-circuit before reaching it.
+                    for template in templates:
+                        info = template.async_render_to_info(local)
+                        self._collecting.add_render(info)
                     if any(check(self.hass, local) is False for check in checks):
                         continue
                     resolved = {
@@ -178,11 +264,21 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     }
                     layers.append(resolved)
                 snapshot = {"canvas": self.scene["canvas"], "layers": layers}
+                # Install before awaiting the worker: a new dependency can change
+                # during composition and must trigger a follow-up render.
+                self._dependencies = self._collecting
+                self._collecting = None
                 force, self.force_render = self.force_render, False
                 frame = await self.hass.async_add_executor_job(
                     self.renderer.render, snapshot, force
                 )
-                return self.data if self._stopped else frame
+                if self._stopped or revision != self._state_revision:
+                    return self.data  # Never publish an already-superseded snapshot.
+                return frame
             except Exception as err:
+                if self._collecting is not None:
+                    self._dependencies = self._collecting
+                    self._dependencies.all_states = True  # Retry template failures.
+                    self._collecting = None
                 # DUC preserves the last good data and records/logs the failure.
                 raise UpdateFailed(f"Scene render failed: {err}") from err

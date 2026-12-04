@@ -7,6 +7,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
     return {
         "options": dict(entry.options),
         "render_success": coordinator.last_update_success,
+        "dependency_entity_count": len(coordinator._dependencies.entities),
+        "dependency_domain_count": len(coordinator._dependencies.domains),
+        "dependency_all_states": coordinator._dependencies.all_states,
         "has_image": coordinator.data is not None,
         "content_type": coordinator.data.content_type if coordinator.data else None,
         "encoded_bytes": len(coordinator.data.content) if coordinator.data else 0,

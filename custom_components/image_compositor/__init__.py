@@ -59,9 +59,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -
         registry.async_remove(old_entity)
     coordinator = entry.runtime_data = CompositorCoordinator(hass, entry)
     coordinator.platforms = [selected, Platform.BUTTON]
+    coordinator.start()
     await coordinator.async_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)
-    coordinator.start()
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 

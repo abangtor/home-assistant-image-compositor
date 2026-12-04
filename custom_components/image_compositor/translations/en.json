@@ -52,15 +52,15 @@
     "step": {
       "init": {
         "title": "Output and rendering settings",
-        "description": "Choose the entity and file format, then configure encoding on the next screen. Switching image ↔ camera removes the old output entity; update dashboard references. Existing buttons and scene settings are preserved. State changes are grouped by the debounce delay; periodic refresh handles time conditions and source image changes.",
+        "description": "Choose the entity and file format, then configure encoding on the next screen. Switching image ↔ camera removes the old output entity; update dashboard references. Existing buttons and scene settings are preserved. Relevant entity/attribute changes render immediately; the delay only coalesces follow-up bursts. periodic refresh handles time conditions and source image changes.",
         "data": {
-          "debounce_ms": "State-change debounce",
+          "debounce_ms": "Burst coalescing delay",
           "refresh_interval": "Periodic refresh interval",
           "entity_type": "Output entity",
           "output_format": "Image format"
         },
         "data_description": {
-          "debounce_ms": "Lower is more responsive; higher combines more rapid state changes. Default: 250 ms.",
+          "debounce_ms": "First relevant change renders immediately. This delay combines follow-up bursts; changes during rendering are caught up immediately. Set 0 for no cooldown. Default: 250 ms.",
           "refresh_interval": "How often to check time conditions and image files. Default: 60 seconds.",
           "entity_type": "Image is the simplest option; camera exposes cached still images, not a video source.",
           "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color."

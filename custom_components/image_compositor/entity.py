@@ -14,3 +14,11 @@ def scene_device_info(entry):
         model="YAML image scene",
         entry_type=DeviceEntryType.SERVICE,
     )
+
+
+def versioned_picture_url(url, frame):
+    """Invalidate browser/custom-card caches when a new frame is published."""
+    if not url or frame is None:
+        return url
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}v={int(frame.updated_at.timestamp() * 1_000_000)}"

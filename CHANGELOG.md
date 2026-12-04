@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 — Prompt state-driven updates
+
+- Automatically track native-condition and Jinja entity/domain dependencies,
+  including indirect references and attribute changes. watch_entities now adds
+  explicit dependencies. Unrelated states no longer request renders.
+- Render immediately on the first relevant event; retain/drain changes arriving
+  during composition and never publish an already-superseded snapshot.
+- Allow 0 ms burst cooldown and start listening before the first render.
+- Version output picture URLs; provide an event-driven live multipart camera feed
+  with browser-buffer flushing and unload cleanup. Document camera_view: live
+  to avoid HA auto-thumbnail polling latency.
+- Focused regressions for dependency changes, in-flight updates and live frames.
+
 ## 0.2.0 — Configuration and output options
 
 - Scene-file/schema/condition/Jinja validation with actionable setup errors and

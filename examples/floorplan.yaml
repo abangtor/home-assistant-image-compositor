@@ -12,7 +12,7 @@ variables:
     {{ state_attr(hall_entity, 'color_mode') in ['hs', 'rgb', 'rgbw', 'rgbww', 'xy']
        and (hall_hs[1] | float(0)) > 0 }}
 
-# Optional forward-compatible hints; 0.1.0 listens to all state changes.
+# Optional extra dependencies; automatic Jinja/condition tracking is also active.
 watch_entities:
   - light.living_hall_leds_hall_indirect_light
 

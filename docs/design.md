@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.2.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.2.1. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -29,8 +29,8 @@ supported; files are parsed with `yaml.safe_load`, not whole-document templating
   canvas dimensions. Width preserves aspect ratio. `anchor` is static `center`
   (default) or `top_left`. Out-of-canvas pixels are clipped; width must round to
   at least one pixel. CSS units other than `%` are not supported.
-- `watch_entities`: optional list, accepted for compatibility/future selective
-  dependency tracking. Current runtime observes all HA state changes regardless.
+- `watch_entities`: optional additional entity dependencies, combined with automatic
+  discovery from native conditions and HA Jinja render information.
 
 Only variable values and source/opacity/hue/saturation/layout numeric fields are
 intended as templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
@@ -62,8 +62,16 @@ is zero. Chunked NumPy operations bound scratch memory; the output is uint8.
   entity type, encoding and update timing. Existing entries retain their defaults.
 - Variables and active layer fields resolve on HA's event loop; rendering, file
   access and PNG encoding run in HA's executor. A per-scene lock serializes jobs.
-- State events (except the scene's own output entity) request a configurable debounced (default 250 ms)
-  refresh. Broad listening is deliberate for dynamic template dependencies.
+- A state-event listener filters native condition entities, current Jinja RenderInfo
+  entities/domains, and explicit `watch_entities`. Nested/inactive condition branches
+  are included; attribute changes count. Dynamic template dependencies are rebuilt
+  per snapshot. Broad templates, opaque conditions and template errors have a safe
+  wider-listening fallback. No HA template rate-limits delay state updates.
+- The listener starts before the initial render. First relevant events run a
+  leading-edge refresh. A dirty/revision loop drains changes made during worker
+  awaits without routing them through the HA debounce timer (which can drop
+  locked requests on older HA versions). Superseded results are not published.
+  Follow-up bursts can be coalesced after completion; 0 ms disables the cooldown.
 - A configurable coordinator interval (default one minute) handles time templates/conditions and source
   file metadata changes. Time transitions are not guaranteed second-exact.
 - A worker-owned cache compares resolved fields plus canonical source paths,
@@ -96,7 +104,6 @@ for malicious administrator-written Jinja or concurrent filesystem replacement.
 ## Remaining work (not prerequisites for local image rendering)
 
 - Live HA install/dashboard smoke test (not performed automatically).
-- Selective template/condition dependency tracking for high-traffic installations.
 - Richer diagnostics and advanced image transforms.
 
 Version 0.2.0 adds format-specific encoding controls, output entity selection,
@@ -105,3 +112,16 @@ export. The camera is a cached still-image platform; it advertises no video
 stream features. Changing output entity type unloads the actually loaded platform
 and removes its old entity registry entry before creating the new output.
 - Newer HA version matrix and HACS default-catalog submission.
+
+## Camera/frontend latency
+
+The still-camera `auto` dashboard mode has an independent roughly 10-second
+thumbnail poll in HA's frontend. Backend events cannot change that card timer.
+`camera_view: live` uses an event-driven multipart cached-frame feed instead.
+Frames carry their actual MIME type, are sent twice to flush browser buffering,
+and do not trigger extra rendering. JPEG is recommended for client compatibility.
+A 15-second heartbeat detects disconnected clients; stream listeners/waiters are
+removed on cancellation/disconnection or scene unload. No HLS/video feature is
+advertised. Image/camera entity-picture URLs include the frame revision timestamp
+for cards that consume the attribute; the standard image entity also publishes
+its image_last_updated state. Live browser delivery still needs a viewer smoke test.

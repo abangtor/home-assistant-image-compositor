@@ -218,7 +218,7 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                         default=options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS),
                     ): selector.NumberSelector(
                         {
-                            "min": 50,
+                            "min": 0,
                             "max": 5000,
                             "step": 50,
                             "unit_of_measurement": "ms",

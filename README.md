@@ -18,12 +18,12 @@ Home Assistant `image` or still-image `camera` entity in your dashboard.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
 - Local light/dark branding with high-DPI assets (HA 2026.3+).
-- State-driven updates (250 ms debounce), one-minute time/file refresh,
+- Immediate dependency-driven updates, burst coalescing, one-minute time/file refresh,
   unchanged-input caching, and reload/render actions.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.2.0 is an early functional release.** Tested in the isolated Home Assistant
+**0.2.1 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -101,6 +101,27 @@ Use the actual entity ID created by your chosen integration name. In camera mode
 use `entity: camera.floorplan` instead. The integration only creates one output
 entity per scene, plus its two management buttons.
 
+### Immediate camera display updates
+
+Native HA camera cards in `auto` mode poll still thumbnails roughly every **10
+seconds**, even when the integration has already rendered a new image. For prompt
+camera updates use the live cached-frame feed:
+
+```yaml
+type: picture-entity
+entity: camera.floorplan
+camera_view: live
+show_name: false
+show_state: false
+```
+
+The feed pushes changed frames as they finish rendering; it does not render on
+HTTP requests and is not HLS/RTSP/WebRTC. Each changed frame is flushed twice to
+avoid browser MJPEG buffering leaving a quiet floorplan one update behind. JPEG
+is the most compatible encoding for live multipart camera feeds; PNG/WebP support
+can vary by client. Image entities need no `camera_view` setting. Cards using a
+hard-coded image URL may still cache/poll independently: bind them to the entity.
+
 ### Updating scenes
 
 After editing YAML, press **Reload scene** on the scene device, or run
@@ -122,8 +143,8 @@ last good output. Check the image's `render_error` attribute and HA logs.
 
 **Settings → Devices & services → Image Compositor → Configure** opens two steps:
 
-1. Choose **Image** or **Camera**, the **PNG/JPEG/WebP** encoding, debounce delay
-   (50–5000 ms) and periodic refresh (5–3600 seconds).
+1. Choose **Image** or **Camera**, the **PNG/JPEG/WebP** encoding, burst coalescing delay
+   (0–5000 ms) and periodic refresh (5–3600 seconds).
 2. Format-specific controls: **PNG compression** (0–9, default 6), or **quality**
    (1–100, default 90). JPEG also offers a `#RRGGBB` background color (default black);
    WebP offers a lossless switch (default on). Save to apply automatically.
@@ -149,13 +170,23 @@ a generic integration icon. No upstream brands submission is required.
 
 ## Performance and limits
 
-This fast-track version listens to **all state changes** so dynamic Jinja entity
-references and native conditions are not missed. Changes are debounced; unchanged
-resolved layers and file metadata reuse the cached PNG. Template resolution and
-file stats still have overhead; start with one scene and sensible image sizes.
-`watch_entities` is accepted as a forward-compatible hint, not a restrictive
-subscription list. Time templates/conditions update at the configured periodic interval,
-not at exact second boundaries. YAML file edits require `reload`.
+The integration watches native condition entities and the entities/domains read
+by HA Jinja templates, including indirect entity IDs and attribute-only changes
+such as brightness, hue and color mode. Dependencies are rebuilt per snapshot.
+Unrelated house entities do not request renders. `watch_entities` adds explicit
+extra dependencies; it never limits automatic discovery. Broad templates and
+opaque device/integration conditions safely fall back to wider state watching.
+
+The **first relevant event renders immediately**, without waiting for periodic
+refresh or a trailing debounce timer. Changes during composition are drained
+immediately afterwards; an already-superseded snapshot is not published. A single
+worker serializes/coalesces updates. The configurable cooldown only batches
+follow-up bursts after a completed render; use 0 ms to remove that cooldown.
+Rendering/encoding still takes time—especially for large scenes or high
+compression. Unchanged resolved fields and file metadata reuse cached output.
+Versioned entity-picture URLs invalidate caches in cards that use that attribute.
+Time templates and file changes still use the configured periodic refresh;
+YAML edits require `reload`.
 
 Image I/O, decode, composition and PNG encoding run off the event loop, serialized
 per scene. Limits: 4096 pixels per dimension, 16 MP canvas/source/resized image,
