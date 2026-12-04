@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Add an image scene",
-        "description": "Skeleton only: creates an unavailable image entity. Rendering is not implemented. The scene file is stored, not loaded or checked for existence yet.",
+        "description": "Create an image from a scene YAML file relative to your Home Assistant configuration directory. Create the file first; missing or invalid scenes remain unavailable with a render_error attribute until corrected and reloaded.",
         "data": {
           "name": "Name",
           "scene_file": "Scene YAML path (relative to /config)"

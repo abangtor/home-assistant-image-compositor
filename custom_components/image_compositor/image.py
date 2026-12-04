@@ -1,12 +1,14 @@
-"""Image entity for cached RGBA PNG output."""
+"""Native image entity serving cached RGBA PNGs through HA's image proxy."""
 
 from datetime import datetime
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CompositorConfigEntry
+from .coordinator import CompositorCoordinator
 
 
 async def async_setup_entry(
@@ -18,32 +20,40 @@ async def async_setup_entry(
     async_add_entities([CompositorImage(hass, entry)])
 
 
-class CompositorImage(ImageEntity):
-    """Serve only completed cached frames; never render in an HTTP request."""
+class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
+    """Keep last good output available if a later render fails."""
 
     _attr_should_poll = False
     _attr_content_type = "image/png"
     _attr_icon = "mdi:layers-triple"
 
     def __init__(self, hass: HomeAssistant, entry: CompositorConfigEntry) -> None:
-        """Initialize the entity."""
-        super().__init__(hass)
-        self._entry = entry
+        ImageEntity.__init__(self, hass)
+        CoordinatorEntity.__init__(self, entry.runtime_data)
         self._attr_unique_id = entry.entry_id
         self._attr_name = entry.title
 
+    async def async_added_to_hass(self) -> None:
+        self.coordinator.output_entity = self.entity_id
+        await super().async_added_to_hass()
+
     @property
     def available(self) -> bool:
-        """Remain unavailable until a real rendered frame exists."""
-        return self._entry.runtime_data.frame is not None
+        return self.coordinator.data is not None
 
     @property
     def image_last_updated(self) -> datetime | None:
-        """Return the cached frame's timestamp."""
-        frame = self._entry.runtime_data.frame
+        frame = self.coordinator.data
         return frame.updated_at if frame else None
 
+    @property
+    def extra_state_attributes(self):
+        return {
+            "render_error": str(self.coordinator.last_exception)
+            if self.coordinator.last_exception
+            else None,
+        }
+
     async def async_image(self) -> bytes | None:
-        """Return cached PNG bytes, or no image in this skeleton."""
-        frame = self._entry.runtime_data.frame
+        frame = self.coordinator.data
         return frame.png if frame else None

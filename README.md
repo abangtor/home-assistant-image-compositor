@@ -1,48 +1,47 @@
 # Image Compositor for Home Assistant
 
-A HACS custom integration for **server-side, state-driven image composition**.
-Intended for floorplans: stack a base image and conditional light overlays, then
-expose the result as a native Home Assistant `image` entity.
+A HACS custom integration for **server-side, state-driven floorplan rendering**.
+Stack local images and conditional light overlays, then use the resulting native
+Home Assistant `image` entity in your dashboard.
 
-> **0.0.1 is a skeleton, not a working renderer.** Setup creates an intentionally
-> unavailable image entity. Scene YAML loading, Jinja evaluation, conditions,
-> blending, alpha, opacity, hue, and automatic updates are **not implemented yet**.
+## Features
 
-## Intended capabilities
+- YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
+- Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
+- CSS-compatible hue rotation (degrees) and saturation multiplier.
+- `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
+- Centered or top-left positioning, pixel/percentage coordinates and width.
+- Cached lossless RGBA PNG output through HA's authenticated image proxy.
+- State-driven updates (250 ms debounce), one-minute time/file refresh,
+  unchanged-input caching, and reload/render actions.
+- Last successful image remains available if a later render fails;
+  `render_error` explains the failure. An initial failure leaves it unavailable.
 
-- YAML scenes with Home Assistant **Jinja2** templates (`{{ ... }}` / `{% ... %}`).
-  “Inja” is a separate C++ template engine; this Python integration will use HA's
-  native Jinja environment. JavaScript `${...}` expressions will not be supported.
-- Ordered layers, native HA conditions, dynamic sources and state attributes.
-- Preserve per-pixel source alpha; multiply it by layer opacity (0–1).
-- Explicit hue rotation (degrees), saturation multiplier, and blend modes.
-- Lossless RGBA PNG output via an `image` entity (HA has no `picture` entity
-  platform; picture cards consume image/camera entities).
-- Event-driven, debounced updates; no rendering on every dashboard fetch.
+**0.1.0 is an early functional release.** Tested in the isolated Home Assistant
+2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
+There is no video stream/camera platform; HA image entities are the output.
 
-A camera wrapper may be added later. It is not needed for the initial image
-platform, and a video stream is out of scope.
+## Installation
 
-## Install the skeleton
-
-This repository is structured for **HACS custom repositories**, not approved or
-listed in the default HACS catalog, and not an official Home Assistant integration.
+Minimum: **Home Assistant 2025.12.0**. This is a HACS **custom repository**, not
+listed/approved in the default HACS catalog or an official HA integration.
 
 1. HACS → ⋮ → Custom repositories.
 2. Add `https://github.com/abangtor/home-assistant-image-compositor` as **Integration**.
 3. Download **Image Compositor**, then restart Home Assistant.
-4. Settings → Devices & services → Add integration → **Image Compositor**.
-5. Enter a display name and a relative scene path, e.g.
-   `image_compositor/floorplan.yaml` (stored for future use; not read yet).
+4. Create `/config/image_compositor/floorplan.yaml` (example below).
+5. Settings → Devices & services → Add integration → **Image Compositor**.
+6. Enter a name, e.g. `Floorplan`, and `image_compositor/floorplan.yaml`.
 
-Manual alternative: copy `custom_components/image_compositor` into
-`/config/custom_components/`, restart, then add the integration.
-Minimum declared version: Home Assistant 2025.12.0.
+Manual installation: copy `custom_components/image_compositor` into
+`/config/custom_components/`, restart and add the integration.
 
-**Do not install this expecting a rendered floorplan yet.** No deployment to a
-live HA instance is performed by this repository's tooling.
+Place images under `/config/www/floorplan/` to use `/local/floorplan/...` sources,
+or use paths relative to the scene YAML. Local means **inside your HA server**,
+not the browser's filesystem. No external URLs, SVGs, animations, JS or CSS.
+Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not supported.
 
-## Proposed scene format (not executable yet)
+## Scene example
 
 ```yaml
 version: 1
@@ -51,43 +50,77 @@ canvas:
   height: 1080
   background: "#00000000"
 layers:
-  - id: base_day
-    conditions:
-      - condition: state
-        entity_id: sun.sun
-        state: above_horizon
-    source: /local/floorplan/tile/0725/base.jpeg
+  - id: base
+    source: /local/floorplan/base.jpeg
 
   - id: hall_light
     conditions:
       - condition: state
-        entity_id: light.living_hall_leds_hall_indirect_light
+        entity_id: light.hall
         state: "on"
-    source: /local/floorplan/tile/0725/light.living_hall_leds_hall_indirect_light.red.png
+    source: /local/floorplan/hall.red.png
     opacity: >-
-      {{ (state_attr('light.living_hall_leds_hall_indirect_light', 'brightness')
-          | float(0)) / 255 }}
+      {{ (state_attr('light.hall', 'brightness') | float(0)) / 255 }}
     hue: >-
-      {{ (state_attr('light.living_hall_leds_hall_indirect_light', 'hs_color')
-          or [0, 0])[0] }}
+      {{ (state_attr('light.hall', 'hs_color') or [0, 0])[0] }}
+    saturation: >-
+      {{ (state_attr('light.hall', 'hs_color') or [0, 100])[1] / 100 }}
     blend_mode: lighten
+    layout:
+      left: "50%"
+      top: "50%"
+      width: "100%"
+      anchor: center
 ```
 
-See [the full adapted example](examples/floorplan.yaml) and
-[the proposed contract and architecture](docs/design.md). The full example
-handles white versus colored light modes, saturation, and a fallback night base.
-The schema is a design proposal and may change before the renderer is implemented.
+Hue rotates the artwork's existing colors, rather than setting an absolute hue.
+Use red overlay artwork as the reference for HA light hue values. For white/color
+mode switching, see the [full adapted floorplan example](examples/floorplan.yaml).
+Do not use these room entities blindly; replace them with your own.
 
-## Repository contents
+### Dashboard
 
-- `custom_components/image_compositor/`: setup/unload, config flow, image entity,
-  cached-frame model, explicit unimplemented renderer boundary.
-- `examples/`: proposed YAML/Jinja floorplan scene.
-- `docs/design.md`: rendering semantics, security constraints and roadmap.
-- `tests/`: flow validation, duplicate handling, setup/unload, unavailable-image
-  behavior, cached output and renderer-stub tests.
-- `.github/workflows/validate.yml`: pytest, Ruff, HACS and hassfest validation.
+```yaml
+type: picture-entity
+entity: image.floorplan
+show_name: false
+show_state: false
+```
 
-## Development
+Use the actual entity ID created by your chosen integration name.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE).
+### Updating scenes
+
+After editing YAML, run **Developer tools → Actions → `image_compositor.reload`**.
+After replacing source images, wait up to one minute or use
+`image_compositor.render` to force fresh output immediately.
+
+```yaml
+action: image_compositor.reload
+data: {}
+```
+
+Omit `entry_id` for all loaded scenes; optionally supply a single configuration
+entry ID. `render` rerenders without rereading YAML; `reload` rereads and recompiles
+YAML, templates and conditions before rendering. Invalid YAML does not replace the
+last good output. Check the image's `render_error` attribute and HA logs.
+
+## Performance and limits
+
+This fast-track version listens to **all state changes** so dynamic Jinja entity
+references and native conditions are not missed. Changes are debounced; unchanged
+resolved layers and file metadata reuse the cached PNG. Template resolution and
+file stats still have overhead; start with one scene and sensible image sizes.
+`watch_entities` is accepted as a forward-compatible hint, not a restrictive
+subscription list. Time templates/conditions update roughly once per minute,
+not at exact second boundaries. YAML file edits require `reload`.
+
+Image I/O, decode, composition and PNG encoding run off the event loop, serialized
+per scene. Limits: 4096 pixels per dimension, 16 MP canvas/source/resized image,
+128 layers, 32 MiB per source, 128 MiB source bytes and 128 MP combined decoded/
+resized layers per render; 1 MiB YAML. Assets and symlinks cannot escape `/config`;
+`/local/` assets are confined more tightly to `/config/www`. Remove legacy
+`?version=...` cache busters from source filenames.
+
+See [schema and architecture](docs/design.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+and [CHANGELOG.md](CHANGELOG.md). Licensed under [MIT](LICENSE).

@@ -1,6 +1,6 @@
 # Contributing
 
-This is a skeleton, not a functioning renderer. Discuss scene-schema changes
+This is an early functional renderer. Discuss scene-schema changes
 before implementing them. See `docs/design.md` for the intended architecture.
 
 ```sh
@@ -13,5 +13,5 @@ pytest -q
 ```
 
 Never commit house images, HA tokens, private state dumps, or `/config` contents.
-Add tests for config flow, setup/unload, path confinement, template dependencies,
-RGBA math, hue rotation, and corrupt/oversized image handling as those land.
+Keep tests focused on rendering math, path safety and Home Assistant lifecycle.
+Do not add broad test scaffolding for small changes.

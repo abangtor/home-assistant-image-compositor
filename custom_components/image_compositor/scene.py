@@ -1,0 +1,122 @@
+"""Bounded scene loading and strict YAML schema (no includes or custom tags)."""
+
+import math
+from pathlib import Path
+
+import voluptuous as vol
+import yaml
+
+MAX_PIXELS = 16_000_000
+MAX_FILE_BYTES = 32 * 1024 * 1024
+BLEND_MODES = ("normal", "lighten", "screen", "multiply", "add")
+
+
+def number(value, low=None, high=None):
+    """Reject booleans, NaN and infinity as well as out-of-range numbers."""
+    if isinstance(value, bool):
+        raise ValueError("Expected a number, not a boolean")
+    result = float(value)
+    if (
+        not math.isfinite(result)
+        or (low is not None and result < low)
+        or (high is not None and result > high)
+    ):
+        raise ValueError(f"Number outside allowed range: {value}")
+    return result
+
+
+def dimension(value):
+    """Limit integer canvas dimensions."""
+    if type(value) is not int or not 1 <= value <= 4096:
+        raise vol.Invalid("Canvas dimensions must be integers from 1 to 4096")
+    return value
+
+
+VARIABLES = {str: object}
+LAYOUT = vol.Schema(
+    {
+        vol.Optional("left", default="50%"): vol.Any(str, int, float),
+        vol.Optional("top", default="50%"): vol.Any(str, int, float),
+        vol.Optional("width", default="100%"): vol.Any(str, int, float),
+        vol.Optional("anchor", default="center"): vol.In(["center", "top_left"]),
+    }
+)
+LAYER = vol.Schema(
+    {
+        vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required("source"): str,
+        vol.Optional("variables", default=dict): VARIABLES,
+        vol.Optional("conditions", default=list): list,
+        vol.Optional("opacity", default=1): vol.Any(str, int, float),
+        vol.Optional("hue", default=0): vol.Any(str, int, float),
+        vol.Optional("saturation", default=1): vol.Any(str, int, float),
+        vol.Optional("blend_mode", default="normal"): vol.In(BLEND_MODES),
+        vol.Optional("layout", default=dict): LAYOUT,
+    }
+)
+SCENE = vol.Schema(
+    {
+        vol.Required("version"): vol.All(int, vol.In([1])),
+        vol.Required("canvas"): {
+            vol.Required("width"): dimension,
+            vol.Required("height"): dimension,
+            vol.Optional("background", default="#00000000"): vol.Match(
+                r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+            ),
+        },
+        vol.Optional("variables", default=dict): VARIABLES,
+        vol.Optional("watch_entities", default=list): [str],
+        vol.Required("layers"): vol.All([LAYER], vol.Length(max=128)),
+    }
+)
+
+
+def confined(path: Path, root: Path) -> Path:
+    """Resolve symlinks and disallow directory traversal outside the root."""
+    resolved = path.resolve(strict=True)
+    if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+        raise ValueError("File must be inside its allowed configuration directory")
+    return resolved
+
+
+def scene_path(root: Path, name: str) -> Path:
+    """Scene paths are relative to the HA configuration directory."""
+    if Path(name).is_absolute() or ".." in Path(name).parts:
+        raise ValueError("Scene path must be relative to the configuration directory")
+    return confined(root / name, root)
+
+
+def load_scene(root: Path, name: str) -> dict:
+    """Load a bounded safe YAML document in an executor."""
+    path = scene_path(root, name)
+    with path.open("rb") as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Scene YAML exceeds 1 MiB")
+    scene = SCENE(yaml.safe_load(raw))
+    if type(scene["version"]) is not int:
+        raise ValueError("Scene version must be integer 1")
+    if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:
+        raise ValueError("Canvas exceeds 16 megapixels")
+    ids = [layer["id"] for layer in scene["layers"]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Layer IDs must be unique")
+    return scene
+
+
+def asset_path(root: Path, directory: Path, source: str) -> Path:
+    """Map /local to www; otherwise allow relative paths inside /config only."""
+    if (
+        not isinstance(source, str)
+        or not source
+        or any(char in source for char in ("?", "#", ":", "\x00", "\\"))
+    ):
+        raise ValueError("Source must be a local file path without URL/query/fragment")
+    if source.startswith("/local/"):
+        allowed = root / "www"
+        return confined(allowed / source.removeprefix("/local/"), allowed)
+    if Path(source).is_absolute():
+        raise ValueError(
+            "Absolute sources are unsupported; use /local/ or relative paths"
+        )
+    return confined(directory / source, root)

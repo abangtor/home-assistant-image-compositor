@@ -1,107 +1,97 @@
-# Scene contract and implementation plan
+# Scene schema v1 and runtime
 
-**Draft, not currently parsed or executed.** Only config entries and the image
-entity skeleton exist. No custom JavaScript, CSS interpreter, or C++ Inja engine.
+Implemented by version 0.1.0. No custom JavaScript, CSS interpreter or Inja engine.
 
-## YAML contract v1
+## YAML contract
 
-- `version`: integer `1`; reject unsupported versions and unknown keys.
-- `canvas`: positive integer `width`, `height`, RGBA hex `background`.
-  Proposed limits: 4096 pixels per dimension, 16 megapixels total.
-- `layers`: ordered list, bottom to top; unique string `id` per layer.
-- `variables` (optional at scene/layer level): named literal/Jinja values;
-  evaluate declaration order, layer values shadow scene values. Immutable per
-  render snapshot. Templates will use HA's native safe template environment.
-- `conditions` (optional): native HA condition list, implicitly AND. Support HA
-  template/and/or/not conditions through HA helpers, not custom expression eval.
-  Use HA's `entity_id`, not the example's frontend-specific `entity` key.
-- `source`: literal or Jinja path to a local PNG/JPEG/WebP raster asset.
-- `opacity`: literal/Jinja number 0–1, default 1 (not percent or 0–255).
-- `hue`: literal/Jinja number in degrees, default 0, modulo 360. **Rotation**,
-  not an absolute target hue. Red overlay artwork is the reference for HA hs hue.
-- `saturation`: literal/Jinja nonnegative multiplier, default 1; 0 is grayscale.
-- `blend_mode`: `normal` (default), `lighten`, `screen`, `multiply`, `add`.
-- `layout` (optional): `left: "50%"`, `top: "50%"`, `width: "100%"`,
-  `anchor: center` defaults. Percentages are relative to canvas dimensions.
-  Width resizes with preserved aspect ratio; integer coordinates/width use pixels.
-  Clip out-of-canvas pixels; unsupported units and nonpositive width are errors.
-- `watch_entities` (optional scene-level list): explicit dependency fallback for
-  dynamic entity IDs, broad state iteration and templates HA cannot track narrowly.
+Unknown fields are rejected. Custom YAML tags, includes and secrets are not
+supported; files are parsed with `yaml.safe_load`, not whole-document templating.
 
-Templating applies only to explicitly template-capable fields and variable values;
-YAML structure, canvas size, IDs and condition structure are static. Do not render
-the entire YAML text and then parse it: this would enable structural injection.
-Reject NaN/Infinity, invalid types, malformed templates, and out-of-range values.
-The loader will use HA's safe YAML helpers; templates stay strings until compiled
-with HA's template helper and hass binding. No Python eval or JS execution.
+- `version`: integer `1`.
+- `canvas`: positive integer `width`, `height` (1–4096), total ≤16 million pixels;
+  optional `background` as `#RRGGBB` or `#RRGGBBAA` (default transparent black).
+- `layers`: ordered list, bottom to top; ≤128 layers, each with unique string `id`.
+- `variables` (optional at scene/layer level): named literal values or scalar
+  Jinja templates, evaluated in declaration order; layer values shadow scene
+  values. Native HA template results allow lists/bools/numbers, not just strings.
+  Templates inside nested literal lists/maps are not recursively evaluated.
+- `conditions` (optional per layer): native HA condition list, implicitly AND,
+  including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
+  `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
+  helpers. Conditions are checked after layer variables and before image fields.
+- `source`: literal/Jinja local PNG/JPEG/WebP path; required per layer.
+- `opacity`: literal/Jinja number 0–1, default 1.
+- `hue`: literal/Jinja rotation in degrees, default 0, modulo 360.
+- `saturation`: literal/Jinja multiplier 0–100, default 1; 0 is grayscale.
+- `blend_mode`: static `normal` (default), `lighten`, `screen`, `multiply`, `add`.
+- `layout`: optional `left`, `top`, `width` as pixel numbers or percentage strings
+  (Jinja allowed); defaults `50%`, `50%`, `100%`. Percentages are relative to
+  canvas dimensions. Width preserves aspect ratio. `anchor` is static `center`
+  (default) or `top_left`. Out-of-canvas pixels are clipped; width must round to
+  at least one pixel. CSS units other than `%` are not supported.
+- `watch_entities`: optional list, accepted for compatibility/future selective
+  dependency tracking. Current runtime observes all HA state changes regardless.
 
-## Color and alpha semantics
+Only variable values and source/opacity/hue/saturation/layout numeric fields are
+intended as templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
+static. Booleans, NaN/Infinity and out-of-range numeric results are rejected by
+the renderer. Invalid active layers fail the render; no silent partial frame.
 
-1. Load as RGBA; honor orientation; resize with alpha-safe resampling.
-2. Apply CSS-compatible sRGB hue rotation and saturation matrices to RGB;
-   alpha stays untouched. This matches the intent of `hue-rotate()`/`saturate()`
-   more closely than replacing HSV hue. Clip channels after each filter.
+## Color and alpha
+
+1. Decode static raster to RGBA, apply EXIF orientation and alpha-safe resizing.
+2. Apply CSS sRGB hue rotation, clip, then saturation matrix, clip. Alpha does not
+   change. Red artwork is the reference for HA hs hue, not an absolute-hue setter.
 3. Effective source alpha = source alpha × layer opacity.
-4. Apply chosen blend function to RGB with proper source-over alpha composition.
-   Blend RGB must not brighten transparent pixels or discard the destination alpha.
-5. Encode RGBA PNG; never JPEG, which discards alpha. Transparent canvas is valid.
+4. Apply the RGB blend function with source-over alpha composition.
+5. Encode RGBA PNG through the existing HA image entity proxy.
 
-For straight RGB colors Cb/Cs and alphas ab/as, output alpha is
-`ao = as + ab * (1-as)`. Premultiplied output color is
+For straight RGB colors Cb/Cs and alphas ab/as, `ao = as + ab*(1-as)`.
+Premultiplied output RGB is
 `as*(1-ab)*Cs + as*ab*B(Cb,Cs) + (1-as)*ab*Cb`; divide by ao if nonzero.
 Normal B=Cs, lighten=max, screen=1-(1-Cb)(1-Cs), multiply=Cb*Cs,
-add=min(1,Cb+Cs), channelwise in normalized sRGB. Specify this explicitly rather
-than relying on a library blend helper that may mishandle transparent pixels.
+add=min(1,Cb+Cs), channelwise in normalized sRGB. RGB is zero where output alpha
+is zero. Chunked NumPy operations bound scratch memory; the output is uint8.
 
-## Runtime architecture
+## Runtime
 
-1. Safe YAML loader/schema validator and path resolver.
-2. HA-side condition compilation, Jinja rendering, dependency tracking.
-3. Immutable, resolved scene snapshot handed to a bounded executor job.
-4. Pure CPU compositor: Pillow is the likely backend; no dependency pinned until
-   it is used. Loading/decode/resize/encode must never block HA's event loop.
-5. Coordinator caches successful PNG + timezone-aware timestamp; pushes updates
-   to image entities. The entity only serves cached bytes through HA's existing
-   image proxy/authentication; no unauthenticated custom HTTP endpoint.
+- Config entry → coordinator → scene loader, HA Jinja and native conditions.
+- Variables and active layer fields resolve on HA's event loop; rendering, file
+  access and PNG encoding run in HA's executor. A per-scene lock serializes jobs.
+- State events (except the scene's own output entity) request a 250 ms debounced
+  refresh. Broad listening is deliberate for dynamic template dependencies.
+- A one-minute coordinator interval handles time templates/conditions and source
+  file metadata changes. Time transitions are not guaranteed second-exact.
+- A worker-owned cache compares resolved fields plus canonical source paths,
+  byte sizes, mtime and ctime. Unchanged inputs reuse PNG bytes and timestamp.
+- `image_compositor.reload` reloads YAML/recompiles and renders.
+  `image_compositor.render` forces encoding without reloading YAML. Both accept
+  optional `entry_id`; otherwise all loaded scenes are targeted.
+- Initial failure → unavailable entity with `render_error`; later failure → keep
+  last successful image/timestamp and expose the error. Correct and reload YAML;
+  transient asset failures recover on subsequent state/periodic updates.
+- Unload cancels subscriptions/timers, marks the coordinator stopped and waits
+  for its existing worker. A completed late worker cannot publish a fresh frame.
 
-Debounce state bursts, deduplicate unchanged snapshots, serialize renders and
-coalesce pending work. First render on setup. Track condition entities and HA
-RenderInfo template dependencies, including time-sensitive templates. Never
-silently miss dynamic dependencies: require `watch_entities` where necessary.
-Provide explicit reload and rerender actions in a later milestone; source mtime
-caching plus reload handles file edits. Cancel subscriptions/tasks on unload;
-prevent late workers from publishing after unload.
+## Security and limits
 
-Initial failure: entity unavailable with useful error logs. Later failure: keep
-last good frame/timestamp, expose error diagnostics, and recover on the next
-valid render. Do not report a new timestamp for a failed render.
+Scene paths resolve canonically inside `/config`. Relative assets resolve from
+the canonical scene directory and must remain inside `/config`. `/local/foo.png`
+maps to `/config/www/foo.png` and must remain inside `/config/www`, including
+symlink resolution. Absolute asset paths, URL schemes, queries, fragments, NULs
+and backslashes are rejected. No external HTTP, SVG, animated files or execution.
+Use plain local filenames without old browser `?version=` cache busters.
 
-## Files and security
+Limits: YAML 1 MiB, 128 layers, 32 MiB per source, 128 MiB source bytes,
+16 MP per canvas/source/resized image and 128 MP combined source+resized pixels.
+Resized dimensions are capped at 4096. Pillow decompression-bomb warnings become
+errors. Output arrays are bounded; there is no unbounded decoded-image cache.
+The config directory is assumed to be operator-controlled; this is not a sandbox
+for malicious administrator-written Jinja or concurrent filesystem replacement.
 
-- Scene files must resolve inside `/config` (UI validation is only lexical today;
-  canonical/symlink checks are required when the loader is added).
-- `/local/foo.png` maps directly to `/config/www/foo.png`, not an HTTP fetch.
-  Other relative asset paths resolve relative to the scene file directory.
-- Resolve canonical paths and enforce configured allowed roots after symlink
-  resolution. Reject escapes, schemes/remote URLs, NULs and query/fragment
-  suffixes; remove legacy `?version=...` cache busters from migrated local paths.
-- No SVG/executable formats or arbitrary remote fetches initially. Future remote
-  support requires HA's approved networking policies, credentials protection,
-  bounded size/time, and SSRF protection; never just `requests.get(source)`.
-- Bound YAML bytes, layer count, total image bytes/pixels and concurrent jobs;
-  treat Pillow decompression-bomb warnings as errors. Reject animated inputs
-  initially. Test broken and oversized files, traversal and symlink escapes.
+## Remaining work (not prerequisites for local image rendering)
 
-## Milestones
-
-- [x] HACS repository scaffold, config flow, image entity and lifecycle tests.
-- [ ] Loader, strict schema, confined local paths and unit tests.
-- [ ] RGBA renderer and golden-pixel tests for each alpha/blend/filter operation.
-- [ ] HA Jinja/conditions, state/time dependency tracking and render coordinator.
-- [ ] Reload/rerender actions, options flow, diagnostics, performance tests.
-- [ ] Live HA smoke test, install validation, tagged functional release.
-- [ ] Optional camera entity wrapper and HACS default-catalog submission.
-
-The first skeleton deliberately has no background jobs, subscriptions, file reads,
-or dummy/blank frames. `render_scene()` raises `NotImplementedError`; setup never
-calls it. An unavailable entity is honest, not a renderer pretending to work.
+- Live HA install/dashboard smoke test (not performed automatically).
+- Selective template/condition dependency tracking for high-traffic installations.
+- Options editor, richer diagnostics, advanced image transforms and camera wrapper.
+- Newer HA version matrix and HACS default-catalog submission.

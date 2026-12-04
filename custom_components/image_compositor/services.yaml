@@ -1,0 +1,20 @@
+reload:
+  name: Reload scenes
+  description: Reload scene YAML, recompile conditions and templates, and render. Omitting entry_id targets all loaded scenes.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional config entry ID of one Image Compositor scene.
+      example: 01JEXAMPLE
+      selector:
+        text:
+render:
+  name: Render scenes
+  description: Force a fresh render without reloading the scene YAML. Omitting entry_id targets all loaded scenes.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional config entry ID of one Image Compositor scene.
+      example: 01JEXAMPLE
+      selector:
+        text:
