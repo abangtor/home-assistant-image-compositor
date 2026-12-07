@@ -8,11 +8,18 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
+from homeassistant.helpers.template import Template
 
 from .const import (
+    CONF_AVAILABILITY_TEMPLATE,
+    CONF_CAMERA_HEIGHT,
+    CONF_CAMERA_WIDTH,
     CONF_DEBOUNCE_MS,
     CONF_ENTITY_TYPES,
+    CONF_IMAGE_HEIGHT,
+    CONF_IMAGE_WIDTH,
     CONF_JPEG_BACKGROUND,
     CONF_OUTPUT_FORMAT,
     CONF_PNG_COMPRESSION,
@@ -197,7 +204,24 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
             except ValueError:
                 errors[CONF_ENTITY_TYPES] = "no_outputs_selected"
             else:
-                return await self.async_step_encoding()
+                availability = options.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
+                if availability:
+                    try:
+                        Template(availability, self.hass).ensure_valid()
+                    except TemplateError:
+                        errors[CONF_AVAILABILITY_TEMPLATE] = "invalid_availability"
+                for domain in ("image", "camera"):
+                    width, height = (
+                        options.get(f"{domain}_{axis}", 0)
+                        for axis in ("width", "height")
+                    )
+                    if (
+                        any(value != int(value) for value in (width, height))
+                        or width * height > 16_000_000
+                    ):
+                        errors[f"{domain}_width"] = "invalid_resolution"
+                if not errors:
+                    return await self.async_step_encoding()
         return self.async_show_form(
             step_id="init",
             errors=errors,
@@ -232,6 +256,29 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                             "mode": selector.SelectSelectorMode.DROPDOWN,
                         }
                     ),
+                    **{
+                        vol.Required(
+                            key, default=options.get(key, 0)
+                        ): selector.NumberSelector(
+                            {
+                                "min": 0,
+                                "max": 4096,
+                                "step": 1,
+                                "unit_of_measurement": "px",
+                                "mode": selector.NumberSelectorMode.BOX,
+                            }
+                        )
+                        for key in (
+                            CONF_IMAGE_WIDTH,
+                            CONF_IMAGE_HEIGHT,
+                            CONF_CAMERA_WIDTH,
+                            CONF_CAMERA_HEIGHT,
+                        )
+                    },
+                    vol.Optional(
+                        CONF_AVAILABILITY_TEMPLATE,
+                        default=options.get(CONF_AVAILABILITY_TEMPLATE, ""),
+                    ): selector.TemplateSelector(),
                     vol.Required(
                         CONF_DEBOUNCE_MS,
                         default=options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS),

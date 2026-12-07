@@ -16,6 +16,7 @@ Home Assistant `image` and/or still-image `camera` entities in your dashboard.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
 - PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
+- Separate image/camera resolutions, render duration and optional availability template.
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
@@ -25,7 +26,7 @@ Home Assistant `image` and/or still-image `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.4.0 is an early functional release.** Tested in the isolated Home Assistant
+**0.5.0 is an early functional release.** Tested in the isolated Home Assistant
 2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
 Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
 
@@ -108,8 +109,8 @@ show_state: false
 
 Use the actual entity IDs shown on the scene device. Tick **Image** to create
 `image.floorplan`, **Camera** to create `camera.floorplan`, or both to create both.
-They share one coordinator, one rendered frame and one set of encoding/timing
-settings—enabling both does not double rendering work. Each scene also has two
+They share one coordinator, one scene composition and encoding/timing settings.
+Each output can have its own resolution; equal sizes reuse the same encoded bytes. Each scene also has two
 management buttons. Rendered icons are pixels, not clickable dashboard controls.
 
 ### Immediate camera display updates
@@ -158,6 +159,8 @@ last good output. Check the image's `render_error` attribute and HA logs.
    checkbox must stay ticked; saving with neither selected shows a validation
    error. Then choose **PNG/JPEG/WebP**, burst coalescing delay (0–5000 ms) and
    periodic refresh (5–3600 seconds).
+   You can also set independent **Image width/height** and **Camera width/height**,
+   plus an optional **Availability template** (details below).
 2. Format-specific controls: **PNG compression** (0–9, default 6), or **quality**
    (1–100, default 90). JPEG also offers a `#RRGGBB` background color (default black);
    WebP offers a lossless switch (default on). Save to apply automatically.
@@ -190,6 +193,53 @@ Diagnostics include dimensions, layer count, selected settings, timestamp and
 error type—not YAML, entity IDs, image bytes, filesystem paths or template values.
 Bundled branding works natively on HA 2026.3+; earlier supported versions may show
 a generic integration icon. No upstream brands submission is required.
+
+### Independent output resolutions
+
+Set output dimensions in **Configure**, not the scene YAML. Layout coordinates,
+icon sizes and layer positions always use the scene canvas; the final composition
+is resized for each selected output. For example, a 1920×1080 canvas can produce
+an Image at 1920×1080 and a Camera at 960×540:
+
+- **Image width / height:** `0` / `0` (native canvas size).
+- **Camera width / height:** `960` / `0` (height inferred to keep aspect ratio).
+
+Both axes `0` use native size. One axis `0` infers that axis. Setting both axes
+forces that exact size and can stretch the result. Dimensions, including inferred
+ones, must be ≤4096 per side and ≤16 megapixels. Upscaling is supported but does
+not add detail. Separate sizes add resizing/encoding work, not another layer
+composition. Both use the same format/quality; the live camera feed uses the
+camera resolution too. Defaults preserve existing scene output sizes.
+
+### Rendering time attribute
+
+Both outputs expose **`render_time`**, a floating-point number in **seconds** for
+the last successful render: source checks/read/decode, layer composition, output
+resizing and encoding of all selected sizes. It excludes HA template evaluation,
+queue waiting and browser delivery. Both entities report the same total duration.
+Unchanged cached refreshes keep the original duration/timestamp, not a near-zero
+cache lookup time. A failed render retains the last good duration with its frame.
+Home Assistant hides extra state attributes while an entity is unavailable.
+
+### Optional availability template
+
+In **Configure → Availability template**, enter HA Jinja, for example:
+
+```jinja
+{{ is_state('input_boolean.floorplan_enabled', 'on')
+   and has_value('sensor.floorplan_data') }}
+```
+
+Blank means no additional availability restriction. Boolean conversion follows
+HA template rules (true, nonzero numbers, `on`, `yes`, `enable` mean available). False makes
+both outputs unavailable and pauses rendering; no stale bytes are served. The
+last good frame stays in memory and may be reused after availability returns.
+There must still be a successful frame before either output can be available.
+Template runtime errors also make the scene unavailable and are logged; fix the
+template to recover. Referenced entities/attributes are watched automatically,
+including while unavailable. Time-dependent checks use periodic refresh. The
+template uses HA helpers directly, not scene/layer variables. Render/Reload
+buttons do not bypass this gate. Existing scenes remain unrestricted by default.
 
 ## Updates, performance and limits
 

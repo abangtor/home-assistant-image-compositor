@@ -285,3 +285,32 @@ async def test_checkbox_validation_and_legacy_camera(hass, tmp_path):
     assert registry.async_get(camera_id).disabled_by is er.RegistryEntryDisabler.USER
     assert hass.states.get(camera_id) is None
     assert hass.states.get("image.legacy")
+
+
+async def test_resolution_and_availability_options_validation(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    from homeassistant.data_entry_flow import InvalidData
+
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"availability_template": "{{ broken( }}"}
+        )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"image_width": 4096, "image_height": 4096}
+    )
+    assert result["errors"] == {"image_width": "invalid_resolution"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "availability_template": "{{ is_state('light.hall', 'on') }}",
+            "image_width": 1024,
+            "camera_height": 240,
+        },
+    )
+    assert result["step_id"] == "encoding"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["data"]["image_width"] == 1024
+    assert result["data"]["camera_height"] == 240
+    assert "is_state" in result["data"]["availability_template"]

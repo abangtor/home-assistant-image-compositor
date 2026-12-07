@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.4.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.5.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -114,7 +114,10 @@ The native multiple-selection **list** selector renders Image/Camera checkboxes.
 Setup, reconfigure and options reject an empty selection. New scenes default to
 Image only; one scene can load both platforms and its two management buttons.
 Both entities reference the same coordinator and cached `RenderedFrame`, including
-its timestamp, content type, encoded bytes and last-render error. HTTP requests
+its timestamp, content type, total render duration and last-render error. Its
+`outputs` mapping holds pre-encoded bytes per domain. One composition is resized
+and encoded once per distinct selected output size in the executor; same-sized
+outputs share bytes. The legacy `content` field holds the first selected variant. HTTP requests
 never perform a second render.
 
 Registry identities use the scene entry ID, independently within each domain.
@@ -222,3 +225,22 @@ Composition does not mutate source mappings and variable recursion is guarded to
 IDs and all file/path budgets still apply. This scene-aware root behavior is an
 intentional extension beyond YAML's shallow merge semantics so full floorplan and
 icon scene fragments compose naturally.
+
+
+## Availability and render timing
+
+The optional UI `availability_template` is evaluated before scene/layer variables
+and conditions, using HA boolean conversion and native RenderInfo dependency
+collection. False/errors pause composition and mark both outputs unavailable while
+retaining last-good data. Availability dependencies stay subscribed while paused.
+The coordinator notifies listeners even when the cached frame is unchanged, so
+availability transitions propagate to entities and live streams. Runtime template
+errors fail closed, log once per changed error and recover on state/periodic checks.
+
+`render_time` uses a monotonic clock around successful executor renders (asset
+checks, decode, composition, resize and encoding). Cached returns preserve the
+frame duration. It excludes templates, event-loop/queue delays and delivery.
+Output dimensions default to zero/native. A single zero axis preserves aspect
+ratio; explicit nonzero axes force exact dimensions. Resolved sizes obey the same
+4096-side/16-megapixel bounds; invalid sizes fail without publishing partial output.
+Diagnostics omit the availability template, which can contain private values.

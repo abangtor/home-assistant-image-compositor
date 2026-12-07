@@ -11,8 +11,14 @@ outputs appear on the same scene device. Use their actual entity IDs in cards.
 Deselected entities remain in HA's entity registry, disabled by the integration,
 and may show as unavailable. Selecting them again preserves IDs/customizations.
 If you manually disabled an entity, enable it on its entity page as well; the
-integration does not override user disables. Both outputs share format/timing
-settings; create separate scenes if you need different encodings.
+integration does not override user disables. Both outputs share format/timing settings but can have different resolutions;
+create separate scenes if you need different encodings.
+
+If an **Availability template** is configured, false or a runtime error makes
+both outputs unavailable and pauses rendering. Check its referenced entities and
+HA logs. Clear the template to remove the gate. Templates are evaluated even
+while paused; they do not use scene variables. HA hides extra attributes while
+unavailable, so `render_time`/`render_error` may not be shown then.
 
 ## Slow dashboard updates
 
@@ -71,3 +77,14 @@ JPEG does not support alpha; it uses the configured background color. Choose PNG
 or WebP for transparency. The live camera feed is most compatible with JPEG;
 PNG/WebP multipart support varies between clients. Rendered badges are static
 pixels, so navigation/tap actions still belong in dashboard overlays.
+
+
+## Wrong output size or stretched image
+
+Scene coordinates remain relative to the canvas; output dimensions are a final
+resize. In Configure, leave both dimensions `0` for native size, or set only one
+to preserve the canvas aspect ratio. Two nonzero values force an exact size and
+may stretch. Inferred dimensions also must fit 4096 pixels per side/16 megapixels;
+reduce the requested dimension if an extreme canvas aspect ratio exceeds limits.
+`render_time` measures the total successful scene render including both encodings,
+not per-entity delivery latency; equal resolutions avoid duplicate encoding.

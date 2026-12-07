@@ -122,3 +122,75 @@ layers: []
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.runtime_data.last_update_success
+
+
+async def test_availability_and_independent_outputs(hass, tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 80, height: 40}\nlayers: []\n"
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Floorplan",
+        unique_id="scene.yaml",
+        data={"name": "Floorplan", "scene_file": "scene.yaml"},
+        options={
+            "entity_types": ["image", "camera"],
+            "image_width": 40,
+            "camera_height": 10,
+            "debounce_ms": 0,
+            "availability_template": "{{ is_state('input_boolean.ready', 'on') }}",
+        },
+    )
+    entry.add_to_hass(hass)
+    hass.states.async_set("input_boolean.ready", "off")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    c = entry.runtime_data
+    assert c.data is None
+    assert "input_boolean.ready" in c._dependencies.entities
+    assert hass.states.get("image.floorplan").state == "unavailable"
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    for domain, fetch, size in (
+        ("image", entity_image, (40, 20)),
+        ("camera", camera_image, (20, 10)),
+    ):
+        result = await fetch(hass, f"{domain}.floorplan")
+        assert Image.open(BytesIO(result.content)).size == size
+        assert (
+            hass.states.get(f"{domain}.floorplan").attributes["render_time"]
+            == c.data.render_time
+        )
+    previous = c.data
+    hass.states.async_set("input_boolean.ready", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.data is previous
+    for domain, fetch in (("image", entity_image), ("camera", camera_image)):
+        assert hass.states.get(f"{domain}.floorplan").state == "unavailable"
+        with pytest.raises(HomeAssistantError):
+            await fetch(hass, f"{domain}.floorplan")
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.data is previous  # Availability restores even with a cached frame.
+    assert hass.states.get("camera.floorplan").state == "idle"
+    # Runtime errors fail closed, retain last good output, and can recover.
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "availability_template": "{{ 1 / 0 }}"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not entry.runtime_data.scene_available
+    assert entry.runtime_data.availability_error
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert "availability_template" not in diagnostics["options"]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "availability_template": ""}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("camera.floorplan").state == "idle"

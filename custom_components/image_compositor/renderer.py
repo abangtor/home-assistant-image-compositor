@@ -2,10 +2,11 @@
 
 import math
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 from PIL import Image, ImageColor, ImageOps
@@ -17,11 +18,17 @@ from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number
 
 @dataclass(frozen=True, slots=True)
 class RenderedFrame:
-    """Encoded image, MIME type and timezone-aware render timestamp."""
+    """Cached output variants, shared duration and timezone-aware timestamp."""
 
     content: bytes
     updated_at: datetime
     content_type: str = "image/png"
+    render_time: float = 0.0
+    outputs: dict[str, bytes] = field(default_factory=dict)
+
+    def content_for(self, domain: str) -> bytes:
+        """Get a pre-encoded output variant, with native-frame compatibility."""
+        return self.outputs.get(domain, self.content)
 
 
 def coordinate(value, size):
@@ -104,12 +111,14 @@ class SceneRenderer:
         quality=90,
         jpeg_background="#000000",
         webp_lossless=True,
+        output_sizes=None,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
         self.quality = int(quality)
         self.jpeg_background = jpeg_background
         self.webp_lossless = webp_lossless
+        self.output_sizes = dict(output_sizes or {})
         self.root = root
         self.directory = directory
         self._key = None
@@ -117,6 +126,7 @@ class SceneRenderer:
 
     def render(self, scene: dict, force: bool = False) -> RenderedFrame:
         """Resolve assets, skip unchanged snapshots, then composite visible layers."""
+        started = perf_counter()
         prepared = []
         total_bytes = 0
         for layer in scene["layers"]:
@@ -207,8 +217,32 @@ class SceneRenderer:
                 saturation,
                 layer["blend_mode"],
             )
-        output = BytesIO()
         image = Image.fromarray(pixels)
+        encoded = {}
+        outputs = {}
+        for domain, requested in (self.output_sizes or {"image": (0, 0)}).items():
+            size = output_size(requested, image.size)
+            if size not in encoded:
+                resized = (
+                    image
+                    if size == image.size
+                    else image.resize(size, Image.Resampling.LANCZOS)
+                )
+                encoded[size] = self._encode(resized)
+            outputs[domain] = encoded[size]
+        frame = RenderedFrame(
+            next(iter(outputs.values())),
+            datetime.now(UTC),
+            CONTENT_TYPES[self.output_format],
+            perf_counter() - started,
+            outputs,
+        )
+        self._key, self._frame = key, frame
+        return frame
+
+    def _encode(self, image: Image.Image) -> bytes:
+        """Encode each distinct output size once, without repeating composition."""
+        output = BytesIO()
         if self.output_format == "png":
             image.save(output, format="PNG", compress_level=self.png_compression)
         elif self.output_format == "jpeg":
@@ -225,8 +259,25 @@ class SceneRenderer:
             )
         else:
             raise ValueError("Unknown output format")
-        frame = RenderedFrame(
-            output.getvalue(), datetime.now(UTC), CONTENT_TYPES[self.output_format]
+        return output.getvalue()
+
+
+def output_size(requested, native):
+    """Zero means native on both axes, or infer one axis preserving aspect ratio."""
+    width, height = requested
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+        for value in requested
+    ):
+        raise ValueError("Output dimensions must be non-negative integers")
+    if width == height == 0:
+        width, height = native
+    elif width == 0:
+        width = max(1, round(height * native[0] / native[1]))
+    elif height == 0:
+        height = max(1, round(width * native[1] / native[0]))
+    if width > 4096 or height > 4096 or width * height > MAX_PIXELS:
+        raise ValueError(
+            "Output resolution exceeds 4096 pixels per side or 16 megapixels"
         )
-        self._key, self._frame = key, frame
-        return frame
+    return width, height

@@ -10,10 +10,15 @@ from homeassistant.core import callback
 from homeassistant.helpers import condition
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.debounce import Debouncer
-from homeassistant.helpers.template import Template, is_template_string
+from homeassistant.helpers.template import (
+    Template,
+    is_template_string,
+    result_as_boolean,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    CONF_AVAILABILITY_TEMPLATE,
     CONF_DEBOUNCE_MS,
     CONF_JPEG_BACKGROUND,
     CONF_OUTPUT_FORMAT,
@@ -28,6 +33,7 @@ from .const import (
     DEFAULT_REFRESH_INTERVAL,
 )
 from .dependencies import SceneDependencies, condition_dependencies
+from .outputs import selected_outputs
 from .renderer import RenderedFrame, SceneRenderer
 from .scene import load_scene, scene_path
 
@@ -76,7 +82,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL
                 )
             ),
-            always_update=False,
+            always_update=True,
             request_refresh_debouncer=Debouncer(
                 hass,
                 _LOGGER,
@@ -95,6 +101,12 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._stopped = False
         self.reload_scene = True
         self.force_render = False
+        availability = entry.options.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
+        self._availability_template = (
+            Template(availability, hass) if availability else None
+        )
+        self.scene_available = True
+        self.availability_error = None
         self.output_entities: set[str] = set()
         self._dependencies = SceneDependencies()
         self._dependencies.all_states = True  # Recover while the scene is not loaded.
@@ -213,6 +225,13 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             quality=self.entry.options.get(CONF_QUALITY, DEFAULT_QUALITY),
             jpeg_background=self.entry.options.get(CONF_JPEG_BACKGROUND, "#000000"),
             webp_lossless=self.entry.options.get(CONF_WEBP_LOSSLESS, True),
+            output_sizes={
+                domain: tuple(
+                    int(self.entry.options.get(f"{domain}_{axis}", 0))
+                    for axis in ("width", "height")
+                )
+                for domain in selected_outputs(self.entry.options)
+            },
         )
         self._static_dependencies = SceneDependencies()
         self._static_dependencies.entities.update(scene["watch_entities"])
@@ -236,6 +255,24 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 self._collecting = SceneDependencies()
                 self._collecting.entities.update(self._static_dependencies.entities)
                 self._collecting.all_states = self._static_dependencies.all_states
+                previous_availability_error = self.availability_error
+                self.availability_error = None
+                self.scene_available = True
+                if self._availability_template is not None:
+                    try:
+                        self.scene_available = result_as_boolean(
+                            self._render_value(self._availability_template, {})
+                        )
+                    except Exception as err:
+                        self.scene_available = False
+                        self.availability_error = str(err)
+                        if self.availability_error != previous_availability_error:
+                            _LOGGER.warning("Availability template failed: %s", err)
+                        self._collecting.all_states = True
+                if not self.scene_available:
+                    self._dependencies = self._collecting
+                    self._collecting = None
+                    return self.data  # Keep last-good bytes, but do not serve them.
                 variables = self._variables(self.scene["variables"], {})
                 layers = []
                 for layer, checks, templates in zip(

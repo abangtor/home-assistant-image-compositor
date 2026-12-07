@@ -58,13 +58,23 @@
           "debounce_ms": "Burst coalescing delay",
           "refresh_interval": "Periodic refresh interval",
           "output_format": "Image format",
-          "entity_types": "Output entities"
+          "entity_types": "Output entities",
+          "image_width": "Image width",
+          "image_height": "Image height",
+          "camera_width": "Camera width",
+          "camera_height": "Camera height",
+          "availability_template": "Availability template (optional)"
         },
         "data_description": {
           "debounce_ms": "First relevant change renders immediately. This delay combines follow-up bursts; changes during rendering are caught up immediately. Set 0 for no cooldown. Default: 250 ms.",
           "refresh_interval": "How often to check time conditions and image files. Default: 60 seconds.",
           "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color.",
-          "entity_types": "Tick Image, Camera, or both. At least one is required. Both use the same cached frame without extra rendering. Manually disabled entities stay disabled."
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both use the same cached frame without extra rendering. Manually disabled entities stay disabled.",
+          "image_width": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",
+          "image_height": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",
+          "camera_width": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",
+          "camera_height": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",
+          "availability_template": "Home Assistant Jinja returning true/false. Blank means enabled. False or a template error makes both outputs unavailable and pauses rendering. Referenced entities are watched automatically."
         }
       },
       "encoding": {
@@ -85,7 +95,9 @@
       }
     },
     "error": {
-      "no_outputs_selected": "Select at least one output: Image, Camera, or both."
+      "no_outputs_selected": "Select at least one output: Image, Camera, or both.",
+      "invalid_availability": "Invalid Jinja syntax in the availability template.",
+      "invalid_resolution": "Use whole pixel dimensions up to 4096 per side and 16 megapixels total."
     }
   },
   "entity": {

@@ -43,22 +43,25 @@ class CompositorCamera(CoordinatorEntity, Camera):
 
     @property
     def available(self):
-        return self.coordinator.data is not None
+        return self.coordinator.scene_available and self.coordinator.data is not None
 
     @property
     def extra_state_attributes(self):
         frame = self.coordinator.data
         return {
             "last_rendered": frame.updated_at.isoformat() if frame else None,
+            "render_time": self.coordinator.data.render_time
+            if self.coordinator.data
+            else None,
             "render_error": str(self.coordinator.last_exception)
             if self.coordinator.last_exception
             else None,
         }
 
     async def async_camera_image(self, width=None, height=None):
-        """Return cached bytes at the configured canvas size, without rendering."""
+        """Return cached camera-resolution bytes without rendering."""
         frame = self.coordinator.data
-        return frame.content if frame else None
+        return frame.content_for("camera") if frame and self.available else None
 
     async def handle_async_mjpeg_stream(self, request):
         """Push changed cached frames immediately for camera_view: live.
@@ -81,14 +84,15 @@ class CompositorCamera(CoordinatorEntity, Camera):
             while not self.coordinator._stopped:
                 changed.clear()
                 frame = self.coordinator.data
-                if frame is None:
+                if frame is None or not self.available:
                     break
+                content = frame.content_for("camera")
                 part = (
                     (
                         f"--frameboundary\r\nContent-Type: {frame.content_type}\r\n"
-                        f"Content-Length: {len(frame.content)}\r\n\r\n"
+                        f"Content-Length: {len(content)}\r\n\r\n"
                     ).encode()
-                    + frame.content
+                    + content
                     + b"\r\n"
                 )
                 await response.write(part)

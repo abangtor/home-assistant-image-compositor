@@ -141,7 +141,9 @@ async def test_camera_live_stream_pushes_and_flushes_each_changed_frame(hass):
     entry = MockConfigEntry(domain=DOMAIN, title="Floorplan", data={})
     entry.add_to_hass(hass)
     c = entry.runtime_data = CompositorCoordinator(hass, entry)
-    c.data = RenderedFrame(b"first", dt_util.utcnow())
+    c.data = RenderedFrame(
+        b"native-first", dt_util.utcnow(), outputs={"camera": b"first"}
+    )
     camera = CompositorCamera(entry)
     first, second = asyncio.Event(), asyncio.Event()
     packets = []
@@ -162,10 +164,16 @@ async def test_camera_live_stream_pushes_and_flushes_each_changed_frame(hass):
         try:
             await asyncio.wait_for(first.wait(), 2)
             c.async_set_updated_data(
-                RenderedFrame(b"second", dt_util.utcnow() + timedelta(seconds=1))
+                RenderedFrame(
+                    b"native-second",
+                    dt_util.utcnow() + timedelta(seconds=1),
+                    outputs={"camera": b"second"},
+                )
             )
             await asyncio.wait_for(second.wait(), 2)
             assert packets[0] == packets[1]
+            assert packets[0].endswith(b"first\r\n")
+            assert b"native-" not in packets[0]
             assert packets[2] == packets[3]
             assert packets[2].endswith(b"second\r\n")
             assert b"Content-Type: image/png" in packets[2]

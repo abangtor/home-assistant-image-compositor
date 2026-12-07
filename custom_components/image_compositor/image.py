@@ -54,7 +54,7 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.data is not None
+        return self.coordinator.scene_available and self.coordinator.data is not None
 
     @property
     def image_last_updated(self) -> datetime | None:
@@ -64,6 +64,9 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     @property
     def extra_state_attributes(self):
         return {
+            "render_time": self.coordinator.data.render_time
+            if self.coordinator.data
+            else None,
             "render_error": str(self.coordinator.last_exception)
             if self.coordinator.last_exception
             else None,
@@ -71,4 +74,4 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
 
     async def async_image(self) -> bytes | None:
         frame = self.coordinator.data
-        return frame.content if frame else None
+        return frame.content_for("image") if frame and self.available else None

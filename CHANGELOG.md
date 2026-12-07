@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 — Output resolution, timing and availability
+
+- Expose last successful executor `render_time` in seconds on image/camera entities;
+  cached refreshes retain the frame's original duration.
+- Add independent Image/Camera width and height controls, defaulting to native size;
+  one zero axis infers aspect ratio, two explicit axes force exact dimensions.
+- Compose once, resize/encode each distinct output size once, cache both variants,
+  and use the camera variant for snapshots and live multipart delivery.
+- Add an optional availability template with syntax validation, automatic entity
+  watching, paused rendering while false, error logging and recovery. Blank keeps
+  previous behavior. Unavailability never serves the retained last-good frame.
+- Preserve resolution bounds and omit availability templates from diagnostics.
+- Document timing scope, resizing/aspect rules and availability semantics.
+
 ## 0.4.0 — Image and camera together
 
 - Replace the single-output dropdown with native Image/Camera checkboxes in setup,

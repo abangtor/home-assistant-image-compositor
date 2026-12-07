@@ -7,7 +7,14 @@ async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     scene = coordinator.scene
     return {
-        "options": dict(entry.options),
+        "options": {
+            key: value
+            for key, value in entry.options.items()
+            if key != "availability_template"
+        },
+        "scene_available": coordinator.scene_available,
+        "availability_template_error": coordinator.availability_error is not None,
+        "render_time": coordinator.data.render_time if coordinator.data else None,
         "selected_outputs": list(selected_outputs(entry.options)),
         "render_success": coordinator.last_update_success,
         "dependency_entity_count": len(coordinator._dependencies.entities),

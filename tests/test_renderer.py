@@ -103,3 +103,36 @@ def test_output_encoding(tmp_path, output):
         compressed = SceneRenderer(tmp_path, tmp_path, png_compression=9).render(scene)
         assert len(compressed.content) < len(frame.content)
         assert Image.open(BytesIO(compressed.content)).tobytes() == decoded.tobytes()
+
+
+@pytest.mark.parametrize("output_format", ["png", "jpeg", "webp"])
+def test_output_resolutions_timing_and_encoding_cache(tmp_path, output_format):
+    from unittest.mock import patch
+
+    from custom_components.image_compositor.renderer import output_size
+
+    scene = {
+        "canvas": {"width": 80, "height": 40, "background": "#12345680"},
+        "layers": [],
+    }
+    renderer = SceneRenderer(
+        tmp_path,
+        tmp_path,
+        output_format=output_format,
+        output_sizes={"image": (40, 0), "camera": (0, 10)},
+    )
+    frame = renderer.render(scene)
+    assert frame.render_time > 0
+    assert Image.open(BytesIO(frame.content_for("image"))).size == (40, 20)
+    assert Image.open(BytesIO(frame.content_for("camera"))).size == (20, 10)
+    assert renderer.render(scene) is frame
+    assert renderer.render(scene).render_time == frame.render_time
+    # Same resolutions reuse one encoding and one bytes object.
+    renderer.output_sizes = {"image": (20, 10), "camera": (20, 10)}
+    with patch.object(renderer, "_encode", wraps=renderer._encode) as encode:
+        frame = renderer.render(scene, force=True)
+        assert encode.call_count == 1
+        assert frame.content_for("image") is frame.content_for("camera")
+    for size in ((4096, 4096), (0, 4096), (-1, 2), (2.5, 3)):
+        with pytest.raises(ValueError):
+            output_size(size, (80, 40))
