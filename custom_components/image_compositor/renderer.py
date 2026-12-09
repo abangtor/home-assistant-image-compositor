@@ -217,7 +217,12 @@ class SceneRenderer:
             total_pixels += image.width * image.height
             if total_pixels > 128_000_000:
                 raise ValueError("Decoded scene exceeds 128 megapixels")
-            requested_width = layout["width"]
+            width_track = layer.get("animate", {}).get("width")
+            requested_width = (
+                max(coordinate(width_track[key], width) for key in ("from", "to"))
+                if width_track
+                else layout["width"]
+            )
             if path is None and requested_width == "auto":
                 new_width = image.width
             else:
@@ -232,7 +237,8 @@ class SceneRenderer:
             total_pixels += new_width * new_height
             if total_pixels > 128_000_000:
                 raise ValueError("Source and resized layers exceed 128 megapixels")
-            if image.size != (new_width, new_height):
+            if not width_track and image.size != (new_width, new_height):
+                # Width tracks sample the original raster, not a shrunken base.
                 # Pillow's RGBA resize internally premultiplies alpha.
                 image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
             decoded.append((layer, image))
@@ -247,13 +253,12 @@ class SceneRenderer:
             for layer, image in decoded[split:]:
                 sample_layer(layer, 0, canvas)
                 sample_layer(layer, 1, canvas)
-                widths = [image.width]
-                if "width" in layer.get("animate", {}):
-                    widths.extend(
-                        coordinate(layer["animate"]["width"][key], width)
-                        for key in ("from", "to")
-                    )
-                side = max(widths)
+                width_track = layer.get("animate", {}).get("width")
+                side = (
+                    max(coordinate(width_track[key], width) for key in ("from", "to"))
+                    if width_track
+                    else image.width
+                )
                 if side > 4096 or side * image.height / image.width > 4096:
                     raise ValueError(
                         "Animation width track exceeds resized image limits"

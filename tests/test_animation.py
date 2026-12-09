@@ -135,6 +135,23 @@ def test_track_easing_rotation_pulse_and_bounds(tmp_path):
     assert decoded.convert("RGBA").getpixel((2, 1)) == (255, 0, 0, 255)
     decoded.seek(1)
     assert decoded.convert("RGBA").getpixel((3, 2)) == (255, 0, 0, 255)
+    # Width tracks always resize original artwork, never an already shrunken base.
+    art = Image.new("RGBA", (8, 8))
+    for x in range(8):
+        for y in range(8):
+            art.putpixel((x, y), (255, 0, 0, 255) if x % 2 == 0 else (0, 0, 255, 255))
+    art.save(tmp_path / "dot.png")
+    scene["canvas"].update(width=10, height=10)
+    scene["animation"]["loop"] = False
+    layer["layout"]["width"] = 2
+    layer["animate"] = {
+        "width": {"from": 2, "to": 8, "easing": "linear", "ping_pong": False}
+    }
+    frame = SceneRenderer(tmp_path, tmp_path).render(scene)
+    decoded = Image.open(BytesIO(frame.content))
+    decoded.seek(decoded.n_frames - 1)
+    assert decoded.convert("RGBA").getpixel((1, 5)) == (255, 0, 0, 255)
+    assert decoded.convert("RGBA").getpixel((2, 5)) == (0, 0, 255, 255)
     # Reject excessive frame area before decoding or allocating a loop.
     scene = write_scene(tmp_path)
     scene["canvas"].update(width=4096, height=3000)
