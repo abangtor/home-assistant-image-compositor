@@ -68,7 +68,7 @@
         "data_description": {
           "debounce_ms": "First relevant change renders immediately. This delay combines follow-up bursts; changes during rendering are caught up immediately. Set 0 for no cooldown. Default: 250 ms.",
           "refresh_interval": "How often to check time conditions and image files. Default: 60 seconds.",
-          "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color.",
+          "output_format": "PNG and WebP support transparency. JPEG flattens transparency onto a background color. Animated scenes override this: Image serves animated WebP, Camera serves JPEG snapshots and cached JPEG loop frames.",
           "entity_types": "Tick Image, Camera, or both. At least one is required. Both use the same cached frame without extra rendering. Manually disabled entities stay disabled.",
           "image_width": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",
           "image_height": "Pixels, 0–4096. Both axes 0 use the scene canvas. Set one axis to preserve aspect ratio; set both for an exact size (may stretch). Maximum 16 megapixels.",

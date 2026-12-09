@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0 — Cached animation loops
+
+- Add scene duration/FPS/loop timelines and layer rotation, opacity, movement,
+  width, hue and saturation tracks with linear/ease-in-out easing and ping-pong.
+- Resolve templated endpoints once per state snapshot with automatic tracking;
+  preserve conditions, includes, alpha, blend modes and draw order.
+- Decode assets once per clip, cache static prefixes, and reuse complete clips
+  across refreshes/viewers. Existing static scenes keep their selected format.
+- Serve animated WebP image output and paced JPEG camera loops; camera snapshots
+  remain static. Update MIME types when conditions enable/disable animation.
+- Enforce frame-count, cumulative pixel/work and encoded-cache budgets; preserve
+  last-good clips on failure and stop live playback on availability/unload.
+- Add animation metadata, a runnable icon demo/preview and focused renderer/HA/
+  stream regressions. Document limits and lack of live HA/browser verification.
+
 ## 0.5.0 — Output resolution, timing and availability
 
 - Expose last successful executor `render_time` in seconds on image/camera entities;

@@ -11,6 +11,12 @@ from time import perf_counter
 import numpy as np
 from PIL import Image, ImageColor, ImageOps
 
+from .animation import (
+    MAX_ANIMATION_BYTES,
+    MAX_ANIMATION_PIXELS,
+    durations,
+    sample_layer,
+)
 from .const import CONTENT_TYPES
 from .icons import render_icon
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number
@@ -25,6 +31,13 @@ class RenderedFrame:
     content_type: str = "image/png"
     render_time: float = 0.0
     outputs: dict[str, bytes] = field(default_factory=dict)
+    output_content_types: dict[str, str] = field(default_factory=dict)
+    camera_frames: tuple[bytes, ...] = ()
+    frame_durations_ms: tuple[int, ...] = ()
+    loop: bool = True
+
+    def content_type_for(self, domain: str) -> str:
+        return self.output_content_types.get(domain, self.content_type)
 
     def content_for(self, domain: str) -> bytes:
         """Get a pre-encoded output variant, with native-frame compatibility."""
@@ -143,20 +156,44 @@ class SceneRenderer:
             prepared.append(
                 (layer, path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
             )
-        key = repr((scene["canvas"], prepared))
+        key = repr((scene["canvas"], scene.get("animation"), prepared))
         if not force and key == self._key and self._frame is not None:
             return self._frame
         canvas = scene["canvas"]
         width, height = canvas["width"], canvas["height"]
         if width * height > MAX_PIXELS:
             raise ValueError("Canvas exceeds 16 megapixels")
+        if (
+            any(layer.get("animate") for layer in scene["layers"])
+            and "animation" not in scene
+        ):
+            raise ValueError("Animated layers require scene animation settings")
+        animation = (
+            scene.get("animation")
+            if any(layer.get("animate") for layer in scene["layers"])
+            else None
+        )
+        timing = durations(animation) if animation else ()
+        sizes = {
+            domain: output_size(requested, (width, height))
+            for domain, requested in (self.output_sizes or {"image": (0, 0)}).items()
+        }
+        if animation:
+            count = len(timing)
+            if (
+                width * height * count > MAX_ANIMATION_PIXELS
+                or sum(w * h for w, h in set(sizes.values())) * count
+                > MAX_ANIMATION_PIXELS
+            ):
+                raise ValueError(
+                    "Animation exceeds 64 megapixels across frames; "
+                    "reduce canvas, output size, fps or duration"
+                )
         pixels = np.empty((height, width, 4), dtype=np.uint8)
         pixels[:] = ImageColor.getcolor(canvas["background"], "RGBA")
+        decoded = []
         total_pixels = 0
         for layer, path, *_ in prepared:
-            opacity = number(layer["opacity"], 0, 1)
-            hue = number(layer["hue"])
-            saturation = number(layer["saturation"], 0, 100)
             layout = layer["layout"]
             if path is None:
                 image = render_icon(layer["icon"], layer["icon_style"])
@@ -198,58 +235,180 @@ class SceneRenderer:
             if image.size != (new_width, new_height):
                 # Pillow's RGBA resize internally premultiplies alpha.
                 image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-            x = coordinate(layout["left"], width)
-            y = coordinate(layout["top"], height)
-            if layout["anchor"] == "center":
-                x -= new_width / 2
-                y -= new_height / 2
-            x, y = round(x), round(y)
-            left, top = max(0, x), max(0, y)
-            right, bottom = min(width, x + new_width), min(height, y + new_height)
-            if right <= left or bottom <= top or opacity == 0:
-                continue
-            overlay = np.asarray(image.crop((left - x, top - y, right - x, bottom - y)))
-            composite(
-                pixels[top:bottom, left:right],
-                overlay,
-                opacity,
-                hue,
-                saturation,
-                layer["blend_mode"],
+            decoded.append((layer, image))
+        # Static prefix is composited once; static layers above animated ones stay
+        # in draw order and are recomposited without decoding their assets again.
+        split = next(
+            (i for i, (layer, _) in enumerate(decoded) if layer.get("animate")),
+            len(decoded),
+        )
+        if animation:
+            work = 0
+            for layer, image in decoded[split:]:
+                sample_layer(layer, 0, canvas)
+                sample_layer(layer, 1, canvas)
+                widths = [image.width]
+                if "width" in layer.get("animate", {}):
+                    widths.extend(
+                        coordinate(layer["animate"]["width"][key], width)
+                        for key in ("from", "to")
+                    )
+                side = max(widths)
+                if side > 4096 or side * image.height / image.width > 4096:
+                    raise ValueError(
+                        "Animation width track exceeds resized image limits"
+                    )
+                work += side * side * image.height / image.width
+            if work * len(timing) > 256_000_000:
+                raise ValueError("Animation layer work exceeds 256 megapixels")
+        for layer, image in decoded[:split]:
+            self._compose(pixels, layer, image)
+        if not animation:
+            outputs, encoded, types = {}, {}, {}
+            image = Image.fromarray(pixels)
+            for domain, size in sizes.items():
+                # Keep declared animation cameras JPEG even while all tracks are
+                # inactive, so live clients never need to change codec midstream.
+                format_name = (
+                    "jpeg"
+                    if domain == "camera" and "animation" in scene
+                    else self.output_format
+                )
+                key_size = (size, format_name)
+                if key_size not in encoded:
+                    encoded[key_size] = self._encode(
+                        image
+                        if size == image.size
+                        else image.resize(size, Image.Resampling.LANCZOS),
+                        format_name,
+                    )
+                outputs[domain] = encoded[key_size]
+                types[domain] = CONTENT_TYPES[format_name]
+            frame = RenderedFrame(
+                next(iter(outputs.values())),
+                datetime.now(UTC),
+                next(iter(types.values())),
+                perf_counter() - started,
+                outputs,
+                types,
             )
-        image = Image.fromarray(pixels)
-        encoded = {}
-        outputs = {}
-        for domain, requested in (self.output_sizes or {"image": (0, 0)}).items():
-            size = output_size(requested, image.size)
-            if size not in encoded:
-                resized = (
-                    image
+        else:
+            image_frames, camera_frames = [], []
+            encoded_bytes = 0
+            for i in range(len(timing)):
+                progress = i / (len(timing) if animation["loop"] else len(timing) - 1)
+                frame_pixels = pixels.copy()
+                for layer, image in decoded[split:]:
+                    sampled = (
+                        sample_layer(layer, progress, canvas)
+                        if layer.get("animate")
+                        else layer
+                    )
+                    self._compose(frame_pixels, sampled, image)
+                image = Image.fromarray(frame_pixels)
+                resized = {
+                    size: image
                     if size == image.size
                     else image.resize(size, Image.Resampling.LANCZOS)
+                    for size in set(sizes.values())
+                }
+                if "image" in sizes:
+                    image_frames.append(resized[sizes["image"]])
+                if "camera" in sizes:
+                    packet = self._encode(resized[sizes["camera"]], "jpeg")
+                    camera_frames.append(packet)
+                    encoded_bytes += len(packet)
+                if encoded_bytes > MAX_ANIMATION_BYTES:
+                    raise ValueError("Animation exceeds 64 MiB encoded cache budget")
+            outputs, types = {}, {}
+            if image_frames:
+                output = BytesIO()
+                image_frames[0].save(
+                    output,
+                    format="WEBP",
+                    save_all=True,
+                    append_images=image_frames[1:],
+                    duration=list(timing),
+                    loop=0 if animation["loop"] else 1,
+                    lossless=self.webp_lossless,
+                    quality=self.quality,
+                    method=4,
+                    minimize_size=False,
                 )
-                encoded[size] = self._encode(resized)
-            outputs[domain] = encoded[size]
-        frame = RenderedFrame(
-            next(iter(outputs.values())),
-            datetime.now(UTC),
-            CONTENT_TYPES[self.output_format],
-            perf_counter() - started,
-            outputs,
-        )
+                outputs["image"], types["image"] = output.getvalue(), "image/webp"
+                encoded_bytes += len(outputs["image"])
+            if camera_frames:
+                outputs["camera"], types["camera"] = camera_frames[0], "image/jpeg"
+            if encoded_bytes > MAX_ANIMATION_BYTES:
+                raise ValueError("Animation exceeds 64 MiB encoded cache budget")
+            frame = RenderedFrame(
+                next(iter(outputs.values())),
+                datetime.now(UTC),
+                next(iter(types.values())),
+                perf_counter() - started,
+                outputs,
+                types,
+                tuple(camera_frames),
+                timing,
+                animation["loop"],
+            )
         self._key, self._frame = key, frame
         return frame
 
-    def _encode(self, image: Image.Image) -> bytes:
+    def _compose(self, pixels, layer, image):
+        height, width = pixels.shape[:2]
+        opacity = number(layer["opacity"], 0, 1)
+        hue = number(layer["hue"])
+        saturation = number(layer["saturation"], 0, 100)
+        layout = layer["layout"]
+        requested = layout["width"]
+        new_width = (
+            image.width if requested == "auto" else round(coordinate(requested, width))
+        )
+        new_height = max(1, round(image.height * new_width / image.width))
+        if (
+            not 1 <= new_width <= 4096
+            or new_height > 4096
+            or new_width * new_height > MAX_PIXELS
+        ):
+            raise ValueError("Animated layer exceeds resized image limits")
+        if image.size != (new_width, new_height):
+            image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+        rotation = number(layer.get("rotation", 0)) % 360
+        if rotation:
+            # Fixed footprint: corners may clip. Use transparent padded art.
+            image = image.rotate(-rotation, resample=Image.Resampling.BICUBIC)
+        x = coordinate(layout["left"], width)
+        y = coordinate(layout["top"], height)
+        if layout["anchor"] == "center":
+            x -= new_width / 2
+            y -= new_height / 2
+        x, y = round(x), round(y)
+        left, top = max(0, x), max(0, y)
+        right, bottom = min(width, x + new_width), min(height, y + new_height)
+        if right <= left or bottom <= top or opacity == 0:
+            return
+        overlay = np.asarray(image.crop((left - x, top - y, right - x, bottom - y)))
+        composite(
+            pixels[top:bottom, left:right],
+            overlay,
+            opacity,
+            hue,
+            saturation,
+            layer["blend_mode"],
+        )
+
+    def _encode(self, image: Image.Image, output_format=None) -> bytes:
         """Encode each distinct output size once, without repeating composition."""
         output = BytesIO()
-        if self.output_format == "png":
+        output_format = output_format or self.output_format
+        if output_format == "png":
             image.save(output, format="PNG", compress_level=self.png_compression)
-        elif self.output_format == "jpeg":
+        elif output_format == "jpeg":
             background = Image.new("RGB", image.size, self.jpeg_background)
             background.paste(image, mask=image.getchannel("A"))
             background.save(output, format="JPEG", quality=self.quality)
-        elif self.output_format == "webp":
+        elif output_format == "webp":
             image.save(
                 output,
                 format="WEBP",

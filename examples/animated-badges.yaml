@@ -1,0 +1,47 @@
+# No artwork files needed: bundled MDI icons demonstrate three animated layers.
+version: 1
+canvas:
+  width: 640
+  height: 360
+  background: '#18212fff'
+animation:
+  duration: 2
+  fps: 12
+  loop: true
+layers:
+  - id: spinning_fan
+    icon: mdi:fan
+    icon_style:
+      size: 64
+      padding: 14
+      color: '#ffffff'
+      background: '#00bcd4'
+    animate:
+      rotation: {from: 0, to: 360, easing: linear}
+    layout: {left: '25%', top: '45%'}
+
+  - id: pulsing_light
+    icon: mdi:lightbulb
+    icon_style:
+      size: 64
+      padding: 14
+      color: '#ffca28'
+      background: '#314153'
+    animate:
+      opacity:
+        from: 0.2
+        to: 1
+        easing: ease_in_out
+        ping_pong: true
+    layout: {left: '75%', top: '45%'}
+
+  - id: moving_star
+    icon: mdi:star
+    icon_style:
+      size: 28
+      padding: 8
+      color: '#f06292'
+      shape: none
+    animate:
+      left: {from: '15%', to: '85%', ping_pong: true, easing: ease_in_out}
+    layout: {top: '80%'}

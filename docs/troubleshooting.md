@@ -88,3 +88,16 @@ may stretch. Inferred dimensions also must fit 4096 pixels per side/16 megapixel
 reduce the requested dimension if an extreme canvas aspect ratio exceeds limits.
 `render_time` measures the total successful scene render including both encodings,
 not per-entity delivery latency; equal resolutions avoid duplicate encoding.
+
+
+## Animation is static or fails to render
+
+Use the [animation guide and demo](animation.md). Animated camera playback needs
+`camera_view: live`; a camera snapshot is intentionally static. Image clips use
+animated WebP even if Configure's static format is PNG/JPEG. Verify your card and
+browser preserve animation; backend support alone is not a live dashboard test.
+Only active layers with nonempty tracks create clips; check their conditions.
+A timeline requires 2–120 frames and must fit cumulative pixel/cache limits; lower
+the native canvas size, FPS or duration. Lower camera resolution alone cannot fix
+a native canvas budget overflow. Old animated WebP/GIF source files are not yet
+supported—this version generates animation from static layers and icon tracks.

@@ -22,3 +22,15 @@ def versioned_picture_url(url, frame):
         return url
     separator = "&" if "?" in url else "?"
     return f"{url}{separator}v={int(frame.updated_at.timestamp() * 1_000_000)}"
+
+
+def animation_attributes(frame):
+    """Shared animation metadata, without exposing cached image bytes."""
+    timing = frame.frame_durations_ms if frame else ()
+    duration = sum(timing) / 1000
+    return {
+        "animated": bool(timing),
+        "animation_frames": len(timing) if timing else 1,
+        "animation_duration": duration,
+        "animation_fps": len(timing) / duration if timing else 0,
+    }

@@ -1,13 +1,15 @@
-"""Still-image camera exposing the same cached compositor output."""
+"""Cached snapshots and paced playback of pre-rendered animation frames."""
 
 import asyncio
+from bisect import bisect_right
+from itertools import accumulate
 
 from aiohttp import web
 from homeassistant.components.camera import Camera
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_OUTPUT_FORMAT, CONTENT_TYPES
-from .entity import scene_device_info, versioned_picture_url
+from .entity import animation_attributes, scene_device_info, versioned_picture_url
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -15,7 +17,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class CompositorCamera(CoordinatorEntity, Camera):
-    """A still camera, not an RTSP/HLS/WebRTC video source."""
+    """Cached frame camera, not an RTSP/HLS/WebRTC video source."""
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -38,6 +40,18 @@ class CompositorCamera(CoordinatorEntity, Camera):
         self.coordinator.output_entities.discard(self.entity_id)
 
     @property
+    def content_type(self):
+        coordinator = getattr(self, "coordinator", None)
+        frame = coordinator.data if coordinator else None
+        return (
+            frame.content_type_for("camera") if frame else self._configured_content_type
+        )
+
+    @content_type.setter
+    def content_type(self, value):
+        self._configured_content_type = value
+
+    @property
     def entity_picture(self):
         return versioned_picture_url(super().entity_picture, self.coordinator.data)
 
@@ -49,6 +63,7 @@ class CompositorCamera(CoordinatorEntity, Camera):
     def extra_state_attributes(self):
         frame = self.coordinator.data
         return {
+            **animation_attributes(frame),
             "last_rendered": frame.updated_at.isoformat() if frame else None,
             "render_time": self.coordinator.data.render_time
             if self.coordinator.data
@@ -64,7 +79,7 @@ class CompositorCamera(CoordinatorEntity, Camera):
         return frame.content_for("camera") if frame and self.available else None
 
     async def handle_async_mjpeg_stream(self, request):
-        """Push changed cached frames immediately for camera_view: live.
+        """Push cached snapshots or play animation loops for camera_view: live.
 
         Send every frame twice: browsers can buffer the latest MJPEG frame until
         the next boundary, which otherwise leaves a quiet floorplan one change
@@ -79,6 +94,9 @@ class CompositorCamera(CoordinatorEntity, Camera):
                 "Cache-Control": "no-store",
             }
         )
+        current = None
+        epoch = 0
+        loop = asyncio.get_running_loop()
         try:
             await response.prepare(request)
             while not self.coordinator._stopped:
@@ -86,10 +104,30 @@ class CompositorCamera(CoordinatorEntity, Camera):
                 frame = self.coordinator.data
                 if frame is None or not self.available:
                     break
-                content = frame.content_for("camera")
+                now = loop.time()
+                if frame is not current:
+                    current, epoch = frame, now
+                delay = 15
+                mime = frame.content_type_for("camera")
+                if frame.camera_frames:
+                    # Each viewer has a playback clock, never a rendering worker.
+                    ends = tuple(accumulate(frame.frame_durations_ms))
+                    elapsed = max(0, (now - epoch) * 1000)
+                    phase = (
+                        elapsed % ends[-1]
+                        if frame.loop
+                        else min(elapsed, ends[-1] - 0.001)
+                    )
+                    index = min(bisect_right(ends, phase), len(frame.camera_frames) - 1)
+                    content = frame.camera_frames[index]
+                    mime = "image/jpeg"
+                    if frame.loop or elapsed < ends[-1]:
+                        delay = max(0.001, (ends[index] - phase) / 1000)
+                else:
+                    content = frame.content_for("camera")
                 part = (
                     (
-                        f"--frameboundary\r\nContent-Type: {frame.content_type}\r\n"
+                        f"--frameboundary\r\nContent-Type: {mime}\r\n"
                         f"Content-Length: {len(content)}\r\n\r\n"
                     ).encode()
                     + content
@@ -98,8 +136,7 @@ class CompositorCamera(CoordinatorEntity, Camera):
                 await response.write(part)
                 await response.write(part)
                 try:
-                    # Heartbeats detect disconnected clients even for static scenes.
-                    await asyncio.wait_for(changed.wait(), timeout=15)
+                    await asyncio.wait_for(changed.wait(), timeout=delay)
                 except TimeoutError:
                     pass
         except ConnectionResetError:

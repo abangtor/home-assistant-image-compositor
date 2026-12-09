@@ -59,7 +59,7 @@ def output_selector():
         {
             "options": [
                 {"value": "image", "label": "Image entity"},
-                {"value": "camera", "label": "Camera entity (still images)"},
+                {"value": "camera", "label": "Camera entity (snapshots + live feed)"},
             ],
             "mode": selector.SelectSelectorMode.LIST,
             "multiple": True,

@@ -1,0 +1,147 @@
+# Cached scene animations
+
+[Quick start](../README.md) · [Runnable demo](../examples/animated-badges.yaml)
+
+![Animated icon demo](images/animated-badges.webp)
+
+Animation is described in scene YAML, not in a browser card. State/attribute
+changes rebuild a bounded animation clip. Playback reuses its cached bytes;
+neither camera viewers nor animation ticks trigger scene rendering.
+
+## Spinning fan
+
+```yaml
+version: 1
+canvas: {width: 640, height: 360, background: '#18212fff'}
+animation:
+  duration: 2       # Seconds for the complete scene timeline
+  fps: 12
+  loop: true
+layers:
+  - id: office_fan
+    icon: mdi:fan
+    conditions:
+      - condition: state
+        entity_id: fan.office
+        state: 'on'
+    icon_style: {size: 64, padding: 14, color: white, background: '#00bcd4'}
+    animate:
+      rotation: {from: 0, to: 360, easing: linear}
+    layout: {left: '50%', top: '50%'}
+```
+
+Replace `fan.office` with your entity. The [three-effect demo](../examples/animated-badges.yaml)
+is unconditional, uses bundled icons and needs no external images or entities.
+Add an ordinary `source` layer before the animated layers for a floorplan base.
+Keep static layers first where possible: the static prefix is composed only once.
+Static layers above animated ones still keep their correct draw order.
+
+## Tracks
+
+Every `animate` property has required `from` and `to` values, optional
+`easing: linear` (default) or `ease_in_out`, and optional `ping_pong: true`.
+Ping-pong travels from → to → from over one full scene duration, useful for
+pulsing or smooth back-and-forth movement. Linear movement without ping-pong
+jumps back to the start when the loop repeats; 0→360 rotation is seamless.
+
+Supported properties:
+
+- `rotation`: clockwise degrees, rotates the complete image/badge in a fixed box.
+  Corners can clip; use square artwork with transparent padding. For a glyph-only
+  static rotation, `icon_style.rotation` remains available.
+- `opacity`: 0–1 for the complete layer, including icon background/border.
+- `left`, `top`: pixels or percentages of the scene canvas; negative positions work.
+- `width`: positive pixels or canvas-width percentages, preserving artwork aspect.
+- `hue`: degrees; `saturation`: multiplier 0–100, as on static layers.
+
+Track endpoints can be HA Jinja templates. They resolve once per state snapshot,
+with the layer's variables and automatic entity dependency tracking:
+
+```yaml
+animate:
+  opacity:
+    from: 0.1
+    to: "{{ (state_attr('light.hall', 'brightness') | float(0)) / 255 }}"
+    ping_pong: true
+```
+
+Keep the end value in range. Templates do **not** evaluate on every animation
+frame. A track overrides that property's static value; animation settings,
+property names, easing and ping-pong are not templated. All tracks share one
+scene timeline. Empty/inactive tracks do not cause unnecessary animation output.
+Static `rotation` is also supported on image and icon layers.
+
+`loop: true` samples the timeline without a duplicate end frame. `loop: false`
+plays once, includes the final endpoint and holds the last frame in the camera
+feed. A new clip restarts playback; unchanged cached refreshes do not restart
+camera playback. WebP/browser/card reloads can restart image playback.
+
+## Image and camera outputs
+
+Enable either or both outputs in Configure; each keeps its independent resolution.
+
+- **Image entity:** active animated scenes automatically serve animated **WebP**
+  with alpha, regardless of the static output-format selection. Choose WebP in
+  Configure to expose its quality/lossless controls. PNG compression is irrelevant
+  to animated WebP. When no animated layer is active, the chosen static format
+  is used again, with a correctly updated content type.
+- **Camera snapshot:** first cached frame as **JPEG**, not an animated file.
+  A scene declaring `animation` keeps its camera JPEG even when all animated
+  layers are inactive, so live clients never need to switch codecs.
+- **Camera live view:** loops cached JPEG frames at the timeline rate. JPEG loses
+  transparency, using the configured JPEG background (black by default). That
+  background is editable when choosing JPEG in the encoding settings and retained
+  when changing formats. Each client has an independent playback clock; no HLS,
+  RTSP or WebRTC feature is advertised.
+
+```yaml
+type: picture-entity
+entity: camera.animated_badges
+camera_view: live
+show_name: false
+show_state: false
+```
+
+Use the actual entity ID. Camera `auto` shows snapshots, not animation. Browser
+WebP support does not guarantee a custom card preserves playback: use a native
+entity-bound card and verify it on your client. Backend image/camera proxy paths
+are covered by the HA test harness; live HA/browser dashboard playback has **not**
+been smoke-tested or deployed automatically.
+
+Relevant state changes replace the cached clip, rather than changing its frames
+in place. Availability false/errors stop playback and withhold cached bytes;
+when available again, playback can resume from a cached clip. A render failure
+retains the last good clip. A connected camera viewer can keep playing that clip.
+Source image changes are detected on periodic refresh or Render now. YAML edits
+require Reload scene. Initial rendering can take longer than a static scene.
+
+## Limits and attributes
+
+- Duration: **0.1–10 seconds**; FPS: **1–20**, integer.
+- Frame count: `ceil(duration × fps)`, **2–120 frames**. Frame durations round to
+  milliseconds while preserving total rounded clip duration.
+- Canvas × frame count: **64 megapixels** maximum.
+- Sum of distinct output-size pixels × frame count: **64 megapixels** maximum.
+- Repeated suffix-layer work: **256 megapixels** maximum, including the largest
+  animated width; static prefix is excluded because it is only rendered once.
+- Encoded clip cache: **64 MiB**, including animated WebP and JPEG stream frames.
+  Existing scene/source/dimension limits still apply. Invalid endpoints, excessive
+  resolutions or budgets fail the whole render, never publish a partial clip.
+
+Start around 10–12 FPS and 640×360 or 1038×584. A two-second 12-FPS 1920×1080
+clip has nearly 50 million canvas pixels across its frames and can consume
+substantial memory/CPU. Smaller output resolution alone does not reduce native
+canvas composition cost. One pre-rendered clip is shared by all viewers, but
+network traffic and copying cached packets scale with connected viewers.
+
+Outputs expose `animated`, `animation_frames` (sampled count),
+`animation_duration` (seconds) and `animation_fps` (effective sampled rate).
+WebP may combine identical consecutive frames without changing playback duration.
+`render_time` is the duration of building the **whole clip**, not one frame.
+Cached refreshes preserve that value and the timestamp. Metadata is also included
+in diagnostics without frame bytes or template values.
+
+This first version supports generated transform/opacity/color tracks over static
+PNG/JPEG/WebP artwork and MDI icons. It does **not** decode animated source files,
+export GIF/APNG, provide arbitrary keyframes, run per-frame Jinja, or provide a
+real-time physics/particle engine. No new dependencies or frontend resources.

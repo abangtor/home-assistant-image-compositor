@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.5.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.6.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -34,11 +34,14 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
   canvas dimensions. Width preserves aspect ratio. `anchor` is static `center`
   (default) or `top_left`. Out-of-canvas pixels are clipped; width must round to
   at least one pixel. CSS units other than `%` are not supported.
+- `rotation`: literal/Jinja clockwise degrees for the complete layer (fixed bounds).
+- `animation`: optional static duration/fps/loop timeline; `animate` on layers
+  defines from/to tracks with easing and ping-pong. See [animation](animation.md).
 - `watch_entities`: optional additional entity dependencies, combined with automatic
   discovery from native conditions and HA Jinja render information.
 
 Variable values, source/icon, opacity/hue/saturation, icon_style values and
-layout numeric fields support templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
+layout numeric fields and animation track endpoints support templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
 static. Booleans, NaN/Infinity and out-of-range numeric results are rejected by
 the renderer. Invalid active layers fail the render; no silent partial frame.
 
@@ -244,3 +247,29 @@ Output dimensions default to zero/native. A single zero axis preserves aspect
 ratio; explicit nonzero axes force exact dimensions. Resolved sizes obey the same
 4096-side/16-megapixel bounds; invalid sizes fail without publishing partial output.
 Diagnostics omit the availability template, which can contain private values.
+
+
+## Cached animation clips
+
+`animation.py` validates timeline limits and samples explicit tracks; endpoints
+are resolved alongside other layer templates on HA's event loop, with dependency
+tracking. Schema v1 remains backward compatible. The renderer fingerprints the
+resolved tracks, timeline and source metadata, decodes each source once, and
+composites the static prefix once. It then samples the remaining ordered layers,
+resizes each output resolution and caches animated WebP plus camera JPEG frames.
+Whole-layer rotation has a fixed footprint. Animated input files remain rejected.
+
+`RenderedFrame` retains per-output MIME types, camera frame bytes, millisecond
+frame durations and looping semantics. Camera snapshots return the first JPEG;
+the image proxy returns raw animated WebP. Entity MIME properties update when
+conditions transition between static and animated image output. Cameras for
+scenes declaring animation stay JPEG even while tracks are inactive. Camera live connections
+use monotonic playback clocks, skip missed frames under backpressure, wake for
+clip changes and stop on availability/unload. No frame timers run in the
+coordinator and no HTTP request invokes the renderer. Cache hits preserve both
+timestamp and render duration. WebP encoding can coalesce duplicate frames.
+
+Budget checks cover frame count, canvas/output cumulative pixels, repeated layer
+work and encoded cache bytes, on top of existing asset/dimension limits. Rejected
+renders do not replace the previous clip. Timing includes building/encoding the
+complete clip, not playback. See [limits and attributes](animation.md#limits-and-attributes).

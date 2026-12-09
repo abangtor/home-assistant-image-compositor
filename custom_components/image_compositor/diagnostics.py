@@ -1,5 +1,6 @@
 """Minimal diagnostics without scene files, entity IDs or filesystem paths."""
 
+from .entity import animation_attributes
 from .outputs import selected_outputs
 
 
@@ -14,6 +15,10 @@ async def async_get_config_entry_diagnostics(hass, entry):
         },
         "scene_available": coordinator.scene_available,
         "availability_template_error": coordinator.availability_error is not None,
+        **animation_attributes(coordinator.data),
+        "output_content_types": coordinator.data.output_content_types
+        if coordinator.data
+        else {},
         "render_time": coordinator.data.render_time if coordinator.data else None,
         "selected_outputs": list(selected_outputs(entry.options)),
         "render_success": coordinator.last_update_success,

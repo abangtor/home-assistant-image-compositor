@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import CompositorConfigEntry
 from .const import CONF_OUTPUT_FORMAT, CONTENT_TYPES
 from .coordinator import CompositorCoordinator
-from .entity import scene_device_info, versioned_picture_url
+from .entity import animation_attributes, scene_device_info, versioned_picture_url
 
 
 async def async_setup_entry(
@@ -49,6 +49,11 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
         self.coordinator.output_entities.discard(self.entity_id)
 
     @property
+    def content_type(self):
+        frame = self.coordinator.data
+        return frame.content_type_for("image") if frame else self._attr_content_type
+
+    @property
     def entity_picture(self):
         return versioned_picture_url(super().entity_picture, self.coordinator.data)
 
@@ -64,6 +69,7 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     @property
     def extra_state_attributes(self):
         return {
+            **animation_attributes(self.coordinator.data),
             "render_time": self.coordinator.data.render_time
             if self.coordinator.data
             else None,

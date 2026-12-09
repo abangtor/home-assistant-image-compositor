@@ -4,12 +4,14 @@
 
 A HACS custom integration for **server-side, state-driven floorplan rendering**.
 Stack local images and conditional light overlays, then use the resulting native
-Home Assistant `image` and/or still-image `camera` entities in your dashboard.
+Home Assistant `image` and/or `camera` entities in your dashboard.
 
 ## Features
 
 - YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
 - Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
+- Cached animation tracks: spinning, pulsing, movement, width and color effects;
+  animated WebP image output and looping camera frames, without per-viewer rendering.
 - Offline MDI icon badges with dynamic glyphs, colors, backgrounds, borders,
   rotation and independent glyph/background opacity.
 - CSS-compatible hue rotation (degrees) and saturation multiplier.
@@ -26,9 +28,10 @@ Home Assistant `image` and/or still-image `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.5.0 is an early functional release.** Tested in the isolated Home Assistant
-2025.12 test harness, not yet installed/smoke-tested on a live HA instance.
-Camera mode serves cached still images; it is not an RTSP, HLS or WebRTC video source.
+**0.6.0 is an early functional release.** Backend behavior is tested in the isolated
+Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
+live HA/browser dashboard. Camera mode serves cached snapshots or animation
+frames; it is not an RTSP, HLS or WebRTC video source.
 
 ## Installation
 
@@ -51,7 +54,8 @@ Manual installation: copy `custom_components/image_compositor` into
 
 Place images under `/config/www/floorplan/` to use `/local/floorplan/...` sources,
 or use paths relative to the scene YAML. Local means **inside your HA server**,
-not the browser's filesystem. No external URLs, SVGs, animations, JS or CSS.
+not the browser's filesystem. No external URLs, arbitrary SVGs, animated source
+files, JS or CSS. Generated animation tracks are supported (see below).
 Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not supported.
 
 ## Scene example
@@ -95,6 +99,7 @@ Do not use these room entities blindly; replace them with your own.
 
 - [Split scenes and compose multiple includes](docs/scenes.md#splitting-scenes-with-yaml-includes)
 - [Render MDI icons, backgrounds and opacity](docs/scenes.md#icon-layers-with-backgrounds)
+- [Animate icons/images: rotation, pulsing and movement](docs/animation.md) · [Runnable demo](examples/animated-badges.yaml)
 - [Full YAML schema and rendering behavior](docs/design.md)
 - [Examples](examples/) · [Troubleshooting](docs/troubleshooting.md)
 
@@ -109,9 +114,21 @@ show_state: false
 
 Use the actual entity IDs shown on the scene device. Tick **Image** to create
 `image.floorplan`, **Camera** to create `camera.floorplan`, or both to create both.
-They share one coordinator, one scene composition and encoding/timing settings.
+They share one coordinator, scene composition and encoding/timing settings.
 Each output can have its own resolution; equal sizes reuse the same encoded bytes. Each scene also has two
 management buttons. Rendered icons are pixels, not clickable dashboard controls.
+
+### Animation
+
+Add an `animation` timeline and per-layer `animate` tracks. The [animation guide](docs/animation.md)
+includes a spinning-fan example, pulse/movement effects, format behavior and limits.
+Try [animated-badges.yaml](examples/animated-badges.yaml): it needs no artwork files.
+Animated scenes serve WebP from the image entity, JPEG snapshots from the camera,
+and loop cached frames with `camera_view: live`. Templates/conditions still follow
+HA states; Jinja is not executed per animation frame. Use the chosen static format
+for the image when no animated layer is active. Scenes declaring `animation`
+keep camera output JPEG even while tracks are inactive. Existing static scenes
+without an animation timeline are unchanged.
 
 ### Immediate camera display updates
 
@@ -131,7 +148,8 @@ The feed pushes changed frames as they finish rendering; it does not render on
 HTTP requests and is not HLS/RTSP/WebRTC. Each changed frame is flushed twice to
 avoid browser MJPEG buffering leaving a quiet floorplan one update behind. JPEG
 is the most compatible encoding for live multipart camera feeds; PNG/WebP support
-can vary by client. Image entities need no `camera_view` setting. Cards using a
+can vary by client. Animated camera clips always use JPEG frames for compatibility.
+Image entities need no `camera_view` setting. Cards using a
 hard-coded image URL may still cache/poll independently: bind them to the entity.
 
 ## Updating scenes
@@ -168,7 +186,9 @@ last good output. Check the image's `render_error` attribute and HA logs.
 PNG compression never changes pixels: level 0 is fastest/largest; 9 favors smaller
 files at greater CPU cost. PNG and WebP support alpha. JPEG blends transparent
 pixels onto the selected background and is always lossy. For lossless WebP, the
-quality setting controls compression effort rather than visual fidelity.
+quality setting controls compression effort rather than visual fidelity. Active
+animations override formats: Image → animated WebP; Camera → JPEG snapshots/frames.
+Choose WebP in Configure to expose its animation encoding controls.
 
 Use the integration entry's **⋮ → Reconfigure** to change the scene name or YAML
 path. The new scene is validated and summarized before applying. File/name changes
@@ -214,7 +234,7 @@ camera resolution too. Defaults preserve existing scene output sizes.
 ### Rendering time attribute
 
 Both outputs expose **`render_time`**, a floating-point number in **seconds** for
-the last successful render: source checks/read/decode, layer composition, output
+the last successful render (the whole clip for animations): source checks/read/decode, layer composition, output
 resizing and encoding of all selected sizes. It excludes HA template evaluation,
 queue waiting and browser delivery. Both entities report the same total duration.
 Unchanged cached refreshes keep the original duration/timestamp, not a near-zero
@@ -259,7 +279,10 @@ Rendering/encoding still takes time—especially for large scenes or high
 compression. Unchanged resolved fields and file metadata reuse cached output.
 Versioned entity-picture URLs invalidate caches in cards that use that attribute.
 Time templates and file changes still use the configured periodic refresh;
-YAML edits require `reload`.
+YAML edits require `reload`. Animation playback uses cached encoded frames; it does
+not drive state events, repeated source decoding or per-viewer composition. See
+[animation resource limits](docs/animation.md#limits-and-attributes) before using
+large canvases or high frame rates.
 
 Image I/O, decode, composition and output encoding run off the event loop, serialized
 per scene. Limits: 4096 pixels per dimension, 16 MP canvas/source/resized image,

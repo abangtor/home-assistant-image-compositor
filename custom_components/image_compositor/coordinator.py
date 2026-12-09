@@ -57,11 +57,13 @@ async def async_prepare_scene(hass, name):
         values.extend(layer["variables"].values())
         values.extend(
             layer[key]
-            for key in ("source", "icon", "hue", "saturation", "opacity")
+            for key in ("source", "icon", "hue", "saturation", "opacity", "rotation")
             if key in layer
         )
         values.extend(layer.get("icon_style", {}).values())
         values.extend(layer["layout"].values())
+        for track in layer.get("animate", {}).values():
+            values.extend((track["from"], track["to"]))
     for value in values:
         if isinstance(value, str) and is_template_string(value):
             Template(value, hass).ensure_valid()
@@ -293,6 +295,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                         key: self._render_value(layer[key], local)
                         for key in (
                             "opacity",
+                            "rotation",
                             "hue",
                             "saturation",
                             "blend_mode",
@@ -312,8 +315,19 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                         key: self._render_value(value, local)
                         for key, value in layer["layout"].items()
                     }
+                    if layer.get("animate"):
+                        resolved["animate"] = {
+                            prop: {
+                                **track,
+                                "from": self._render_value(track["from"], local),
+                                "to": self._render_value(track["to"], local),
+                            }
+                            for prop, track in layer["animate"].items()
+                        }
                     layers.append(resolved)
                 snapshot = {"canvas": self.scene["canvas"], "layers": layers}
+                if "animation" in self.scene:
+                    snapshot["animation"] = self.scene["animation"]
                 # Install before awaiting the worker: a new dependency can change
                 # during composition and must trigger a follow-up render.
                 self._dependencies = self._collecting
