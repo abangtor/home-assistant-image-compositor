@@ -1,5 +1,8 @@
 # Scene includes and icon layers
 
+**Option tables:** [Include/merge rules](configuration.md#includes-and-merge-rules),
+[icon style](configuration.md#icon-style), and [layout](configuration.md#layer-layout).
+
 [Quick start](../README.md) · [Full schema reference](design.md)
 
 ## Splitting scenes with YAML includes

@@ -1,5 +1,9 @@
 # Cached scene animations
 
+**Option tables:** [Timeline](configuration.md#animation-timeline),
+[every track/property](configuration.md#animation-tracks), and
+[output/encoding rules](configuration.md#output-format-rules).
+
 [Quick start](../README.md) · [Runnable demo](../examples/animated-badges.yaml) · [PNG picture sequences](picture-sequences.md)
 
 ![Animated icon demo](images/animated-badges.webp)

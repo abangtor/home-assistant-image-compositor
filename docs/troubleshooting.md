@@ -1,5 +1,8 @@
 # Troubleshooting
 
+Check the **[complete configuration tables](configuration.md)** for exact field
+names, defaults, template support and limits before copying frontend YAML.
+
 [Quick start](../README.md) · [Scene guides](scenes.md) · [Schema reference](design.md)
 
 ## Image or camera missing

@@ -1,5 +1,9 @@
 # Scene schema v1 and runtime
 
+For user-facing fields, defaults and limits, use the **[complete configuration
+reference tables](configuration.md)**. This page explains implementation/runtime
+behavior rather than serving as the option catalog.
+
 Implemented by version 0.7.2. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract

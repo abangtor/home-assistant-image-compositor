@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Documentation
+
+- Add a schema-audited complete option reference with tables for setup/Configure,
+  canvas/layers/layout/icons, timeline/tracks/sequences, templates/includes, output
+  formats, actions, read-only attributes/diagnostics and every resource budget.
+- Clarify defaults, units, scope, conditional settings and UI/YAML boundaries;
+  add a complete multi-content example and reference links from all guides.
+- No runtime behavior or integration version changes.
+
 ## 0.7.2 — Clear stale errors after recovery
 
 - Stop displaying HA's historical last exception after a successful scene update;

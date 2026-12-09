@@ -59,6 +59,25 @@ not the browser's filesystem. No external URLs, arbitrary SVGs, animated source
 files, JS or CSS. Generated animation tracks are supported (see below).
 Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not supported.
 
+## Configuration reference
+
+**[All configuration options, defaults, units and limits →](docs/configuration.md)**
+
+| Configuration area | Tables |
+| --- | --- |
+| Helper setup, outputs, resolution and timing | [Setup](docs/configuration.md#setup-and-reconfiguration) · [Configure settings](docs/configuration.md#output-resolution-timing-and-availability) |
+| PNG/JPEG/WebP encoding and animation overrides | [Encoding controls](docs/configuration.md#encoding-controls) · [Actual output formats](docs/configuration.md#output-format-rules) |
+| Scene YAML and image layers | [Root/canvas](docs/configuration.md#scene-root-and-canvas) · [Layers](docs/configuration.md#layers) · [Layout](docs/configuration.md#layer-layout) |
+| Icon backgrounds, borders, colors and opacity | [Every icon-style field](docs/configuration.md#icon-style) |
+| Animation and PNG picture sequences | [Timeline](docs/configuration.md#animation-timeline) · [Tracks](docs/configuration.md#animation-tracks) · [Sequence controls](docs/configuration.md#picture-sequence-settings) |
+| Templates, conditions and file composition | [Template scope](docs/configuration.md#variables-conditions-and-template-scope) · [Includes/merges](docs/configuration.md#includes-and-merge-rules) |
+| Management and troubleshooting | [Buttons/actions](docs/configuration.md#buttons-and-actions) · [Attributes](docs/configuration.md#read-only-entity-attributes) · [Diagnostics](docs/configuration.md#diagnostics) · [Resource limits](docs/configuration.md#resource-limits) |
+
+UI settings belong in **Configure**, scene fields belong in the **YAML file**, and
+visibility/tap actions belong in the **dashboard**. They are not interchangeable.
+For a full scene combining images, icons, tracks and sequences, see the
+[annotated complete example](docs/configuration.md#complete-scene-example).
+
 ## Scene example
 
 ```yaml
@@ -98,6 +117,8 @@ Do not use these room entities blindly; replace them with your own.
 
 ## Scene guides
 
+- [Complete configuration reference — tables of all options](docs/configuration.md)
+
 - [Split scenes and compose multiple includes](docs/scenes.md#splitting-scenes-with-yaml-includes)
 - [Render MDI icons, backgrounds and opacity](docs/scenes.md#icon-layers-with-backgrounds)
 - [Turn PNG pictures into an animation](docs/picture-sequences.md) · [Ready-to-copy PNG demo](examples/picture-sequence/scene.yaml)
@@ -117,8 +138,9 @@ show_state: false
 Use the actual entity IDs shown on the scene device. Tick **Image** to create
 `image.floorplan`, **Camera** to create `camera.floorplan`, or both to create both.
 They share one coordinator, scene composition and encoding/timing settings.
-Each output can have its own resolution; equal sizes reuse the same encoded bytes. Each scene also has two
-management buttons. Rendered icons are pixels, not clickable dashboard controls.
+Each output can have its own resolution. Equal-sized static outputs with the same
+encoding reuse bytes; animated image and camera outputs use different encodings.
+Each scene also has two management buttons. Rendered icons are pixels, not clickable dashboard controls.
 
 ### Animation
 
@@ -179,7 +201,11 @@ log entries are not deleted by reloading.
 
 ## Configuration interface
 
-**Settings → Devices & services → Image Compositor → Configure** opens two steps:
+**Settings → Devices & services → Image Compositor → Configure** opens two steps.
+The [UI option tables](docs/configuration.md#output-resolution-timing-and-availability)
+and [encoding table](docs/configuration.md#encoding-controls) list every field,
+default and constraint:
+
 
 1. Tick **Image**, **Camera**, or both under **Output entities**. At least one
    checkbox must stay ticked; saving with neither selected shows a validation
@@ -295,12 +321,14 @@ not drive state events, repeated source decoding or per-viewer composition. See
 large canvases or high frame rates.
 
 Image I/O, decode, composition and output encoding run off the event loop, serialized
-per scene. Limits: 4096 pixels per dimension, 16 MP canvas/source/resized image,
+per scene. Limits: 4096 pixels per canvas/output/resized-layer side, 16 MP per
+canvas/source/output/resized image,
 128 layers, 32 MiB per source, 128 MiB source bytes and 128 MP combined decoded/
 resized layers per render; 1 MiB YAML. Assets and symlinks cannot escape `/config`;
 `/local/` assets are confined more tightly to `/config/www`. Remove legacy
 `?version=...` cache busters from source filenames.
 
-See [schema and architecture](docs/design.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+See [all option tables](docs/configuration.md), [schema and architecture](docs/design.md),
+[CONTRIBUTING.md](CONTRIBUTING.md)
 and [CHANGELOG.md](CHANGELOG.md). Licensed under [MIT](LICENSE); bundled icons retain their
 [upstream licenses](THIRD_PARTY_NOTICES.md).

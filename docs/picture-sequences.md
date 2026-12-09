@@ -1,5 +1,9 @@
 # Animate a list of PNG pictures
 
+**Option tables:** [Frames/layers](configuration.md#layers),
+[sequence controls and defaults](configuration.md#picture-sequence-settings),
+and [timeline limits](configuration.md#animation-timeline).
+
 [Quick start](../README.md) · [Animation tracks](animation.md) ·
 [Runnable example with four PNGs](../examples/picture-sequence/scene.yaml)
 
