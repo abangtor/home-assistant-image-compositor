@@ -1,6 +1,6 @@
 # Cached scene animations
 
-[Quick start](../README.md) · [Runnable demo](../examples/animated-badges.yaml)
+[Quick start](../README.md) · [Runnable demo](../examples/animated-badges.yaml) · [PNG picture sequences](picture-sequences.md)
 
 ![Animated icon demo](images/animated-badges.webp)
 
@@ -81,8 +81,8 @@ camera playback. WebP/browser/card reloads can restart image playback.
 Enable either or both outputs in Configure; each keeps its independent resolution.
 
 - **Image entity:** active animated scenes automatically serve animated **WebP**
-  with alpha, regardless of the static output-format selection. Choose WebP in
-  Configure to expose its quality/lossless controls. PNG compression is irrelevant
+  with alpha, regardless of the static output-format selection. Quality/lossless
+  controls are always available in Configure. PNG compression is irrelevant
   to animated WebP. When no animated layer is active, the chosen static format
   is used again, with a correctly updated content type.
 - **Camera snapshot:** first cached frame as **JPEG**, not an animated file.
@@ -90,8 +90,8 @@ Enable either or both outputs in Configure; each keeps its independent resolutio
   layers are inactive, so live clients never need to switch codecs.
 - **Camera live view:** loops cached JPEG frames at the timeline rate. JPEG loses
   transparency, using the configured JPEG background (black by default). That
-  background is editable when choosing JPEG in the encoding settings and retained
-  when changing formats. Each client has an independent playback clock; no HLS,
+  background is always editable on the encoding screen, regardless of static
+  output format. Each client has an independent playback clock; no HLS,
   RTSP or WebRTC feature is advertised.
 
 ```yaml
@@ -141,7 +141,7 @@ WebP may combine identical consecutive frames without changing playback duration
 Cached refreshes preserve that value and the timestamp. Metadata is also included
 in diagnostics without frame bytes or template values.
 
-This first version supports generated transform/opacity/color tracks over static
-PNG/JPEG/WebP artwork and MDI icons. It does **not** decode animated source files,
+Supported content includes generated transform/opacity/color tracks over static
+PNG/JPEG/WebP artwork, MDI icons and [multi-picture sequences](picture-sequences.md). It does **not** decode animated source files,
 export GIF/APNG, provide arbitrary keyframes, run per-frame Jinja, or provide a
 real-time physics/particle engine. No new dependencies or frontend resources.

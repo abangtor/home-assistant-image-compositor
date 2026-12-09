@@ -69,7 +69,7 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
     @property
     def extra_state_attributes(self):
         return {
-            **animation_attributes(self.coordinator.data),
+            **animation_attributes(self.coordinator.data, "image"),
             "render_time": self.coordinator.data.render_time
             if self.coordinator.data
             else None,

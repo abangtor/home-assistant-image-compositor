@@ -48,7 +48,7 @@ image bytes, scene files, entity IDs and paths are not included.
 - Remove browser cache suffixes such as `?version=...` from source filenames.
 - Use HA Jinja (`{{ ... }}`), not JavaScript (`${...}`), CSS expressions or Inja.
 - Native conditions use `entity_id`, not Lovelace's `entity` field.
-- Each layer must have a unique ID and exactly one of `source` or `icon`.
+- Each layer must have a unique ID and exactly one of `source`, `icon`, or `frames`.
 - Quote colors such as `"#ffffff"` in YAML; otherwise `#` starts a comment.
 - Assets/includes and resolved symlinks must remain inside `/config`. Remote URLs,
   arbitrary SVG files, `!secret` and `!env_var` are not supported.
@@ -101,3 +101,17 @@ A timeline requires 2–120 frames and must fit cumulative pixel/cache limits; l
 the native canvas size, FPS or duration. Lower camera resolution alone cannot fix
 a native canvas budget overflow. Old animated WebP/GIF source files are not yet
 supported—this version generates animation from static layers and icon tracks.
+
+
+## Picture sequence errors
+
+Use the [ready-to-copy PNG example and sequence guide](picture-sequences.md).
+`frames` is an ordered list, with optional `sequence` controls; do not also set
+`source` or `icon` on that layer. Every picture must exist and have the same
+EXIF-oriented dimensions. Pad mismatched pictures to a common transparent canvas.
+When the timeline skips source positions, increase FPS/duration for uniform
+sequences, lengthen short custom holds, or explicitly enable `allow_frame_skip`.
+Sampling is bounded to 20 FPS/120 output frames, so very short source holds may
+need adjustment. Missing/mismatched files preserve the previous clip, not a partial
+animation. Output entity attributes show dimensions, byte size and sequence counts;
+diagnostics show total cached bytes without exposing paths or source imagery.

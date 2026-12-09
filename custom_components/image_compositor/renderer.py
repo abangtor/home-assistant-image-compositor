@@ -2,7 +2,7 @@
 
 import math
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -15,7 +15,9 @@ from .animation import (
     MAX_ANIMATION_BYTES,
     MAX_ANIMATION_PIXELS,
     durations,
+    is_dynamic,
     sample_layer,
+    sequence_indices,
 )
 from .const import CONTENT_TYPES
 from .icons import render_icon
@@ -35,6 +37,16 @@ class RenderedFrame:
     camera_frames: tuple[bytes, ...] = ()
     frame_durations_ms: tuple[int, ...] = ()
     loop: bool = True
+    sequence_layers: int = 0
+    sequence_frames: int = 0
+    output_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
+
+    @property
+    def cache_bytes(self):
+        values = (self.content, *self.outputs.values(), *self.camera_frames)
+        return sum(
+            len(value) for value in {id(value): value for value in values}.values()
+        )
 
     def content_type_for(self, domain: str) -> str:
         return self.output_content_types.get(domain, self.content_type)
@@ -140,22 +152,33 @@ class SceneRenderer:
     def render(self, scene: dict, force: bool = False) -> RenderedFrame:
         """Resolve assets, skip unchanged snapshots, then composite visible layers."""
         started = perf_counter()
-        prepared = []
+        prepared, stats = [], {}
         total_bytes = 0
+        references = 0
         for layer in scene["layers"]:
-            if "icon" in layer:
-                prepared.append((layer, None, None, None, None))
-                continue
-            path = asset_path(self.root, self.directory, layer["source"])
-            stat = path.stat()
-            total_bytes += stat.st_size
-            if stat.st_size > MAX_FILE_BYTES or total_bytes > 128 * 1024 * 1024:
-                raise ValueError(
-                    "Image byte budget exceeded (32 MiB/file, 128 MiB/scene)"
-                )
-            prepared.append(
-                (layer, path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
-            )
+            paths = []
+            for index, source in enumerate(
+                layer.get("frames", [layer["source"]] if "source" in layer else [])
+            ):
+                references += 1
+                if references > 256:
+                    raise ValueError("Scene exceeds 256 source image references")
+                try:
+                    path = asset_path(self.root, self.directory, source)
+                except (OSError, ValueError) as err:
+                    raise ValueError(
+                        f"Layer '{layer['id']}', picture {index + 1}: {err}"
+                    ) from err
+                if path not in stats:
+                    stat = path.stat()
+                    total_bytes += stat.st_size
+                    if stat.st_size > MAX_FILE_BYTES or total_bytes > 128 * 1024 * 1024:
+                        raise ValueError(
+                            "Image byte budget exceeded (32 MiB/file, 128 MiB/scene)"
+                        )
+                    stats[path] = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+                paths.append((path, *stats[path]))
+            prepared.append((layer, paths))
         key = repr((scene["canvas"], scene.get("animation"), prepared))
         if not force and key == self._key and self._frame is not None:
             return self._frame
@@ -164,13 +187,13 @@ class SceneRenderer:
         if width * height > MAX_PIXELS:
             raise ValueError("Canvas exceeds 16 megapixels")
         if (
-            any(layer.get("animate") for layer in scene["layers"])
+            any(is_dynamic(layer) for layer in scene["layers"])
             and "animation" not in scene
         ):
             raise ValueError("Animated layers require scene animation settings")
         animation = (
             scene.get("animation")
-            if any(layer.get("animate") for layer in scene["layers"])
+            if any(is_dynamic(layer) for layer in scene["layers"])
             else None
         )
         timing = durations(animation) if animation else ()
@@ -191,66 +214,86 @@ class SceneRenderer:
                 )
         pixels = np.empty((height, width, 4), dtype=np.uint8)
         pixels[:] = ImageColor.getcolor(canvas["background"], "RGBA")
-        decoded = []
-        total_pixels = 0
-        for layer, path, *_ in prepared:
-            layout = layer["layout"]
-            if path is None:
-                image = render_icon(layer["icon"], layer["icon_style"])
-            else:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("error", Image.DecompressionBombWarning)
-                    with path.open("rb") as stream:
-                        raw = stream.read(MAX_FILE_BYTES + 1)
-                    if len(raw) > MAX_FILE_BYTES:
-                        raise ValueError("Image grew beyond the 32 MiB limit")
-                    with Image.open(BytesIO(raw)) as opened:
-                        if opened.format not in {"PNG", "JPEG", "WEBP"} or getattr(
-                            opened, "is_animated", False
-                        ):
-                            raise ValueError(
-                                "Only static PNG, JPEG and WebP images are supported"
+        selections = {
+            layer["id"]: sequence_indices(layer, timing)
+            for layer in scene["layers"]
+            if "frames" in layer
+        }
+        decoded, image_cache = [], {}
+        total_pixels = actual_bytes = 0
+        for layer, paths in prepared:
+            images = []
+            native_size = None
+            for index, item in enumerate(paths or [None]):
+                try:
+                    if item is None:
+                        image = render_icon(layer["icon"], layer["icon_style"])
+                        total_pixels += image.width * image.height
+                    else:
+                        path = item[0]
+                        if path not in image_cache:
+                            image, read_bytes = self._load_raster(
+                                path,
+                                128 * 1024 * 1024 - actual_bytes,
+                                128_000_000 - total_pixels,
                             )
-                        if opened.width * opened.height > MAX_PIXELS:
-                            raise ValueError("Source image exceeds 16 megapixels")
-                        image = ImageOps.exif_transpose(opened).convert("RGBA")
-            total_pixels += image.width * image.height
-            if total_pixels > 128_000_000:
-                raise ValueError("Decoded scene exceeds 128 megapixels")
-            width_track = layer.get("animate", {}).get("width")
-            requested_width = (
-                max(coordinate(width_track[key], width) for key in ("from", "to"))
-                if width_track
-                else layout["width"]
-            )
-            if path is None and requested_width == "auto":
-                new_width = image.width
-            else:
-                new_width = round(coordinate(requested_width, width))
-            if not 1 <= new_width <= 4096:
-                raise ValueError(
-                    "Resized layer width must be between 1 and 4096 pixels"
-                )
-            new_height = max(1, round(image.height * new_width / image.width))
-            if new_height > 4096 or new_width * new_height > MAX_PIXELS:
-                raise ValueError("Resized layer exceeds dimension/pixel limits")
-            total_pixels += new_width * new_height
-            if total_pixels > 128_000_000:
-                raise ValueError("Source and resized layers exceed 128 megapixels")
-            if not width_track and image.size != (new_width, new_height):
-                # Width tracks sample the original raster, not a shrunken base.
-                # Pillow's RGBA resize internally premultiplies alpha.
-                image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-            decoded.append((layer, image))
+                            image_cache[path] = image
+                            total_pixels += image.width * image.height
+                            actual_bytes += read_bytes
+                        image = image_cache[path]
+                    if native_size is not None and image.size != native_size:
+                        raise ValueError(
+                            "Sequence pictures must have matching dimensions; "
+                            "pad them to a common canvas"
+                        )
+                    native_size = image.size
+                    width_track = layer.get("animate", {}).get("width")
+                    requested_width = (
+                        max(
+                            coordinate(width_track[key], width)
+                            for key in ("from", "to")
+                        )
+                        if width_track
+                        else layer["layout"]["width"]
+                    )
+                    new_width = (
+                        image.width
+                        if requested_width == "auto"
+                        else round(coordinate(requested_width, width))
+                    )
+                    new_height = max(1, round(image.height * new_width / image.width))
+                    if (
+                        not 1 <= new_width <= 4096
+                        or new_height > 4096
+                        or new_width * new_height > MAX_PIXELS
+                    ):
+                        raise ValueError("Resized layer exceeds dimension/pixel limits")
+                    total_pixels += new_width * new_height
+                    if total_pixels > 128_000_000:
+                        raise ValueError(
+                            "Source and resized layers exceed 128 megapixels"
+                        )
+                    if not width_track and image.size != (new_width, new_height):
+                        image = image.resize(
+                            (new_width, new_height), Image.Resampling.LANCZOS
+                        )
+                    images.append(image)
+                except (OSError, ValueError) as err:
+                    raise ValueError(
+                        f"Layer '{layer['id']}', picture {index + 1}: {err}"
+                    ) from err
+            decoded.append((layer, tuple(images)))
+        image_cache.clear()  # Release originals already replaced by resized rasters.
         # Static prefix is composited once; static layers above animated ones stay
         # in draw order and are recomposited without decoding their assets again.
         split = next(
-            (i for i, (layer, _) in enumerate(decoded) if layer.get("animate")),
+            (i for i, (layer, _) in enumerate(decoded) if is_dynamic(layer)),
             len(decoded),
         )
         if animation:
             work = 0
-            for layer, image in decoded[split:]:
+            for layer, images in decoded[split:]:
+                image = images[0]
                 sample_layer(layer, 0, canvas)
                 sample_layer(layer, 1, canvas)
                 width_track = layer.get("animate", {}).get("width")
@@ -263,11 +306,13 @@ class SceneRenderer:
                     raise ValueError(
                         "Animation width track exceeds resized image limits"
                     )
-                work += side * side * image.height / image.width
+                work += round(side) * max(1, round(side * image.height / image.width))
             if work * len(timing) > 256_000_000:
                 raise ValueError("Animation layer work exceeds 256 megapixels")
-        for layer, image in decoded[:split]:
-            self._compose(pixels, layer, image)
+        for layer, images in decoded[:split]:
+            self._compose(pixels, layer, images[0])
+        decoded = decoded[split:]  # Prefix rasters are no longer needed by the clip.
+        split = 0
         if not animation:
             outputs, encoded, types = {}, {}, {}
             image = Image.fromarray(pixels)
@@ -303,7 +348,9 @@ class SceneRenderer:
             for i in range(len(timing)):
                 progress = i / (len(timing) if animation["loop"] else len(timing) - 1)
                 frame_pixels = pixels.copy()
-                for layer, image in decoded[split:]:
+                for layer, images in decoded[split:]:
+                    selected = selections[layer["id"]][i] if "frames" in layer else 0
+                    image = images[selected]
                     sampled = (
                         sample_layer(layer, progress, canvas)
                         if layer.get("animate")
@@ -357,6 +404,14 @@ class SceneRenderer:
                 timing,
                 animation["loop"],
             )
+        frame = replace(
+            frame,
+            sequence_layers=len(selections),
+            sequence_frames=sum(
+                len(layer.get("frames", [])) for layer in scene["layers"]
+            ),
+            output_sizes=sizes,
+        )
         self._key, self._frame = key, frame
         return frame
 
@@ -402,6 +457,33 @@ class SceneRenderer:
             saturation,
             layer["blend_mode"],
         )
+
+    def _load_raster(self, path, remaining_bytes, remaining_pixels):
+        """Read each unique static source once, enforcing budgets before decode."""
+        limit = min(MAX_FILE_BYTES, remaining_bytes)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with path.open("rb") as stream:
+                raw = stream.read(limit + 1)
+            if len(raw) > limit:
+                raise ValueError(
+                    "Image grew beyond the 32 MiB/file or 128 MiB/scene byte budget"
+                )
+            with Image.open(BytesIO(raw)) as opened:
+                if opened.format not in {"PNG", "JPEG", "WEBP"} or getattr(
+                    opened, "is_animated", False
+                ):
+                    raise ValueError(
+                        "Use static PNG, JPEG or WebP files; "
+                        "use frames for a picture sequence"
+                    )
+                pixels = opened.width * opened.height
+                if pixels > MAX_PIXELS or pixels > remaining_pixels:
+                    raise ValueError(
+                        "Source image exceeds pixel budget (16 MP/image, 128 MP/scene)"
+                    )
+                image = ImageOps.exif_transpose(opened).convert("RGBA")
+        return image, len(raw)
 
     def _encode(self, image: Image.Image, output_format=None) -> bytes:
         """Encode each distinct output size once, without repeating composition."""

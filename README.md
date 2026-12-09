@@ -10,6 +10,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 
 - YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
 - Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
+- Ordered PNG/JPEG/WebP picture sequences with per-picture holds, reverse and ping-pong.
 - Cached animation tracks: spinning, pulsing, movement, width and color effects;
   animated WebP image output and looping camera frames, without per-viewer rendering.
 - Offline MDI icon badges with dynamic glyphs, colors, backgrounds, borders,
@@ -28,7 +29,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.6.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.7.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -99,6 +100,7 @@ Do not use these room entities blindly; replace them with your own.
 
 - [Split scenes and compose multiple includes](docs/scenes.md#splitting-scenes-with-yaml-includes)
 - [Render MDI icons, backgrounds and opacity](docs/scenes.md#icon-layers-with-backgrounds)
+- [Turn PNG pictures into an animation](docs/picture-sequences.md) · [Ready-to-copy PNG demo](examples/picture-sequence/scene.yaml)
 - [Animate icons/images: rotation, pulsing and movement](docs/animation.md) · [Runnable demo](examples/animated-badges.yaml)
 - [Full YAML schema and rendering behavior](docs/design.md)
 - [Examples](examples/) · [Troubleshooting](docs/troubleshooting.md)
@@ -120,7 +122,10 @@ management buttons. Rendered icons are pixels, not clickable dashboard controls.
 
 ### Animation
 
-Add an `animation` timeline and per-layer `animate` tracks. The [animation guide](docs/animation.md)
+Add an `animation` timeline and per-layer `animate` tracks, or a `frames` list of
+PNG/JPEG/WebP pictures. Sequences support looping, one-shot, reverse, ping-pong and
+per-picture holds, and can be combined with transform tracks. See the
+[picture sequence guide](docs/picture-sequences.md). The [animation guide](docs/animation.md)
 includes a spinning-fan example, pulse/movement effects, format behavior and limits.
 Try [animated-badges.yaml](examples/animated-badges.yaml): it needs no artwork files.
 Animated scenes serve WebP from the image entity, JPEG snapshots from the camera,
@@ -179,16 +184,17 @@ last good output. Check the image's `render_error` attribute and HA logs.
    periodic refresh (5–3600 seconds).
    You can also set independent **Image width/height** and **Camera width/height**,
    plus an optional **Availability template** (details below).
-2. Format-specific controls: **PNG compression** (0–9, default 6), or **quality**
-   (1–100, default 90). JPEG also offers a `#RRGGBB` background color (default black);
-   WebP offers a lossless switch (default on). Save to apply automatically.
+2. Encoding controls: static **PNG compression** (0–9, default 6) when applicable,
+   plus **quality** (1–100, default 90), **WebP lossless** (default on) and **JPEG /
+   animated camera background** (`#RRGGBB`, default black). Animation controls stay
+   visible regardless of static format; save to apply automatically.
 
 PNG compression never changes pixels: level 0 is fastest/largest; 9 favors smaller
 files at greater CPU cost. PNG and WebP support alpha. JPEG blends transparent
 pixels onto the selected background and is always lossy. For lossless WebP, the
 quality setting controls compression effort rather than visual fidelity. Active
 animations override formats: Image → animated WebP; Camera → JPEG snapshots/frames.
-Choose WebP in Configure to expose its animation encoding controls.
+Animation quality/lossless/matte controls are always available in Configure.
 
 Use the integration entry's **⋮ → Reconfigure** to change the scene name or YAML
 path. The new scene is validated and summarized before applying. File/name changes
@@ -235,7 +241,8 @@ camera resolution too. Defaults preserve existing scene output sizes.
 
 Both outputs expose **`render_time`**, a floating-point number in **seconds** for
 the last successful render (the whole clip for animations): source checks/read/decode, layer composition, output
-resizing and encoding of all selected sizes. It excludes HA template evaluation,
+resizing and encoding of all selected sizes. Outputs also show actual width/height, encoded
+byte size and sequence counts. It excludes HA template evaluation,
 queue waiting and browser delivery. Both entities report the same total duration.
 Unchanged cached refreshes keep the original duration/timestamp, not a near-zero
 cache lookup time. A failed render retains the last good duration with its frame.

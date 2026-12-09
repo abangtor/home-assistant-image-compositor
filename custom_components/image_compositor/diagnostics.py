@@ -28,6 +28,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "has_image": coordinator.data is not None,
         "content_type": coordinator.data.content_type if coordinator.data else None,
         "encoded_bytes": len(coordinator.data.content) if coordinator.data else 0,
+        "cache_bytes": coordinator.data.cache_bytes if coordinator.data else 0,
+        "output_sizes": dict(coordinator.data.output_sizes) if coordinator.data else {},
         "last_image_updated": (
             coordinator.data.updated_at.isoformat() if coordinator.data else None
         ),

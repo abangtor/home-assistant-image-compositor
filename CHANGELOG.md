@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 — Picture sequences and animation polish
+
+- Add `frames` layers: ordered static PNG/JPEG/WebP pictures with preserved alpha,
+  independent conditions/layout and optional simultaneous transform tracks.
+- Add loop/once/ping-pong, reverse and per-picture millisecond holds; guard skipped
+  source positions unless explicitly permitted. Validate holds, dimensions and
+  timeline sampling, with layer/picture context on source errors.
+- Track templated paths and all source files for state/file-change invalidation;
+  deduplicate stat/decode and enforce actual byte/pixel budgets before decode.
+- Release unneeded source/prefix rasters before encoding; retain last-good clips
+  on missing/corrupt/mismatched pictures. Static helpers remain compatible.
+- Always expose WebP quality/lossless and JPEG camera matte controls, even for PNG;
+  improve setup summaries and inferred-resolution validation.
+- Expose actual output dimensions, encoded size and sequence counts; add accurate
+  total cached bytes to privacy-safe diagnostics.
+- Add a ready-to-copy four-PNG demo, animated preview, detailed guide and five
+  focused sequence/configuration regression tests. No live HA/browser deployment.
+
 ## 0.6.0 — Cached animation loops
 
 - Add scene duration/FPS/loop timelines and layer rotation, opacity, movement,

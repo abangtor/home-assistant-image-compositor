@@ -158,7 +158,8 @@ glyph, keeping its padding transparent. Layer opacity, hue, saturation, blend
 modes and conditions also work on the complete badge. Use `blend_mode: normal`
 (the default) when a background should cover the floorplan rather than lighten it.
 
-A layer must have **exactly one of `source` or `icon`**. Icons unknown to the bundled
+A layer must have **exactly one of `source`, `icon`, or `frames`**.
+See [picture sequences](picture-sequences.md) for multi-image animation. Icons unknown to the bundled
 version produce a useful render error and preserve the last good image. Arbitrary
 SVGs, remote icon lookups and custom icon packs are not supported.
 See [examples/icon-badges.yaml](../examples/icon-badges.yaml) for a complete scene.

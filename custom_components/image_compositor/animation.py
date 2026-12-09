@@ -85,3 +85,63 @@ def sample_layer(layer, progress, canvas):
         target = result["layout"] if prop in ("left", "top", "width") else result
         target[prop] = start + (end - start) * phase
     return result
+
+
+SEQUENCE = vol.Schema(
+    {
+        vol.Optional("mode", default="loop"): vol.In(("loop", "once", "ping_pong")),
+        vol.Optional("reverse", default=False): bool,
+        vol.Optional("durations"): vol.All(
+            [lambda value: number(value, 1, 10_000)], vol.Length(min=2, max=120)
+        ),
+        vol.Optional("allow_frame_skip", default=False): bool,
+    }
+)
+
+
+def is_dynamic(layer):
+    """Both transforms and multi-picture layers require a scene timeline."""
+    return bool(layer.get("animate") or layer.get("frames"))
+
+
+def sequence_indices(layer, timing):
+    """Sample an ordered picture sequence on the output clip's exact clock."""
+    from bisect import bisect_right
+    from fractions import Fraction
+    from itertools import accumulate
+
+    count = len(layer["frames"])
+    settings = layer.get("sequence", {})
+    order = list(range(count))
+    if settings.get("reverse", False):
+        order.reverse()
+    if settings.get("mode", "loop") == "ping_pong":
+        order += order[-2:0:-1]  # Never duplicate the turning-point pictures.
+    holds = settings.get("durations")
+    if holds is not None and len(holds) != count:
+        raise ValueError(f"Layer '{layer['id']}': sequence durations must match frames")
+    total = sum(timing)
+    ends = (
+        tuple(accumulate(Fraction(str(holds[index])) for index in order))
+        if holds
+        else ()
+    )
+    selected = []
+    for index in range(len(timing)):
+        # Rational timestamps avoid dropping a frame at a rounded-ms boundary.
+        elapsed = Fraction(index * total, len(timing))
+        if not ends:
+            slot = index * len(order) // len(timing)
+        elif settings.get("mode", "loop") == "once":
+            slot = min(bisect_right(ends, elapsed), len(order) - 1)
+        else:
+            slot = bisect_right(ends, elapsed % ends[-1])
+        selected.append(order[slot])
+    skipped = count - len(set(selected))
+    if skipped and not settings.get("allow_frame_skip", False):
+        raise ValueError(
+            f"Layer '{layer['id']}': timeline skips {skipped} sequence picture(s); "
+            "increase fps/duration, adjust holds, or set "
+            "sequence.allow_frame_skip: true"
+        )
+    return tuple(selected)

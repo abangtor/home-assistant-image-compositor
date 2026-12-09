@@ -1,0 +1,17 @@
+# Copy this entire folder to /config/image_compositor/picture-sequence/.
+version: 1
+canvas: {width: 640, height: 360, background: '#18212fff'}
+animation: {duration: 2, fps: 12, loop: true}
+layers:
+  - id: png_pictures
+    frames:
+      - frames/01.png
+      - frames/02.png
+      - frames/03.png
+      - frames/04.png
+    sequence:
+      mode: ping_pong
+      reverse: false
+    animate:
+      opacity: {from: 0.65, to: 1, ping_pong: true, easing: ease_in_out}
+    layout: {left: '50%', top: '50%', width: '90%'}

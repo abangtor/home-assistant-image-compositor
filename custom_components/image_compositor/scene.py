@@ -4,7 +4,14 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from .animation import ANIMATE, validate_animation
+from .animation import (
+    ANIMATE,
+    SEQUENCE,
+    durations,
+    is_dynamic,
+    sequence_indices,
+    validate_animation,
+)
 from .numeric import number as number
 from .yaml_loader import SceneYamlReader
 
@@ -50,6 +57,8 @@ LAYER_FIELDS = vol.Schema(
     {
         vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
         vol.Optional("source"): str,
+        vol.Optional("frames"): vol.All([str], vol.Length(min=2, max=120)),
+        vol.Optional("sequence"): SEQUENCE,
         vol.Optional("icon"): str,
         vol.Optional("icon_style"): ICON_STYLE,
         vol.Optional("variables", default=dict): VARIABLES,
@@ -67,9 +76,16 @@ LAYER_FIELDS = vol.Schema(
 
 def validate_layer(value):
     layer = LAYER_FIELDS(value)
-    if ("source" in layer) == ("icon" in layer):
-        raise vol.Invalid("Each layer needs exactly one of source or icon")
-    if "source" in layer and "icon_style" in layer:
+    if sum(key in layer for key in ("source", "icon", "frames")) != 1:
+        raise vol.Invalid("Each layer needs exactly one of source, icon or frames")
+    if "sequence" in layer and "frames" not in layer:
+        raise vol.Invalid("sequence settings require a frames layer")
+    if "frames" in layer:
+        layer.setdefault("sequence", SEQUENCE({}))
+        holds = layer["sequence"].get("durations")
+        if holds is not None and len(holds) != len(layer["frames"]):
+            raise vol.Invalid("sequence durations must have one value per frame")
+    if "icon" not in layer and "icon_style" in layer:
         raise vol.Invalid("icon_style can only be used with an icon layer")
     if "icon" in layer:
         layer.setdefault("icon_style", ICON_STYLE({}))
@@ -150,11 +166,21 @@ def load_scene(root: Path, name: str) -> dict:
         raise ValueError("Scene version must be integer 1")
     if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:
         raise ValueError("Canvas exceeds 16 megapixels")
+    if any(is_dynamic(layer) for layer in scene["layers"]) and "animation" not in scene:
+        raise ValueError(
+            "Animated tracks and picture sequences require scene animation settings"
+        )
     if (
-        any(layer.get("animate") for layer in scene["layers"])
-        and "animation" not in scene
+        sum(
+            len(layer.get("frames", [])) or int("source" in layer)
+            for layer in scene["layers"]
+        )
+        > 256
     ):
-        raise ValueError("Layers with animate tracks require scene animation settings")
+        raise ValueError("Scene exceeds 256 source image references")
+    for layer in scene["layers"]:
+        if "frames" in layer:
+            sequence_indices(layer, durations(scene["animation"]))
     ids = [layer["id"] for layer in scene["layers"]]
     if len(ids) != len(set(ids)):
         raise ValueError("Layer IDs must be unique")

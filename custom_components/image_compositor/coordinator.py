@@ -60,6 +60,7 @@ async def async_prepare_scene(hass, name):
             for key in ("source", "icon", "hue", "saturation", "opacity", "rotation")
             if key in layer
         )
+        values.extend(layer.get("frames", []))
         values.extend(layer.get("icon_style", {}).values())
         values.extend(layer["layout"].values())
         for track in layer.get("animate", {}).values():
@@ -301,10 +302,19 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                             "blend_mode",
                         )
                     }
-                    content_key = "icon" if "icon" in layer else "source"
-                    resolved[content_key] = self._render_value(
-                        layer[content_key], local
+                    content_key = next(
+                        key for key in ("icon", "source", "frames") if key in layer
                     )
+                    if content_key == "frames":
+                        resolved["frames"] = [
+                            self._render_value(value, local)
+                            for value in layer["frames"]
+                        ]
+                        resolved["sequence"] = layer["sequence"]
+                    else:
+                        resolved[content_key] = self._render_value(
+                            layer[content_key], local
+                        )
                     if content_key == "icon":
                         resolved["icon_style"] = {
                             key: self._render_value(value, local)

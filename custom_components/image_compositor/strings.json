@@ -13,7 +13,7 @@
         "data_description": {
           "name": "Used for the scene device and its output entities.",
           "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
-          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share one rendered frame and the same encoding settings."
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share cached scene/clip rendering and encoding settings."
         }
       },
       "reconfigure": {
@@ -27,12 +27,12 @@
         "data_description": {
           "name": "Used for the scene device and its output entities.",
           "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
-          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share one rendered frame and the same encoding settings."
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share cached scene/clip rendering and encoding settings."
         }
       },
       "confirm": {
         "title": "Ready to add {name}",
-        "description": "**File:** `{scene_file}`\n\n**Outputs:** {outputs}\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in each output entity’s render_error attribute. Continue to apply this scene."
+        "description": "**File:** `{scene_file}`\n\n**Outputs:** {outputs}\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\n**Timeline:** {animation}\n\n**Sequence pictures:** {sequence_frames}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in each output entity’s render_error attribute. Continue to apply this scene."
       }
     },
     "error": {
@@ -78,26 +78,26 @@
         }
       },
       "encoding": {
-        "title": "{format} encoding",
-        "description": "Only settings relevant to {format} are shown. PNG compression changes file size and CPU cost, never visual quality: 0 is fastest/largest, 9 is slowest/smallest. JPEG always loses alpha. With lossless WebP enabled, quality controls compression effort rather than image fidelity. Settings apply automatically when saved.",
+        "title": "{format} and animation encoding",
+        "description": "Controls apply to static {format} output and animation clips (WebP images, JPEG camera frames). PNG compression only affects static PNG. JPEG quality and WebP lossless/quality controls are always available because animation overrides the static format. JPEG backgrounds flatten transparency for camera playback. Saving applies changes automatically.",
         "data": {
           "png_compression": "PNG compression level",
           "quality": "Quality / WebP lossless effort",
-          "jpeg_background": "JPEG background color",
+          "jpeg_background": "JPEG / animated camera background",
           "webp_lossless": "Lossless WebP"
         },
         "data_description": {
           "png_compression": "0–9; default 6. Lower values reduce encoding latency.",
-          "quality": "1–100; default 90. Higher improves lossy quality, or increases lossless WebP effort.",
-          "jpeg_background": "Used behind transparent pixels. Enter #RRGGBB, for example #000000.",
-          "webp_lossless": "Preserve RGB and alpha without lossy compression; enabled by default."
+          "quality": "1–100; JPEG/lossy WebP quality or lossless WebP effort. Also applies to animation; default 90.",
+          "jpeg_background": "Behind transparent JPEG pixels, including animation camera frames. #RRGGBB; default #000000.",
+          "webp_lossless": "Applies to static WebP and animated WebP images, regardless of the selected static format."
         }
       }
     },
     "error": {
       "no_outputs_selected": "Select at least one output: Image, Camera, or both.",
       "invalid_availability": "Invalid Jinja syntax in the availability template.",
-      "invalid_resolution": "Use whole pixel dimensions up to 4096 per side and 16 megapixels total."
+      "invalid_resolution": "Use whole pixel dimensions up to 4096 per side and 16 megapixels total; inferred aspect-ratio dimensions must fit too."
     }
   },
   "entity": {

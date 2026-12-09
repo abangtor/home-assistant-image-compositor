@@ -12,6 +12,7 @@ from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
 from homeassistant.helpers.template import Template
 
+from .animation import durations
 from .const import (
     CONF_AVAILABILITY_TEMPLATE,
     CONF_CAMERA_HEIGHT,
@@ -36,6 +37,7 @@ from .const import (
 )
 from .coordinator import async_prepare_scene
 from .outputs import output_options, selected_outputs
+from .renderer import output_size
 
 
 def normalize_scene_file(value: str) -> str:
@@ -150,7 +152,20 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                 CONF_ENTITY_TYPES: list(outputs),
                             }
                         )
+                        timeline = scene.get("animation")
                         self._summary = {
+                            "animation": (
+                                f"{len(durations(timeline))} frames / "
+                                f"{timeline['duration']:g} s"
+                            )
+                            if timeline
+                            else "Static",
+                            "sequence_frames": str(
+                                sum(
+                                    len(layer.get("frames", []))
+                                    for layer in scene["layers"]
+                                )
+                            ),
                             "outputs": " + ".join(outputs),
                             "name": name,
                             "scene_file": path,
@@ -220,6 +235,23 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                         or width * height > 16_000_000
                     ):
                         errors[f"{domain}_width"] = "invalid_resolution"
+                    else:
+                        scene = getattr(
+                            getattr(self.config_entry, "runtime_data", None),
+                            "scene",
+                            None,
+                        )
+                        if scene:
+                            try:
+                                output_size(
+                                    (int(width), int(height)),
+                                    (
+                                        scene["canvas"]["width"],
+                                        scene["canvas"]["height"],
+                                    ),
+                                )
+                            except ValueError:
+                                errors[f"{domain}_width"] = "invalid_resolution"
                 if not errors:
                     return await self.async_step_encoding()
         return self.async_show_form(
@@ -332,34 +364,31 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                     "mode": selector.NumberSelectorMode.SLIDER,
                 }
             )
-        else:
-            fields[
+        # Animation overrides the static format, so its encoding settings must
+        # remain accessible even when PNG is selected for static images.
+        fields.update(
+            {
                 vol.Required(
                     CONF_QUALITY,
                     default=self._settings.get(CONF_QUALITY, DEFAULT_QUALITY),
-                )
-            ] = selector.NumberSelector(
-                {
-                    "min": 1,
-                    "max": 100,
-                    "step": 1,
-                    "mode": selector.NumberSelectorMode.SLIDER,
-                }
-            )
-            if output == "jpeg":
-                fields[
-                    vol.Required(
-                        CONF_JPEG_BACKGROUND,
-                        default=self._settings.get(CONF_JPEG_BACKGROUND, "#000000"),
-                    )
-                ] = vol.All(str, vol.Match(r"^#[0-9a-fA-F]{6}$"))
-            else:
-                fields[
-                    vol.Required(
-                        CONF_WEBP_LOSSLESS,
-                        default=self._settings.get(CONF_WEBP_LOSSLESS, True),
-                    )
-                ] = selector.BooleanSelector()
+                ): selector.NumberSelector(
+                    {
+                        "min": 1,
+                        "max": 100,
+                        "step": 1,
+                        "mode": selector.NumberSelectorMode.SLIDER,
+                    }
+                ),
+                vol.Required(
+                    CONF_WEBP_LOSSLESS,
+                    default=self._settings.get(CONF_WEBP_LOSSLESS, True),
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    CONF_JPEG_BACKGROUND,
+                    default=self._settings.get(CONF_JPEG_BACKGROUND, "#000000"),
+                ): vol.All(str, vol.Match(r"^#[0-9a-fA-F]{6}$")),
+            }
+        )
         return self.async_show_form(
             step_id="encoding",
             data_schema=vol.Schema(fields),

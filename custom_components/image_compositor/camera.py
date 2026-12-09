@@ -63,7 +63,7 @@ class CompositorCamera(CoordinatorEntity, Camera):
     def extra_state_attributes(self):
         frame = self.coordinator.data
         return {
-            **animation_attributes(frame),
+            **animation_attributes(frame, "camera"),
             "last_rendered": frame.updated_at.isoformat() if frame else None,
             "render_time": self.coordinator.data.render_time
             if self.coordinator.data

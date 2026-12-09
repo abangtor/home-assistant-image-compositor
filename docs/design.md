@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.6.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.7.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -21,8 +21,9 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
   including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
   `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
   helpers. Conditions are checked after layer variables and before image fields.
-- Each layer has exactly one content field: `source` (local raster path) or `icon`
-  (literal/Jinja `mdi:` name). `icon_style` is only valid on icon layers.
+- Each layer has exactly one content field: `source` (local raster path), `icon`
+  (literal/Jinja `mdi:` name), or `frames` (2–120 static raster paths). Sequence
+  settings include mode/reverse/holds/skip opt-in. `icon_style` is only valid on icon layers.
   Image layer behavior is unchanged.
 - `opacity`: literal/Jinja number 0–1, default 1.
 - `hue`: literal/Jinja rotation in degrees, default 0, modulo 360.
@@ -40,7 +41,7 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
 - `watch_entities`: optional additional entity dependencies, combined with automatic
   discovery from native conditions and HA Jinja render information.
 
-Variable values, source/icon, opacity/hue/saturation, icon_style values and
+Variable values, source/icon/frames paths, opacity/hue/saturation/rotation, icon_style values and
 layout numeric fields and animation track endpoints support templates. Canvas/IDs/layout anchor/blend mode/YAML structure are
 static. Booleans, NaN/Infinity and out-of-range numeric results are rejected by
 the renderer. Invalid active layers fail the render; no silent partial frame.
@@ -273,3 +274,29 @@ Budget checks cover frame count, canvas/output cumulative pixels, repeated layer
 work and encoded cache bytes, on top of existing asset/dimension limits. Rejected
 renders do not replace the previous clip. Timing includes building/encoding the
 complete clip, not playback. See [limits and attributes](animation.md#limits-and-attributes).
+
+
+## Picture sequence sampling and memory
+
+`frames` paths are resolved separately as HA template values and collected for
+state dependencies. The shared loader validates sequence shape, hold counts and
+whether the declared timeline samples all source positions (unless skip opt-in is
+set). Runtime rechecks the resolved snapshot. Source selection uses rational
+frame-start timestamps to avoid rounded-millisecond boundary skips; output hold
+times still sum to the rounded root timeline duration. Uniform sequences fit one
+source cycle into the clip; explicit holds supply a source period with loop,
+one-shot clamp or reflected ping-pong ordering. Reverse preserves per-picture holds.
+
+Renderer source metadata includes every picture for invalidation. Unique canonical
+paths stat/decode once per render, with actual-byte and remaining-pixel guards
+before full decode. Sequence images must share an EXIF-oriented footprint. The
+static prefix releases its rasters after composition, and resized sources release
+unneeded originals before clip encoding. Sequences and transform tracks share
+one bounded cached clip, not one worker or timer per source frame/viewer.
+
+Output metadata includes dimensions, encoded bytes and input sequence counts;
+privacy-safe diagnostics include de-duplicated total cache bytes. Setup summaries
+show timeline and source-picture count. Encoding controls for animated WebP/JPEG
+remain exposed even for static PNG, and options validation checks inferred output
+size against the currently loaded canvas. See [picture sequences](picture-sequences.md)
+for the source/reference and runtime limits.

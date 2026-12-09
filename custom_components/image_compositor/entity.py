@@ -24,13 +24,23 @@ def versioned_picture_url(url, frame):
     return f"{url}{separator}v={int(frame.updated_at.timestamp() * 1_000_000)}"
 
 
-def animation_attributes(frame):
+def animation_attributes(frame, domain=None):
     """Shared animation metadata, without exposing cached image bytes."""
     timing = frame.frame_durations_ms if frame else ()
     duration = sum(timing) / 1000
-    return {
+    result = {
+        "sequence_layers": frame.sequence_layers if frame else 0,
+        "sequence_frames": frame.sequence_frames if frame else 0,
         "animated": bool(timing),
         "animation_frames": len(timing) if timing else 1,
         "animation_duration": duration,
         "animation_fps": len(timing) / duration if timing else 0,
     }
+    if domain:
+        size = frame.output_sizes.get(domain) if frame else None
+        result.update(
+            output_width=size[0] if size else None,
+            output_height=size[1] if size else None,
+            encoded_bytes=len(frame.content_for(domain)) if frame else 0,
+        )
+    return result
