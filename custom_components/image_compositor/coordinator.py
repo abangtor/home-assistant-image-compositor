@@ -110,6 +110,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         )
         self.scene_available = True
         self.availability_error = None
+        self._published_render_error: str | None = None
         self.output_entities: set[str] = set()
         self._dependencies = SceneDependencies()
         self._dependencies.all_states = True  # Recover while the scene is not loaded.
@@ -125,6 +126,26 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._burst_delay = (
             entry.options.get(CONF_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS) / 1000
         )
+
+    @property
+    def render_error(self) -> str | None:
+        """Report only the active failure, not HA's historical last_exception."""
+        if self.last_update_success or self.last_exception is None:
+            return None
+        return str(self.last_exception)
+
+    @callback
+    def async_update_listeners(self) -> None:
+        """Remember which current error listeners have actually received."""
+        self._published_render_error = self.render_error
+        super().async_update_listeners()
+
+    async def _async_refresh(self, *args, **kwargs) -> None:
+        await super()._async_refresh(*args, **kwargs)
+        # HA may coalesce consecutive failures, even when the message changes.
+        # Publish only missing error transitions, without duplicating HA updates.
+        if not self._stopped and self.render_error != self._published_render_error:
+            self.async_update_listeners()
 
     @callback
     def start(self):

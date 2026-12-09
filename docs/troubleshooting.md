@@ -115,3 +115,19 @@ Sampling is bounded to 30 FPS/120 output frames, so very short source holds may
 need adjustment. Missing/mismatched files preserve the previous clip, not a partial
 animation. Output entity attributes show dimensions, byte size and sequence counts;
 diagnostics show total cached bytes without exposing paths or source imagery.
+
+
+## Reload succeeded but the previous error still appears
+
+Versions before 0.7.2 could keep displaying HA's historical exception after a
+successful update, or fail to publish a changed error after consecutive failures.
+Update the integration and restart HA to load the fix; Reload scene only rereads
+scene YAML, not Python integration code.
+
+The output entity `render_error` and diagnostics `error_type` now describe only
+an active failed update. A successful Reload scene, Render now or automatic
+refresh clears them, including recovery that reuses the same cached picture.
+If reloading still fails, its latest error stays visible and the last good picture
+is retained. Changed failures update the message; identical failures do not spam
+state listeners. Old HA log entries, history and previous error toasts are separate
+historical records and are not erased by the reload button.

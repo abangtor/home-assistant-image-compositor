@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.7.1. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.7.2. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -300,3 +300,19 @@ show timeline and source-picture count. Encoding controls for animated WebP/JPEG
 remain exposed even for static PNG, and options validation checks inferred output
 size against the currently loaded canvas. See [picture sequences](picture-sequences.md)
 for the source/reference and runtime limits.
+
+
+## Current error presentation and recovery
+
+HA's coordinator may retain `last_exception` after a successful refresh. The
+compositor's `render_error` property gates that historical value on the current
+`last_update_success` flag; both output platforms and diagnostics expose current
+failure status, not stale exception history. Success clears active error attributes
+without discarding the last-good frame or depending on whether cached bytes changed.
+
+Some HA versions suppress notifications for consecutive failed refreshes. The
+compositor records the error last delivered to listeners and publishes a missing
+error transition after refresh only when its text changes. This covers buttons,
+services, state-driven and periodic refreshes without duplicate success/failure
+notifications or repeated identical-error spam. Failed reloads remain errors;
+no error is cleared merely because a reload was requested. HA logs stay intact.

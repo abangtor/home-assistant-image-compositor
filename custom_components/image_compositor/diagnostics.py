@@ -35,7 +35,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         ),
         "error_type": (
             type(coordinator.last_exception).__name__
-            if coordinator.last_exception
+            if not coordinator.last_update_success and coordinator.last_exception
             else None
         ),
         "canvas": dict(scene["canvas"]) if scene else None,

@@ -29,7 +29,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.7.1 is an early functional release.** Backend behavior is tested in the isolated
+**0.7.2 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -172,7 +172,10 @@ data: {}
 Omit `entry_id` for all loaded scenes; optionally supply a single configuration
 entry ID. `render` rerenders without rereading YAML; `reload` rereads and recompiles
 YAML, templates and conditions before rendering. Invalid YAML does not replace the
-last good output. Check the image's `render_error` attribute and HA logs.
+last good output. Check the image's `render_error` attribute and HA logs. A
+successful reload/render/refresh clears the active error on both outputs and in
+diagnostics; a different new failure replaces the previous message. Historical HA
+log entries are not deleted by reloading.
 
 ## Configuration interface
 

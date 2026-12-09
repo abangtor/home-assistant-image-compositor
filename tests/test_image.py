@@ -108,6 +108,8 @@ layers: []
         DOMAIN, "reload", {"entry_id": entry.entry_id}, blocking=True
     )
     assert coordinator.last_update_success
+    for domain in outputs:
+        assert hass.states.get(f"{domain}.floorplan").attributes["render_error"] is None
     assert Image.open(BytesIO(coordinator.data.content)).getpixel((0, 0)) == (
         0,
         255,
@@ -194,3 +196,77 @@ async def test_availability_and_independent_outputs(hass, tmp_path):
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("camera.floorplan").state == "idle"
+
+
+async def test_reload_button_and_cached_refresh_clear_current_errors(hass, tmp_path):
+    from unittest.mock import patch
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    hass.config.config_dir = str(tmp_path)
+    path = tmp_path / "scene.yaml"
+    valid = "version: 1\ncanvas: {width: 2, height: 2}\nlayers: []\n"
+    path.write_text(valid)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Recovery",
+        unique_id="scene.yaml",
+        data={"name": "Recovery", "scene_file": "scene.yaml"},
+        options={"entity_types": ["image", "camera"]},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    c = entry.runtime_data
+    previous = c.data
+    updates = []
+    unsubscribe = c.async_add_listener(lambda: updates.append(c.render_error))
+    entry.async_on_unload(unsubscribe)
+    # Changing failures must publish, but repeated identical failures must not spam.
+    for broken in ("version: [invalid yaml", "not_a_scene: true", "not_a_scene: true"):
+        path.write_text(broken)
+        with pytest.raises(HomeAssistantError, match="Scene render failed"):
+            await hass.services.async_call(
+                "button",
+                "press",
+                {"entity_id": "button.recovery_reload_scene"},
+                blocking=True,
+            )
+        assert c.data is previous
+        for entity in ("image.recovery", "camera.recovery"):
+            assert hass.states.get(entity).attributes["render_error"] == str(
+                c.last_exception
+            )
+        assert (await async_get_config_entry_diagnostics(hass, entry))[
+            "error_type"
+        ] == "UpdateFailed"
+    assert len(updates) == 2
+    path.write_text(valid)
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.recovery_reload_scene"}, blocking=True
+    )
+    assert c.last_update_success
+    for entity in ("image.recovery", "camera.recovery"):
+        assert hass.states.get(entity).attributes["render_error"] is None
+    assert (await async_get_config_entry_diagnostics(hass, entry))["error_type"] is None
+    # Recovery can also return the identical cached frame: no new picture needed.
+    previous = c.data
+    with patch.object(
+        c.renderer, "render", side_effect=ValueError("transient image error")
+    ):
+        await c.async_refresh()
+    for entity in ("image.recovery", "camera.recovery"):
+        assert (
+            "transient image error"
+            in hass.states.get(entity).attributes["render_error"]
+        )
+    await c.async_refresh()
+    assert c.data is previous
+    assert c.last_update_success
+    for entity in ("image.recovery", "camera.recovery"):
+        assert hass.states.get(entity).attributes["render_error"] is None
+    assert (await async_get_config_entry_diagnostics(hass, entry))["error_type"] is None

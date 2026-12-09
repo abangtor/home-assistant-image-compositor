@@ -73,9 +73,7 @@ class CompositorImage(CoordinatorEntity[CompositorCoordinator], ImageEntity):
             "render_time": self.coordinator.data.render_time
             if self.coordinator.data
             else None,
-            "render_error": str(self.coordinator.last_exception)
-            if self.coordinator.last_exception
-            else None,
+            "render_error": self.coordinator.render_error,
         }
 
     async def async_image(self) -> bytes | None:

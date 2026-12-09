@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 — Clear stale errors after recovery
+
+- Stop displaying HA's historical last exception after a successful scene update;
+  clear image/camera `render_error` and diagnostic `error_type` on recovery.
+- Publish changed errors from consecutive failed refreshes, while avoiding duplicate
+  notifications for identical failures. Keep last-good pictures and active failures.
+- Cover real Reload scene button recovery, reload service recovery, differing repeat
+  failures and recovery that returns the identical cached frame.
+- Clarify that reloading does not remove historical HA logs or reload Python code.
+
 ## 0.7.1 — Standard 24/30 FPS animation
 
 - Raise the animation rate ceiling from 20 to 30 FPS, including standard 24 FPS.
