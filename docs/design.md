@@ -1,6 +1,6 @@
 # Scene schema v1 and runtime
 
-Implemented by version 0.7.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.7.1. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 

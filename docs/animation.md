@@ -117,7 +117,7 @@ require Reload scene. Initial rendering can take longer than a static scene.
 
 ## Limits and attributes
 
-- Duration: **0.1–10 seconds**; FPS: **1–20**, integer.
+- Duration: **0.1–10 seconds**; FPS: **1–30**, integer.
 - Frame count: `ceil(duration × fps)`, **2–120 frames**. Frame durations round to
   milliseconds while preserving total rounded clip duration.
 - Canvas × frame count: **64 megapixels** maximum.
@@ -128,7 +128,9 @@ require Reload scene. Initial rendering can take longer than a static scene.
   Existing scene/source/dimension limits still apply. Invalid endpoints, excessive
   resolutions or budgets fail the whole render, never publish a partial clip.
 
-Start around 10–12 FPS and 640×360 or 1038×584. A two-second 12-FPS 1920×1080
+24 and 30 FPS are supported within the same frame/pixel/cache budgets. For
+example, a two-second clip uses 48 frames at 24 FPS or 60 at 30 FPS.
+Start around 10–12 FPS and 640×360 or 1038×584 if CPU or memory is limited. A two-second 12-FPS 1920×1080
 clip has nearly 50 million canvas pixels across its frames and can consume
 substantial memory/CPU. Smaller output resolution alone does not reduce native
 canvas composition cost. One pre-rendered clip is shared by all viewers, but

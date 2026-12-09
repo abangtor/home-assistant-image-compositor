@@ -110,7 +110,7 @@ def test_track_easing_rotation_pulse_and_bounds(tmp_path):
         SceneRenderer(tmp_path, tmp_path).render(scene)
     for settings in (
         {"fps": True},
-        {"fps": 21},
+        {"fps": 31},
         {"duration": 10, "fps": 20},
         {"duration": 0},
         {"loop": "yes"},
@@ -265,3 +265,28 @@ async def test_camera_cached_loop_replacement_and_pause(hass):
                 await asyncio.gather(task, return_exceptions=True)
     assert not c._listeners
     assert not c._stream_events
+
+
+@pytest.mark.parametrize("fps", [24, 30])
+def test_standard_video_rates_preserve_duration_and_budgets(tmp_path, fps):
+    scene = write_scene(
+        tmp_path, SCENE.replace("duration: 1, fps: 4", f"duration: 2, fps: {fps}")
+    )
+    frame = SceneRenderer(
+        tmp_path, tmp_path, output_sizes={"image": (0, 0), "camera": (0, 0)}
+    ).render(scene)
+    assert len(frame.frame_durations_ms) == fps * 2
+    assert len(frame.camera_frames) == fps * 2
+    assert sum(frame.frame_durations_ms) == 2000
+    clip = Image.open(BytesIO(frame.content_for("image")))
+    duration = 0
+    for index in range(clip.n_frames):
+        clip.seek(index)
+        clip.load()
+        duration += clip.info["duration"]
+    assert duration == 2000  # WebP may merge visually identical samples.
+    with pytest.raises(vol.Invalid, match="2–120"):
+        validate_animation({"fps": fps, "duration": 10})
+    scene["canvas"].update(width=1920, height=1080)
+    with pytest.raises(ValueError, match="64 megapixels"):
+        SceneRenderer(tmp_path, tmp_path).render(scene)

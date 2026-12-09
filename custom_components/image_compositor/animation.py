@@ -7,6 +7,7 @@ import voluptuous as vol
 
 from .numeric import number
 
+MAX_FPS = 30
 MAX_FRAMES = 120
 MAX_ANIMATION_PIXELS = 64_000_000
 MAX_ANIMATION_BYTES = 64 * 1024 * 1024
@@ -14,8 +15,8 @@ TRACK_PROPERTIES = ("rotation", "opacity", "left", "top", "width", "hue", "satur
 
 
 def frame_rate(value):
-    if type(value) is not int or not 1 <= value <= 20:
-        raise vol.Invalid("Animation fps must be an integer from 1 to 20")
+    if type(value) is not int or not 1 <= value <= MAX_FPS:
+        raise vol.Invalid(f"Animation fps must be an integer from 1 to {MAX_FPS}")
     return value
 
 

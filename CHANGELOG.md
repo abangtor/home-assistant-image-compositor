@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — Standard 24/30 FPS animation
+
+- Raise the animation rate ceiling from 20 to 30 FPS, including standard 24 FPS.
+- Keep the 120-frame, cumulative pixel/work and encoded-cache limits unchanged.
+- Verify 24/30 FPS camera-frame counts, animated WebP duration and budget failures.
+
 ## 0.7.0 — Picture sequences and animation polish
 
 - Add `frames` layers: ordered static PNG/JPEG/WebP pictures with preserved alpha,

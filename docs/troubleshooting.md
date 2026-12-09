@@ -111,7 +111,7 @@ Use the [ready-to-copy PNG example and sequence guide](picture-sequences.md).
 EXIF-oriented dimensions. Pad mismatched pictures to a common transparent canvas.
 When the timeline skips source positions, increase FPS/duration for uniform
 sequences, lengthen short custom holds, or explicitly enable `allow_frame_skip`.
-Sampling is bounded to 20 FPS/120 output frames, so very short source holds may
+Sampling is bounded to 30 FPS/120 output frames, so very short source holds may
 need adjustment. Missing/mismatched files preserve the previous clip, not a partial
 animation. Output entity attributes show dimensions, byte size and sequence counts;
 diagnostics show total cached bytes without exposing paths or source imagery.
