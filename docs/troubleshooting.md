@@ -51,10 +51,10 @@ image bytes, scene files, entity IDs and paths are not included.
 - Remove browser cache suffixes such as `?version=...` from source filenames.
 - Use HA Jinja (`{{ ... }}`), not JavaScript (`${...}`), CSS expressions or Inja.
 - Native conditions use `entity_id`, not Lovelace's `entity` field.
-- Each layer must have a unique ID and exactly one of `source`, `icon`, or `frames`.
+- Each layer must have a unique ID and exactly one of `source`, `icon`, `frames`, `text`, `shape` or `group`.
 - Quote colors such as `"#ffffff"` in YAML; otherwise `#` starts a comment.
 - Assets/includes and resolved symlinks must remain inside `/config`. Remote URLs,
-  arbitrary SVG files, `!secret` and `!env_var` are not supported.
+  unrestricted SVG markup, `!secret` and `!env_var` are not supported.
 
 ## Only one included scene appears
 
@@ -134,3 +134,14 @@ If reloading still fails, its latest error stays visible and the last good pictu
 is retained. Changed failures update the message; identical failures do not spam
 state listeners. Old HA log entries, history and previous error toasts are separate
 historical records and are not erased by the reload button.
+
+
+## SVG rejected or text does not look right
+
+SVG inputs support a [restricted static subset](drawing.md#svg), not arbitrary
+browser exports. Export plain SVG with presentation attributes, convert text to
+paths, and remove CSS, images, `<use>`, filters and metadata from unsupported
+namespaces. Keep source files local; never enable external resource loading.
+For compositor text, provide a local TTF/OTF font when characters are missing or
+the default font does not fit your design. Add transparent group/artwork padding
+to avoid clipping rotated corners. Groups count toward the 128-node limit.

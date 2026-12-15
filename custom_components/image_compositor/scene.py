@@ -53,6 +53,53 @@ ICON_STYLE = vol.Schema(
 )
 
 
+VALUE = vol.Any(str, int, float)
+TEXT_STYLE = vol.Schema(
+    {
+        vol.Optional("size", default=24): VALUE,
+        vol.Optional("color", default="#ffffff"): str,
+        vol.Optional("font"): str,
+        vol.Optional("padding", default=0): VALUE,
+        vol.Optional("spacing", default=4): VALUE,
+        vol.Optional("align", default="left"): vol.In(("left", "center", "right")),
+        vol.Optional("stroke_width", default=0): VALUE,
+        vol.Optional("stroke_color", default="#000000"): str,
+        vol.Optional("background", default="#00000000"): str,
+    }
+)
+SHAPE_STYLE = vol.Schema(
+    {
+        vol.Optional("width", default=100): VALUE,
+        vol.Optional("height", default=100): VALUE,
+        vol.Optional("fill", default="#ffffff"): str,
+        vol.Optional("stroke", default="#00000000"): str,
+        vol.Optional("stroke_width", default=0): VALUE,
+        vol.Optional("radius", default=12): VALUE,
+        vol.Optional("points"): [[VALUE]],
+        vol.Optional("start", default=0): VALUE,
+        vol.Optional("end", default=360): VALUE,
+    }
+)
+SHAPES = (
+    "rectangle",
+    "rounded_rectangle",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline",
+    "polygon",
+    "arc",
+)
+
+
+def walk_layers(layers, canvas=None):
+    """Yield each node and its parent coordinate space in draw order."""
+    for layer in layers:
+        yield layer, canvas
+        if "group" in layer:
+            yield from walk_layers(layer["group"]["layers"], layer["group"])
+
+
 LAYER_FIELDS = vol.Schema(
     {
         vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
@@ -60,6 +107,11 @@ LAYER_FIELDS = vol.Schema(
         vol.Optional("frames"): vol.All([str], vol.Length(min=2, max=120)),
         vol.Optional("sequence"): SEQUENCE,
         vol.Optional("icon"): str,
+        vol.Optional("text"): str,
+        vol.Optional("text_style"): TEXT_STYLE,
+        vol.Optional("shape"): vol.In(SHAPES),
+        vol.Optional("shape_style"): SHAPE_STYLE,
+        vol.Optional("group"): dict,
         vol.Optional("icon_style"): ICON_STYLE,
         vol.Optional("variables", default=dict): VARIABLES,
         vol.Optional("conditions", default=list): list,
@@ -74,10 +126,27 @@ LAYER_FIELDS = vol.Schema(
 )
 
 
-def validate_layer(value):
+def validate_layer(value, _depth=0, _active=None, _budget=None):
+    _budget = [0] if _budget is None else _budget
+    _budget[0] += 1
+    if _budget[0] > 128:
+        raise vol.Invalid("Scene exceeds 128 layers including group children")
+    if _depth > 8:
+        raise vol.Invalid("Groups exceed 8 nesting levels")
+    _active = set() if _active is None else _active
+    if id(value) in _active:
+        raise vol.Invalid("Circular group alias")
     layer = LAYER_FIELDS(value)
-    if sum(key in layer for key in ("source", "icon", "frames")) != 1:
-        raise vol.Invalid("Each layer needs exactly one of source, icon or frames")
+    if (
+        sum(
+            key in layer
+            for key in ("source", "icon", "frames", "text", "shape", "group")
+        )
+        != 1
+    ):
+        raise vol.Invalid(
+            "Each layer needs exactly one of source, icon, frames, text, shape or group"
+        )
     if "sequence" in layer and "frames" not in layer:
         raise vol.Invalid("sequence settings require a frames layer")
     if "frames" in layer:
@@ -89,14 +158,36 @@ def validate_layer(value):
         raise vol.Invalid("icon_style can only be used with an icon layer")
     if "icon" in layer:
         layer.setdefault("icon_style", ICON_STYLE({}))
-    layer["layout"].setdefault("width", "auto" if "icon" in layer else "100%")
+    for content, schema in (("text", TEXT_STYLE), ("shape", SHAPE_STYLE)):
+        style = f"{content}_style"
+        if style in layer and content not in layer:
+            raise vol.Invalid(f"{style} requires a {content} layer")
+        if content in layer:
+            layer.setdefault(style, schema({}))
+    if "group" in layer:
+        group = vol.Schema(
+            {
+                vol.Required("width"): dimension,
+                vol.Required("height"): dimension,
+                vol.Required("layers"): list,
+            }
+        )(layer["group"])
+        if group["width"] * group["height"] > MAX_PIXELS:
+            raise vol.Invalid("Group exceeds 16 megapixels")
+        _active.add(id(value))
+        group["layers"] = validate_layers(group["layers"], _depth + 1, _active, _budget)
+        _active.remove(id(value))
+        layer["group"] = group
+    native = any(key in layer for key in ("icon", "text", "shape", "group"))
+    layer["layout"].setdefault("width", "auto" if native else "100%")
     return layer
 
 
-def validate_layers(value):
+def validate_layers(value, _depth=0, _active=None, _budget=None):
     """Concatenate explicit single-layer/list includes in order, without deep merges."""
     if not isinstance(value, list):
         raise vol.Invalid("layers must be a list of layer mappings or included lists")
+    _budget = [0] if _budget is None else _budget
     result, active, visited = [], set(), 0
 
     def visit(items, depth):
@@ -114,7 +205,7 @@ def validate_layers(value):
                 if isinstance(item, list):
                     visit(item, depth + 1)
                 else:
-                    result.append(validate_layer(item))
+                    result.append(validate_layer(item, _depth, _active, _budget))
                     if len(result) > 128:
                         raise vol.Invalid("Scene exceeds 128 layers")
         finally:
@@ -166,22 +257,25 @@ def load_scene(root: Path, name: str) -> dict:
         raise ValueError("Scene version must be integer 1")
     if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:
         raise ValueError("Canvas exceeds 16 megapixels")
-    if any(is_dynamic(layer) for layer in scene["layers"]) and "animation" not in scene:
+    all_layers = [layer for layer, _ in walk_layers(scene["layers"])]
+    if len(all_layers) > 128:
+        raise ValueError("Scene exceeds 128 layers including group children")
+    if any(is_dynamic(layer) for layer in all_layers) and "animation" not in scene:
         raise ValueError(
             "Animated tracks and picture sequences require scene animation settings"
         )
     if (
         sum(
             len(layer.get("frames", [])) or int("source" in layer)
-            for layer in scene["layers"]
+            for layer in all_layers
         )
         > 256
     ):
         raise ValueError("Scene exceeds 256 source image references")
-    for layer in scene["layers"]:
+    for layer in all_layers:
         if "frames" in layer:
             sequence_indices(layer, durations(scene["animation"]))
-    ids = [layer["id"] for layer in scene["layers"]]
+    ids = [layer["id"] for layer in all_layers]
     if len(ids) != len(set(ids)):
         raise ValueError("Layer IDs must be unique")
     return scene

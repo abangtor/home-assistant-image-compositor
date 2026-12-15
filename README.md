@@ -15,6 +15,9 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   animated WebP image output and looping camera frames, without per-viewer rendering.
 - Offline MDI icon badges with dynamic glyphs, colors, backgrounds, borders,
   rotation and independent glyph/background opacity.
+- Templated multiline text with local fonts; rectangles, rounded rectangles,
+  circles, ellipses, lines, polylines, polygons and arcs for bars/rings.
+- Local static SVG rasterization and nested isolated groups with shared transforms.
 - CSS-compatible hue rotation (degrees) and saturation multiplier.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
@@ -29,7 +32,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.7.2 is an early functional release.** Backend behavior is tested in the isolated
+**0.8.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -55,8 +58,8 @@ Manual installation: copy `custom_components/image_compositor` into
 
 Place images under `/config/www/floorplan/` to use `/local/floorplan/...` sources,
 or use paths relative to the scene YAML. Local means **inside your HA server**,
-not the browser's filesystem. No external URLs, arbitrary SVGs, animated source
-files, JS or CSS. Generated animation tracks are supported (see below).
+not the browser's filesystem. Local static SVGs use a restricted safe subset;
+no external URLs, animated source containers, JS or CSS. Generated animation tracks are supported (see below).
 Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not supported.
 
 ## Configuration reference
@@ -69,6 +72,7 @@ Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not suppor
 | PNG/JPEG/WebP encoding and animation overrides | [Encoding controls](docs/configuration.md#encoding-controls) · [Actual output formats](docs/configuration.md#output-format-rules) |
 | Scene YAML and image layers | [Root/canvas](docs/configuration.md#scene-root-and-canvas) · [Layers](docs/configuration.md#layers) · [Layout](docs/configuration.md#layer-layout) |
 | Icon backgrounds, borders, colors and opacity | [Every icon-style field](docs/configuration.md#icon-style) |
+| Text, drawing, SVG and groups | [Guide and runnable demo](docs/drawing.md) · [Option tables](docs/configuration.md#text-layers) |
 | Animation and PNG picture sequences | [Timeline](docs/configuration.md#animation-timeline) · [Tracks](docs/configuration.md#animation-tracks) · [Sequence controls](docs/configuration.md#picture-sequence-settings) |
 | Templates, conditions and file composition | [Template scope](docs/configuration.md#variables-conditions-and-template-scope) · [Includes/merges](docs/configuration.md#includes-and-merge-rules) |
 | Management and troubleshooting | [Buttons/actions](docs/configuration.md#buttons-and-actions) · [Attributes](docs/configuration.md#read-only-entity-attributes) · [Diagnostics](docs/configuration.md#diagnostics) · [Resource limits](docs/configuration.md#resource-limits) |

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.7.2**.
+This reference describes **all integration-owned configuration fields in 0.8.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -16,6 +16,10 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 - [Layers](#layers)
 - [Layer layout](#layer-layout)
 - [Icon style](#icon-style)
+- [Text layers](#text-layers)
+- [Basic drawing](#basic-drawing)
+- [SVG sources](#svg-sources)
+- [Groups](#groups)
 - [Animation timeline](#animation-timeline)
 - [Animation tracks](#animation-tracks)
 - [Picture sequence settings](#picture-sequence-settings)
@@ -36,7 +40,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 | Add integration / entry **⋮ → Reconfigure** | Scene name, YAML file, output checkboxes. | Validate and confirm the scene; reconfiguration reloads the entry. |
 | Entry **Configure** | Output checkboxes, output resolutions, timing, availability, encoding. | Finish both screens; saved options reload the entry automatically. |
 | Scene YAML under `/config/` | Canvas, variables, conditions, layers, icon styling, timeline, tracks and sequences. | **Reload scene** button or `image_compositor.reload`. |
-| Source PNG/JPEG/WebP files | Artwork and picture-sequence inputs. | Periodic refresh, relevant state refresh, or **Render now**. No YAML reload is needed if paths are unchanged. |
+| Source PNG/JPEG/WebP/SVG and font files | Artwork and picture-sequence inputs. | Periodic refresh, relevant state refresh, or **Render now**. No YAML reload is needed if paths are unchanged. |
 | Dashboard card | Entity reference, `camera_view`, visibility, tap/navigation overlays. | Save the dashboard. These are **not** scene fields. |
 | Integration Python code | Updates installed through HACS/manual installation. | Restart HA. Reload scene rereads YAML, not Python code. |
 
@@ -147,7 +151,7 @@ These fields belong in the scene YAML.
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
 | `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence, even if its condition is currently false. A timeline alone does not create animated image output. |
-| `layers` | Ordered list | **Required** | No | `0–128` layers, drawn bottom to top. Empty is valid and renders only the background. IDs must be unique across the complete expanded scene, including inactive layers. |
+| `layers` | Ordered list | **Required** | No | `0–128` total nodes including groups/children, drawn bottom to top. Empty is valid and renders only the background. IDs must be unique across the complete expanded scene, including inactive layers. |
 
 Do not move output-specific resolution into this mapping. For example,
 `canvas: {width: 1038, height: 584}` fixes the coordinate system; Configure can
@@ -156,17 +160,22 @@ then deliver a smaller camera image without changing the scene layout.
 ## Layers
 
 Each row below is a field inside one `layers` item. **Exactly one** of `source`,
-`icon`, or `frames` must be present on that item.
+`icon`, `frames`, `text`, `shape`, or `group` must be present on that item.
 
 | Option | Type | Default | Templated? | Meaning / restrictions |
 | --- | --- | --- | --- | --- |
 | `layers[].id` | String | **Required** | No | Unique, nonempty identifier, 1–128 characters. It is a layer identifier, not an HA entity ID. |
-| `layers[].source` | Local path | None | Yes | One static PNG/JPEG/WebP file. `/local/a.png` means `/config/www/a.png`; other relative paths start at the **main scene file's** directory. No remote URLs, absolute paths other than `/local/`, queries or fragments. Animated containers are rejected. |
+| `layers[].source` | Local path | None | Yes | One static PNG/JPEG/WebP or safe-subset SVG file. `/local/a.png` means `/config/www/a.png`; other relative paths start at the **main scene file's** directory. No remote URLs, absolute paths other than `/local/`, queries or fragments. Animated containers are rejected. |
 | `layers[].icon` | `mdi:` name | None | Yes | Bundled MDI 7.4.47 icon, e.g. `mdi:fan`. No remote/custom icon packs; unknown names fail rendering. |
 | `layers[].frames` | List of 2–120 local paths | None | Individual paths | Ordered static picture sequence. Same path rules as `source`; pictures must share EXIF-oriented dimensions. The list itself is not a Jinja expression. Requires a root timeline. |
 | `layers[].sequence` | Mapping | See sequence defaults | No | Valid **only** with `frames`; mode, reverse, per-picture holds and sampling guard. |
 | `layers[].icon_style` | Mapping | See icon defaults | Individual values | Valid **only** with `icon`; use actual style keys below, not arbitrary CSS. |
-| `layers[].variables` | Mapping | `{}` | Scalar values only | Layer-local values evaluated over the scene variables; local names shadow scene names. Do not propagate to sibling layers. Evaluated **before** that layer's conditions. |
+| `layers[].text` | String | None | Yes | Multiline text content; native numeric template results are converted to text. See text limits below. |
+| `layers[].text_style` | Mapping | See text defaults | Selected values | Only with `text`. |
+| `layers[].shape` | Enum | None | No | `rectangle`, `rounded_rectangle`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `arc`. |
+| `layers[].shape_style` | Mapping | See drawing defaults | Numeric/color values | Only with `shape`. Numeric local geometry, not CSS. |
+| `layers[].group` | Mapping | None | No | Local canvas and child list; see groups. |
+| `layers[].variables` | Mapping | `{}` | Scalar values only | Layer-local values evaluated over scene/parent-group variables; local names shadow scene names. Propagate to group children, not siblings. Evaluated **before** that layer's conditions. |
 | `layers[].conditions` | HA condition list | `[]` | HA condition rules | Implicit AND; all must pass for the layer to render. Use native HA condition syntax (`entity_id`, not Lovelace `entity`). Content/source fields resolve only after conditions pass. |
 | `layers[].opacity` | Number | `1` | Yes | `0–1` for the **complete** layer. Multiplies original per-pixel alpha, including glyph/background/border on icons. `0.5`, not `50%`. |
 | `layers[].rotation` | Degrees | `0` | Yes | Clockwise rotation of the **whole** layer after sizing; normalized modulo 360. Fixed footprint, so corners can clip. Use transparent padding in artwork. |
@@ -174,7 +183,7 @@ Each row below is a field inside one `layers` item. **Exactly one** of `source`,
 | `layers[].saturation` | Multiplier | `1` | Yes | `0–100`; `0` is grayscale, `1` unchanged, `2` double saturation. Not a percentage string. Does not change alpha. |
 | `layers[].blend_mode` | Enum | `normal` | No | `normal`, `lighten`, `screen`, `multiply`, `add`; see below. |
 | `layers[].layout` | Mapping | See layout defaults | Position/width values | Position and width in the native canvas coordinate space. |
-| `layers[].animate` | Mapping of tracks | Absent | Endpoints only | Overrides selected layer/layout properties over the root timeline. Can be combined with `source`, `icon` **or** `frames`. Only the seven properties below are valid. |
+| `layers[].animate` | Mapping of tracks | Absent | Endpoints only | Overrides selected layer/layout properties over the root timeline. Works with every content type, including groups and their children. Only the seven properties below are valid. |
 
 | `blend_mode` value | RGB blend before source-over alpha composition |
 | --- | --- |
@@ -194,9 +203,9 @@ content; use conditions to skip a layer entirely.
 
 | Option | Type | Default | Templated? | Meaning / restrictions |
 | --- | --- | --- | --- | --- |
-| `layers[].layout.left` | Pixels or percentage string | `50%` | Yes | Horizontal anchor position; percentages use canvas width. Negative/out-of-canvas coordinates are allowed and clipped. |
-| `layers[].layout.top` | Pixels or percentage string | `50%` | Yes | Vertical anchor position; percentages use canvas height. |
-| `layers[].layout.width` | Pixels, percentage string or `auto` | Images/sequences: `100%`; icons: `auto` | Yes | Percentages use **canvas width**, not source width. Height follows source aspect ratio. `auto` preserves native raster/badge size. Resolved width must round to ≥1 and be ≤4096; resized height ≤4096 and area ≤16 MP. |
+| `layers[].layout.left` | Pixels or percentage string | `50%` | Yes | Horizontal anchor position; percentages use parent canvas width. Negative/out-of-canvas coordinates are allowed and clipped. |
+| `layers[].layout.top` | Pixels or percentage string | `50%` | Yes | Vertical anchor position; percentages use parent canvas height. |
+| `layers[].layout.width` | Pixels, percentage string or `auto` | Images/SVG/sequences: `100%`; icons/text/shapes/groups: `auto` | Yes | Percentages use **parent canvas width** (the group canvas for a child), not source width. Height follows source aspect ratio. `auto` preserves native raster/badge size. Resolved width must round to ≥1 and be ≤4096; resized height ≤4096 and area ≤16 MP. |
 | `layers[].layout.anchor` | Enum | `center` | No | `center`: `left`/`top` locate the layer's center. `top_left`: they locate its upper-left corner. |
 
 Pixels are plain numbers (`120`), percentages are strings (`'25%'`). Do not use
@@ -226,6 +235,100 @@ The square badge side is rounded glyph size + twice rounded padding.
 Colors are strings, not HA RGB lists. Quote hex colors in YAML. `color: '#ffcc0080'`, glyph `opacity: 0.5` and outer
 layer `opacity: 0.5` multiply together; they do not override each other. Styling
 fields are still validated even if a shape makes some of them visually irrelevant.
+
+## Text layers
+
+Set `text`, optionally `text_style`. Default layout width is `auto`. Sizes are
+native scene pixels before layer/group/output scaling. See [examples](drawing.md).
+
+| Option inside `text_style` | Type | Default | Templated? | Meaning / limits |
+| --- | --- | --- | --- | --- |
+| `size` | Number, pixels | `24` | Yes | Rounded integer `1–512`. |
+| `color` | Color string | `#ffffff` | Yes | Named Pillow/CSS color, `#RRGGBB` or `#RRGGBBAA`; no CSS variables. |
+| `font` | Local TTF/OTF path | Built-in Pillow font | Yes | Same confinement/path rules as sources; ≤8 MiB. Default font supports basic Latin. Supply your own font for other scripts/glyphs. Font file stats invalidate cached output. |
+| `padding` | Number, pixels | `0` | Yes | `0–256`, around the measured text bounds. |
+| `spacing` | Number, pixels | `4` | Yes | `0–256`, extra spacing between explicit lines. |
+| `align` | Enum | `left` | No | `left`, `center`, `right`; relative to the longest line, not to the scene. |
+| `stroke_width` | Number, pixels | `0` | Yes | `0–32`; outline thickness. |
+| `stroke_color` | Color string | `#000000` | Yes | Outline color. |
+| `background` | Color string | `#00000000` | Yes | Rectangular background behind the auto-sized text box, including padding. |
+
+Maximum 4096 characters, 129 lines, 4096 pixels per axis and 16 MP after measuring.
+Explicit newlines are supported; automatic wrapping/ellipsis, HTML and Markdown
+are not. Font character coverage/shaping depends on the chosen font and Pillow.
+Text/glyph alpha multiplies the ordinary layer/group `opacity`.
+
+## Basic drawing
+
+Set `shape`, optionally `shape_style`. All eight shapes share this strict schema;
+only applicable fields affect each shape. Default layout width is `auto`.
+Shapes use a fixed transparent local box. Out-of-box geometry clips; resizing
+that box through `layout.width` also scales strokes. See the [progress demo](drawing.md).
+
+| Option inside `shape_style` | Type | Default | Templated? | Meaning / limits |
+| --- | --- | --- | --- | --- |
+| `width` | Number, local pixels | `100` | Yes | `0–4096`, rounded. Box width, **not** a percentage. Zero returns a transparent layer for empty progress bars. |
+| `height` | Number, local pixels | `100` | Yes | `0–4096`, rounded. Width × height ≤16 MP. Zero returns transparent. |
+| `fill` | Color string | `#ffffff` | Yes | Interior of rectangles, ellipses/circles and polygons. Ignored for lines/arcs. Supports alpha. |
+| `stroke` | Color string | `#00000000` | Yes | Border/line/arc color. Needs nonzero `stroke_width` to be visible. |
+| `stroke_width` | Number, pixels | `0` | Yes | `0–min(width,height)`, rounded. Rectangle/ellipse borders stay inside the local box; arc bounds are inset for the stroke. |
+| `radius` | Number, pixels | `12` | Yes | `0–4096`. Corner radius for `rounded_rectangle`, naturally clamped to the box. |
+| `points` | List of `[x,y]` pairs | Absent | Each coordinate | `2–1024` pairs; x in `0–width`, y in `0–height`. Required for `polyline` and `polygon`; polygon needs ≥3 points. Optional for `line`, which otherwise connects the upper-left/lower-right corners. The whole list is not a template. |
+| `start` | Number, degrees | `0` | Yes | Arc start: 0 at three o'clock, increasing clockwise. Use -90 for twelve o'clock. |
+| `end` | Number, degrees | `360` | Yes | Arc end angle; 360-degree sweep gives a full ring. Ignored for other shapes. |
+
+`circle` requires equal width and height; use `ellipse` for unequal dimensions.
+Line/polyline joints are curved. Small shapes (≤512 per side) are supersampled
+4× for smooth edges. Shapes support ordinary layer opacity, color filters, blend
+modes and the existing animation tracks; geometry/style fields themselves are
+state-templated, **not additional animation-track names**.
+
+## SVG sources
+
+SVG uses the existing `source` key, not an `svg` or `svg_style` mapping. Files must
+end in `.svg` and be UTF-8 XML with the standard SVG namespace. No new scene options.
+
+| Input / behavior | Requirement |
+| --- | --- |
+| Path | Existing local source confinement; no URLs or external files. |
+| Intrinsic geometry | Positive finite `viewBox` width/height, or numeric/`px` root width and height; ≤16384 per intrinsic axis. Root viewport is normalized before rasterizing. |
+| Raster size | Requested `layout.width`, or largest animated-width endpoint; `auto` uses intrinsic width. Aspect ratio preserved; ≤4096 per raster axis and ≤16 MP. |
+| XML budgets | ≤2 MiB, ≤10000 elements, ≤32 nesting levels. |
+| Supported graphics | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `title`, `desc`; presentation attributes, transforms, alpha and `url(#id)` references. |
+| Rejected graphics/resources | Scripts/events, CSS/styles, filters, images, `<use>`, foreign objects, text/fonts, animation elements, external references, DTD/entities and processing instructions other than an initial XML declaration. Comments are allowed. |
+| Backend | Pinned `resvg-py` wheel; system-font loading disabled, no browser/Cairo requirement. |
+| Cache | Complete outputs reused for unchanged scene/source metadata; duplicate path+size rasterizes once per render. Render now forces rebuilding. |
+| Animation | Existing tracks animate the whole rasterized layer. No internal element-ID targeting, CSS/SMIL execution or path morphing. |
+
+Export **plain SVG with presentation attributes**. Convert SVG text to paths or
+use a separate compositor text layer. See [SVG examples and restrictions](drawing.md#svg).
+MDI `icon` layers continue to use the bundled font.
+
+## Groups
+
+A group is one content type with an isolated transparent local canvas.
+Common layer fields apply to the completed canvas once, after compositing its
+children; child blend modes only see that group's earlier children.
+
+| Option inside `group` | Type | Default | Templated? | Meaning / limits |
+| --- | --- | --- | --- | --- |
+| `width` | Integer pixels | **Required** | No | Local canvas width `1–4096`; area ≤16 MP. |
+| `height` | Integer pixels | **Required** | No | Local canvas height `1–4096`. |
+| `layers` | Layer list | **Required** | No | Same content types/options, including includes and nested groups. Empty is valid. Drawn bottom to top. |
+
+Children's percentage coordinates/width and animation endpoints resolve against
+the **group** dimensions. Child pixels outside the group clip. Parent group layout
+then places/scales it within the outer canvas. Group rotation retains a fixed
+footprint, so leave padding when rotating. Default group `layout.width` is `auto`.
+
+Up to eight group levels; **128 total nodes**, groups and children combined.
+IDs must be unique across all groups. Group variables inherit and extend the
+parent scope; children may override them without affecting siblings. Conditions
+on a parent hide its entire subtree. Conditions/variables are inspected recursively
+for dependency discovery; hidden content templates are not evaluated. Group and
+child tracks share the root animation timeline; static group contents are cached
+across frames. Every local canvas, child raster and animated pass contributes to
+existing source/resized/work budgets. See the [complete group example](drawing.md#groups).
 
 ## Animation timeline
 
@@ -483,7 +586,10 @@ Individual values can be valid while their combined scene exceeds a budget.
 | --- | --- | --- |
 | Canvas side / output side / resized layer side | 4096 pixels | Both axes; inferred output dimensions and animated widths count. |
 | Canvas / output / individual native source / resized layer | 16 MP each | A native source is area-limited; it need not have sides ≤4096 if explicitly resized to a supported layer size. |
-| Layer count | 128 | Complete expanded scene, including inactive layers. |
+| Layer count | 128 | Complete expanded scene, including groups, children and inactive layers. |
+| Group nesting | 8 | Local group canvases each fit 4096 per axis and 16 MP. |
+| SVG XML | 2 MiB / 10000 elements / 32 levels | Static safe subset only; raster fits normal image budgets. |
+| Text length / font file | 4096 characters / 129 lines / 8 MiB font | Text box ≤4096 per axis and ≤16 MP. |
 | Layer ID length | 1–128 characters | IDs must be globally unique in the scene. |
 | Picture references per sequence | 2–120 | Ordered list positions, not unique paths. |
 | Source references per scene | 256 | Configured `source` items + all configured `frames` positions. Icons do not count; duplicate paths still count structurally. |
@@ -494,7 +600,7 @@ Individual values can be valid while their combined scene exceeds a budget.
 | Output samples per clip | 2–120 | `ceil(duration × fps)`. |
 | Native canvas × output sample count | 64 MP | Independent of output downscaling. |
 | Sum of distinct output-size areas × sample count | 64 MP | Equal image/camera sizes count once here. Still separate from native-canvas budget. |
-| Repeated suffix-layer work | 256 MP | Per-sample layer areas after the first dynamic layer, using largest animated width. Static prefix is composited once. |
+| Animation layer work | 256 MP | Conservative sum of suffix-layer/group/child areas × samples after the first dynamic root layer, using largest animated widths. Includes local group canvases. Static prefix and static group contents are still composited once. |
 | Encoded animation cache | 64 MiB | Animated WebP + camera JPEG frames; snapshot does not require a second copy. Encoding/decoded working memory can be much larger. |
 | Native icon glyph / padding | 1–512 px / 0–256 px | Badge side ≤1024 before later layout scaling. Anti-alias buffers are larger internally. |
 | YAML bytes | 1 MiB per document, 4 MiB per load | Main file plus includes. |
@@ -512,12 +618,12 @@ but stream traffic scales with the number of connected clients.
 | Do not use | Use instead / explanation |
 | --- | --- |
 | Root UI keys such as `output_format`, `entity_types`, `image_width` | Configure the integration entry; they are not scene-schema keys. |
-| Lovelace `type`, `elements`, `image`, `state_image`, `style` | Native scene `layers` with `source`, `icon`, or `frames`. Convert state-image maps into source-path templates/conditions. |
+| Lovelace `type`, `elements`, `image`, `state_image`, `style` | Native scene `layers` with one content type. Convert state-image maps into source-path templates/conditions. |
 | Layer `entity` / `entity_id` | Entity IDs belong inside native conditions or template calls; there is no automatic layer entity binding. |
 | Lovelace condition `entity`, `state_not` | Backend `entity_id` and native `condition: not` nesting. |
 | `filter`, `mix-blend-mode`, `hue-rotate(...)`, `${...}` | `hue`, `saturation`, `opacity`, `blend_mode` and HA Jinja. No CSS/JS interpreter or C++ Inja engine. |
 | Layer `height`, `scale`, arbitrary CSS `transform` | Aspect-preserving `layout.width`, whole-layer `rotation`, and final output width/height settings. |
-| `var(--theme-color)` / arbitrary SVG paths / remote icon names | Literal/templated valid colors and bundled `mdi:` names. |
+| `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` names, or a local `.svg` source. |
 | Animated GIF/APNG/WebP as one `source` | List static files under `frames`, or use transform tracks. Decoding animated containers and exporting GIF/APNG are not implemented. |
 | Arbitrary keyframes, custom easing, per-frame Jinja, automatic crossfades | Only documented from/to tracks and discrete picture sequences are supported. |
 | Scene tap actions/navigation/visibility | Dashboard overlays/card visibility. Rendered pixels do not become interactive buttons. |
@@ -525,7 +631,8 @@ but stream traffic scales with the number of connected clients.
 
 ## Complete scene example
 
-All three content types can coexist. This example requires the referenced local
+All six content types can coexist; this example demonstrates the original three.
+For text/shapes/SVG/groups, use the [drawing demo](../examples/drawing-and-groups.yaml). This example requires the referenced local
 artwork; it is schema/template-valid, not a promise those files exist on your HA.
 For a demo with provided PNG assets, copy the [picture-sequence example](../examples/picture-sequence/).
 

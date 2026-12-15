@@ -130,7 +130,7 @@ works when that included file contains a list of paths.
 
 ## Assets, limits and diagnostics
 
-- Each layer has exactly one of **`source`**, **`icon`**, or **`frames`**.
+- Each layer has exactly one content type: `source`, `icon`, `frames`, `text`, `shape` or `group`.
 - A sequence contains **2–120** source references; the entire scene is limited to
   **256** source references, including single-image layers. Repeated paths count
   toward this structural limit but are statted/decoded only once per render.

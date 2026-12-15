@@ -38,6 +38,7 @@ from .const import (
 from .coordinator import async_prepare_scene
 from .outputs import output_options, selected_outputs
 from .renderer import output_size
+from .scene import walk_layers
 
 
 def normalize_scene_file(value: str) -> str:
@@ -163,7 +164,7 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             "sequence_frames": str(
                                 sum(
                                     len(layer.get("frames", []))
-                                    for layer in scene["layers"]
+                                    for layer, _ in walk_layers(scene["layers"])
                                 )
                             ),
                             "outputs": " + ".join(outputs),
@@ -171,7 +172,7 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             "scene_file": path,
                             "width": str(scene["canvas"]["width"]),
                             "height": str(scene["canvas"]["height"]),
-                            "layers": str(len(scene["layers"])),
+                            "layers": str(sum(1 for _ in walk_layers(scene["layers"]))),
                         }
                         self._reconfigure_entry = entry
                         return await self.async_step_confirm()

@@ -20,8 +20,10 @@ from .animation import (
     sequence_indices,
 )
 from .const import CONTENT_TYPES
+from .drawing import render_shape, render_text
 from .icons import render_icon
-from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number
+from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number, walk_layers
+from .svg import render_svg, svg_size
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,8 +157,22 @@ class SceneRenderer:
         prepared, stats = [], {}
         total_bytes = 0
         references = 0
-        for layer in scene["layers"]:
+        all_layers = list(walk_layers(scene["layers"], scene["canvas"]))
+        for layer, parent_canvas in all_layers:
             paths = []
+            font = layer.get("text_style", {}).get("font")
+            if font:
+                font_path = asset_path(self.root, self.directory, font)
+                stat = font_path.stat()
+                if stat.st_size > 8 * 1024 * 1024:
+                    raise ValueError("Text font exceeds 8 MiB")
+                if font_path not in stats:
+                    total_bytes += stat.st_size
+                    stats[font_path] = (
+                        stat.st_mtime_ns,
+                        stat.st_ctime_ns,
+                        stat.st_size,
+                    )
             for index, source in enumerate(
                 layer.get("frames", [layer["source"]] if "source" in layer else [])
             ):
@@ -178,8 +194,10 @@ class SceneRenderer:
                         )
                     stats[path] = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
                 paths.append((path, *stats[path]))
-            prepared.append((layer, paths))
-        key = repr((scene["canvas"], scene.get("animation"), prepared))
+            prepared.append((layer, paths, parent_canvas))
+        if total_bytes > 128 * 1024 * 1024:
+            raise ValueError("Scene asset byte budget exceeded")
+        key = repr((scene["canvas"], scene.get("animation"), prepared, stats))
         if not force and key == self._key and self._frame is not None:
             return self._frame
         canvas = scene["canvas"]
@@ -216,31 +234,58 @@ class SceneRenderer:
         pixels[:] = ImageColor.getcolor(canvas["background"], "RGBA")
         selections = {
             layer["id"]: sequence_indices(layer, timing)
-            for layer in scene["layers"]
+            for layer, _ in all_layers
             if "frames" in layer
         }
         decoded, image_cache = [], {}
         total_pixels = actual_bytes = 0
-        for layer, paths in prepared:
+        for layer, paths, parent_canvas in prepared:
+            parent_width = parent_canvas["width"]
             images = []
             native_size = None
             for index, item in enumerate(paths or [None]):
                 try:
                     if item is None:
-                        image = render_icon(layer["icon"], layer["icon_style"])
+                        if "icon" in layer:
+                            image = render_icon(layer["icon"], layer["icon_style"])
+                        elif "text" in layer:
+                            image = render_text(
+                                layer["text"],
+                                layer["text_style"],
+                                self.root,
+                                self.directory,
+                            )
+                        elif "shape" in layer:
+                            image = render_shape(layer["shape"], layer["shape_style"])
+                        else:
+                            group = layer["group"]
+                            image = Image.new("RGBA", (group["width"], group["height"]))
                         total_pixels += image.width * image.height
                     else:
                         path = item[0]
-                        if path not in image_cache:
+                        svg_width = None
+                        if path.suffix.lower() == ".svg":
+                            track = layer.get("animate", {}).get("width")
+                            requested = layer["layout"]["width"]
+                            if track:
+                                svg_width = max(
+                                    coordinate(track[k], parent_width)
+                                    for k in ("from", "to")
+                                )
+                            elif requested != "auto":
+                                svg_width = coordinate(requested, parent_width)
+                        cache_key = (path, svg_width)
+                        if cache_key not in image_cache:
                             image, read_bytes = self._load_raster(
                                 path,
                                 128 * 1024 * 1024 - actual_bytes,
                                 128_000_000 - total_pixels,
+                                svg_width,
                             )
-                            image_cache[path] = image
+                            image_cache[cache_key] = image
                             total_pixels += image.width * image.height
                             actual_bytes += read_bytes
-                        image = image_cache[path]
+                        image = image_cache[cache_key]
                     if native_size is not None and image.size != native_size:
                         raise ValueError(
                             "Sequence pictures must have matching dimensions; "
@@ -250,7 +295,7 @@ class SceneRenderer:
                     width_track = layer.get("animate", {}).get("width")
                     requested_width = (
                         max(
-                            coordinate(width_track[key], width)
+                            coordinate(width_track[key], parent_width)
                             for key in ("from", "to")
                         )
                         if width_track
@@ -259,7 +304,7 @@ class SceneRenderer:
                     new_width = (
                         image.width
                         if requested_width == "auto"
-                        else round(coordinate(requested_width, width))
+                        else round(coordinate(requested_width, parent_width))
                     )
                     new_height = max(1, round(image.height * new_width / image.width))
                     if (
@@ -284,21 +329,62 @@ class SceneRenderer:
                     ) from err
             decoded.append((layer, tuple(images)))
         image_cache.clear()  # Release originals already replaced by resized rasters.
+        decoded_by_id = {layer["id"]: images for layer, images in decoded}
+        static_groups = {}
+
+        def draw_node(target, layer, progress=0, frame_index=0):
+            local_canvas = {"width": target.shape[1], "height": target.shape[0]}
+            if "group" in layer:
+                group = layer["group"]
+                image = static_groups.get(layer["id"])
+                if image is None:
+                    group_pixels = np.zeros(
+                        (group["height"], group["width"], 4), dtype=np.uint8
+                    )
+                    for child in group["layers"]:
+                        draw_node(group_pixels, child, progress, frame_index)
+                    image = Image.fromarray(group_pixels)
+                    if not any(is_dynamic(child) for child in group["layers"]):
+                        static_groups[layer["id"]] = image
+            else:
+                selected = (
+                    selections[layer["id"]][frame_index] if "frames" in layer else 0
+                )
+                image = decoded_by_id[layer["id"]][selected]
+            sampled = (
+                sample_layer(layer, progress, local_canvas)
+                if layer.get("animate")
+                else layer
+            )
+            self._compose(target, sampled, image)
+
+        flat_decoded = decoded
+        decoded = scene["layers"]
         # Static prefix is composited once; static layers above animated ones stay
         # in draw order and are recomposited without decoding their assets again.
         split = next(
-            (i for i, (layer, _) in enumerate(decoded) if is_dynamic(layer)),
+            (i for i, layer in enumerate(decoded) if is_dynamic(layer)),
             len(decoded),
         )
         if animation:
             work = 0
-            for layer, images in decoded[split:]:
+            suffix_ids = {node["id"] for node, _ in walk_layers(decoded[split:])}
+            parents = {node["id"]: parent for node, parent in all_layers}
+            for layer, images in flat_decoded:
+                if layer["id"] not in suffix_ids:
+                    continue
                 image = images[0]
-                sample_layer(layer, 0, canvas)
-                sample_layer(layer, 1, canvas)
+                parent = parents[layer["id"]]
+                if "group" in layer:
+                    work += layer["group"]["width"] * layer["group"]["height"]
+                sample_layer(layer, 0, parent)
+                sample_layer(layer, 1, parent)
                 width_track = layer.get("animate", {}).get("width")
                 side = (
-                    max(coordinate(width_track[key], width) for key in ("from", "to"))
+                    max(
+                        coordinate(width_track[key], parent["width"])
+                        for key in ("from", "to")
+                    )
                     if width_track
                     else image.width
                 )
@@ -309,8 +395,15 @@ class SceneRenderer:
                 work += round(side) * max(1, round(side * image.height / image.width))
             if work * len(timing) > 256_000_000:
                 raise ValueError("Animation layer work exceeds 256 megapixels")
-        for layer, images in decoded[:split]:
-            self._compose(pixels, layer, images[0])
+        del flat_decoded
+        for layer, _ in all_layers:
+            if "group" in layer:
+                decoded_by_id.pop(layer["id"], None)  # Blank preflight footprint only.
+        for layer in decoded[:split]:
+            draw_node(pixels, layer)
+        for layer, _ in walk_layers(decoded[:split]):
+            decoded_by_id.pop(layer["id"], None)
+            static_groups.pop(layer["id"], None)
         decoded = decoded[split:]  # Prefix rasters are no longer needed by the clip.
         split = 0
         if not animation:
@@ -348,15 +441,8 @@ class SceneRenderer:
             for i in range(len(timing)):
                 progress = i / (len(timing) if animation["loop"] else len(timing) - 1)
                 frame_pixels = pixels.copy()
-                for layer, images in decoded[split:]:
-                    selected = selections[layer["id"]][i] if "frames" in layer else 0
-                    image = images[selected]
-                    sampled = (
-                        sample_layer(layer, progress, canvas)
-                        if layer.get("animate")
-                        else layer
-                    )
-                    self._compose(frame_pixels, sampled, image)
+                for layer in decoded[split:]:
+                    draw_node(frame_pixels, layer, progress, i)
                 image = Image.fromarray(frame_pixels)
                 resized = {
                     size: image
@@ -408,7 +494,7 @@ class SceneRenderer:
             frame,
             sequence_layers=len(selections),
             sequence_frames=sum(
-                len(layer.get("frames", [])) for layer in scene["layers"]
+                len(layer.get("frames", [])) for layer, _ in all_layers
             ),
             output_sizes=sizes,
         )
@@ -458,7 +544,7 @@ class SceneRenderer:
             layer["blend_mode"],
         )
 
-    def _load_raster(self, path, remaining_bytes, remaining_pixels):
+    def _load_raster(self, path, remaining_bytes, remaining_pixels, svg_width=None):
         """Read each unique static source once, enforcing budgets before decode."""
         limit = min(MAX_FILE_BYTES, remaining_bytes)
         with warnings.catch_warnings():
@@ -469,6 +555,11 @@ class SceneRenderer:
                 raise ValueError(
                     "Image grew beyond the 32 MiB/file or 128 MiB/scene byte budget"
                 )
+            if path.suffix.lower() == ".svg":
+                markup, width, height = svg_size(raw, svg_width)
+                if width * height > remaining_pixels:
+                    raise ValueError("SVG exceeds remaining source pixel budget")
+                return render_svg(markup, width, height), len(raw)
             with Image.open(BytesIO(raw)) as opened:
                 if opened.format not in {"PNG", "JPEG", "WEBP"} or getattr(
                     opened, "is_animated", False

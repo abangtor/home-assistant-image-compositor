@@ -1,0 +1,65 @@
+# Keep svg-blades.svg beside this scene. Replace sensor.demo_progress as needed.
+version: 1
+canvas: {width: 480, height: 240, background: '#18212b'}
+variables:
+  progress: "{{ [0, [100, states('sensor.demo_progress') | float(25)] | min] | max }}"
+animation: {duration: 2, fps: 12}
+layers:
+  - id: room_badge
+    group:
+      width: 210
+      height: 160
+      layers:
+        - id: badge_background
+          shape: rounded_rectangle
+          shape_style:
+            width: 210
+            height: 160
+            radius: 20
+            fill: '#293847'
+        - id: room_label
+          text: "Office\n{{ progress | round(0) | int }}%"
+          text_style: {size: 22, color: '#ffffff', align: center}
+          layout: {top: 55}
+        - id: bar_track
+          shape: rectangle
+          shape_style: {width: 170, height: 10, fill: '#46576a'}
+          layout: {left: 20, top: 110, anchor: top_left}
+        - id: bar_value
+          shape: rectangle
+          shape_style:
+            width: '{{ 170 * progress / 100 }}'
+            height: 10
+            fill: '#22ccaa'
+          layout: {left: 20, top: 110, anchor: top_left}
+    layout: {left: '25%', top: '50%'}
+  - id: progress_ring
+    group:
+      width: 160
+      height: 160
+      layers:
+        - id: ring_track
+          shape: arc
+          shape_style:
+            width: 150
+            height: 150
+            stroke: '#46576a'
+            stroke_width: 8
+        - id: ring_value
+          shape: arc
+          conditions:
+            - condition: template
+              value_template: '{{ progress > 0 }}'
+          shape_style:
+            width: 150
+            height: 150
+            stroke: '#22ccaa'
+            stroke_width: 8
+            start: -90
+            end: '{{ -90 + 360 * progress / 100 }}'
+        - id: svg_blades
+          source: svg-blades.svg
+          layout: {width: 48}
+          animate:
+            rotation: {from: 0, to: 360}
+    layout: {left: '75%', top: '50%'}

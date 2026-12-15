@@ -7,3 +7,6 @@ pycares<5
 
 # Core camera platform requirement for camera-mode lifecycle checks.
 PyTurboJPEG==1.8.0
+
+# Static SVG worker backend, matching the integration requirement.
+resvg-py==0.5.0

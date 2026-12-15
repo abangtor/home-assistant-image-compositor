@@ -35,7 +35,7 @@ from .const import (
 from .dependencies import SceneDependencies, condition_dependencies
 from .outputs import selected_outputs
 from .renderer import RenderedFrame, SceneRenderer
-from .scene import load_scene, scene_path
+from .scene import load_scene, scene_path, walk_layers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,24 +47,28 @@ async def async_prepare_scene(hass, name):
     path = await hass.async_add_executor_job(scene_path, root, name)
     checks = []
     values = list(scene["variables"].values())
-    for layer in scene["layers"]:
+    for layer, _ in walk_layers(scene["layers"]):
         configs = cv.CONDITIONS_SCHEMA(layer["conditions"])
         configs = await condition.async_validate_conditions_config(hass, configs)
         checks.append(
             [await condition.async_from_config(hass, item) for item in configs]
         )
         layer["conditions"] = configs
+
+        def collect(value):
+            if isinstance(value, dict):
+                for item in value.values():
+                    collect(item)
+            elif isinstance(value, list):
+                for item in value:
+                    collect(item)
+            else:
+                values.append(value)
+
         values.extend(layer["variables"].values())
-        values.extend(
-            layer[key]
-            for key in ("source", "icon", "hue", "saturation", "opacity", "rotation")
-            if key in layer
-        )
-        values.extend(layer.get("frames", []))
-        values.extend(layer.get("icon_style", {}).values())
-        values.extend(layer["layout"].values())
-        for track in layer.get("animate", {}).values():
-            values.extend((track["from"], track["to"]))
+        for key, value in layer.items():
+            if key not in ("group", "conditions", "variables", "id"):
+                collect(value)
     for value in values:
         if isinstance(value, str) and is_template_string(value):
             Template(value, hass).ensure_valid()
@@ -260,7 +264,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._static_dependencies = SceneDependencies()
         self._static_dependencies.entities.update(scene["watch_entities"])
         self._condition_templates = []
-        for layer in scene["layers"]:
+        for layer, _ in walk_layers(scene["layers"]):
             deps, templates = condition_dependencies(layer["conditions"])
             self._static_dependencies.entities.update(deps.entities)
             self._static_dependencies.all_states |= deps.all_states
@@ -298,64 +302,56 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     self._collecting = None
                     return self.data  # Keep last-good bytes, but do not serve them.
                 variables = self._variables(self.scene["variables"], {})
-                layers = []
-                for layer, checks, templates in zip(
-                    self.scene["layers"],
-                    self._checks,
-                    self._condition_templates,
-                    strict=True,
-                ):
-                    local = self._variables(layer["variables"], variables)
-                    # Inspect every condition branch for dependencies, even if
-                    # native and/or checks short-circuit before reaching it.
-                    for template in templates:
-                        info = template.async_render_to_info(local)
-                        self._collecting.add_render(info)
-                    if any(check(self.hass, local) is False for check in checks):
-                        continue
-                    resolved = {
-                        key: self._render_value(layer[key], local)
-                        for key in (
-                            "opacity",
-                            "rotation",
-                            "hue",
-                            "saturation",
-                            "blend_mode",
-                        )
-                    }
-                    content_key = next(
-                        key for key in ("icon", "source", "frames") if key in layer
+                checks_by_id = {
+                    layer["id"]: (checks, templates)
+                    for (layer, _), checks, templates in zip(
+                        walk_layers(self.scene["layers"]),
+                        self._checks,
+                        self._condition_templates,
+                        strict=True,
                     )
-                    if content_key == "frames":
-                        resolved["frames"] = [
-                            self._render_value(value, local)
-                            for value in layer["frames"]
-                        ]
-                        resolved["sequence"] = layer["sequence"]
-                    else:
-                        resolved[content_key] = self._render_value(
-                            layer[content_key], local
+                }
+
+                def resolve_value(value, local):
+                    if isinstance(value, dict):
+                        return {
+                            key: resolve_value(item, local)
+                            for key, item in value.items()
+                        }
+                    if isinstance(value, list):
+                        return [resolve_value(item, local) for item in value]
+                    return self._render_value(value, local)
+
+                def resolve_layers(nodes, parent, parent_visible=True):
+                    result = []
+                    for layer in nodes:
+                        local = self._variables(layer["variables"], parent)
+                        checks, templates = checks_by_id[layer["id"]]
+                        for template in templates:
+                            info = template.async_render_to_info(local)
+                            self._collecting.add_render(info)
+                        visible = parent_visible and not any(
+                            check(self.hass, local) is False for check in checks
                         )
-                    if content_key == "icon":
-                        resolved["icon_style"] = {
-                            key: self._render_value(value, local)
-                            for key, value in layer["icon_style"].items()
+                        children = None
+                        if "group" in layer:
+                            children = resolve_layers(
+                                layer["group"]["layers"], local, visible
+                            )
+                        if not visible:
+                            continue
+                        resolved = {
+                            key: resolve_value(value, local)
+                            for key, value in layer.items()
+                            if key not in ("variables", "conditions", "group", "id")
                         }
-                    resolved["id"] = layer["id"]
-                    resolved["layout"] = {
-                        key: self._render_value(value, local)
-                        for key, value in layer["layout"].items()
-                    }
-                    if layer.get("animate"):
-                        resolved["animate"] = {
-                            prop: {
-                                **track,
-                                "from": self._render_value(track["from"], local),
-                                "to": self._render_value(track["to"], local),
-                            }
-                            for prop, track in layer["animate"].items()
-                        }
-                    layers.append(resolved)
+                        resolved["id"] = layer["id"]
+                        if children is not None:
+                            resolved["group"] = {**layer["group"], "layers": children}
+                        result.append(resolved)
+                    return result
+
+                layers = resolve_layers(self.scene["layers"], variables)
                 snapshot = {"canvas": self.scene["canvas"], "layers": layers}
                 if "animation" in self.scene:
                     snapshot["animation"] = self.scene["animation"]

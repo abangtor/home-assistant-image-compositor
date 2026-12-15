@@ -1,13 +1,25 @@
 # Changelog
 
-## Unreleased — Documentation
+## 0.8.0 — Text, drawing, SVG and groups
+
+- Add templated multiline text, local TTF/OTF fonts, alignment, padding, background,
+  line spacing and text outlines.
+- Add rectangle, rounded rectangle, circle, ellipse, line, polyline, polygon and arc
+  layers, with templated geometry/colors for generic progress bars and rings.
+- Rasterize local static SVGs at layer resolution with pinned `resvg-py` wheels;
+  enforce a restricted XML subset, file/tree/pixel budgets and no external resources.
+- Add nested isolated local-canvas groups with inherited variables, HA conditions,
+  shared transforms and cached static children; discover dependencies recursively.
+- Count children in summaries/budgets, preserve all original content/animation paths,
+  and add a complete grouped progress/SVG demo and exhaustive option tables.
+
+### Configuration reference improvements
 
 - Add a schema-audited complete option reference with tables for setup/Configure,
   canvas/layers/layout/icons, timeline/tracks/sequences, templates/includes, output
   formats, actions, read-only attributes/diagnostics and every resource budget.
 - Clarify defaults, units, scope, conditional settings and UI/YAML boundaries;
   add a complete multi-content example and reference links from all guides.
-- No runtime behavior or integration version changes.
 
 ## 0.7.2 — Clear stale errors after recovery
 

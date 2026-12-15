@@ -102,7 +102,11 @@ SEQUENCE = vol.Schema(
 
 def is_dynamic(layer):
     """Both transforms and multi-picture layers require a scene timeline."""
-    return bool(layer.get("animate") or layer.get("frames"))
+    return bool(
+        layer.get("animate")
+        or layer.get("frames")
+        or any(is_dynamic(child) for child in layer.get("group", {}).get("layers", []))
+    )
 
 
 def sequence_indices(layer, timing):

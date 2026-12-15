@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.7.2. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.8.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -25,8 +25,9 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
   including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
   `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
   helpers. Conditions are checked after layer variables and before image fields.
-- Each layer has exactly one content field: `source` (local raster path), `icon`
-  (literal/Jinja `mdi:` name), or `frames` (2–120 static raster paths). Sequence
+- Each layer has exactly one content field: `source` (local raster/SVG path), `icon`
+  (literal/Jinja `mdi:` name), `frames` (2–120 static picture paths), `text`,
+  `shape`, or `group`. See [the drawing reference](configuration.md#text-layers). Sequence
   settings include mode/reverse/holds/skip opt-in. `icon_style` is only valid on icon layers.
   Image layer behavior is unchanged.
 - `opacity`: literal/Jinja number 0–1, default 1.
@@ -106,7 +107,8 @@ Scene paths resolve canonically inside `/config`. Relative assets resolve from
 the canonical scene directory and must remain inside `/config`. `/local/foo.png`
 maps to `/config/www/foo.png` and must remain inside `/config/www`, including
 symlink resolution. Absolute asset paths, URL schemes, queries, fragments, NULs
-and backslashes are rejected. No external HTTP, SVG, animated files or execution.
+and backslashes are rejected. No external HTTP, animated source containers or execution. Static SVG files use
+a restricted, bounded subset with no resource loading.
 Use plain local filenames without old browser `?version=` cache busters.
 
 Limits: YAML 1 MiB per document/4 MiB per expanded load, 128 layers, 32 MiB per source, 128 MiB source bytes,
@@ -174,7 +176,7 @@ hue/saturation/blend/positioning pipeline, output encoding and cache. Generated
 icon pixels count against the same per-scene decode/resize budget as images.
 
 Pillow uses the bundled MDI 7.4.47 TTF and codepoint map; there are no runtime
-network requests, SVG interpreters or user-supplied font paths. Only map-listed
+network requests or SVG interpretation for MDI badges. Only map-listed
 mdi names are accepted. Font instances are bounded to 16 cached sizes, guarded
 for concurrent scene workers; metadata is loaded once. Glyph drawing and all
 font/file work run in the executor. Colors/numbers/names are checked after
@@ -320,3 +322,18 @@ error transition after refresh only when its text changes. This covers buttons,
 services, state-driven and periodic refreshes without duplicate success/failure
 notifications or repeated identical-error spam. Failed reloads remain errors;
 no error is cleared merely because a reload was requested. HA logs stay intact.
+
+
+## Text, drawing, SVG and recursive groups (0.8.0)
+
+HA compiles conditions/templates recursively and snapshots resolved text/style/
+geometry with inherited group variables. Children are globally ID-unique and count
+against the 128-node budget. Groups have fixed local canvases, clip children, and
+apply their own alpha/blend/transforms after isolated composition; percentage tracks
+sample in each node's parent space. Static group contents cache within a clip.
+Pillow draws bounded text/geometry; small shapes supersample 4×. Text fonts use
+local confined paths with metadata-based invalidation. SVG XML is UTF-8/size/tree-
+bounded and allowlisted before native resvg rasterization, excluding all resource-
+loading constructs and disabling system fonts. SVGs rasterize at requested/max-track
+width, share per-render path+size cache entries and enter existing raster budgets.
+See [all fields](configuration.md#text-layers) and [runnable examples](drawing.md).

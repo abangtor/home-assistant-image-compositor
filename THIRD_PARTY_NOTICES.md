@@ -17,3 +17,12 @@ retain their upstream licenses; they are not relicensed under this repository's 
 `scripts/vendor_mdi.py` can reproduce the bundle and verifies the pinned archive
 integrity before reading named archive members. Vendoring is a development step;
 the installed integration makes no network requests to resolve or render icons.
+
+
+## SVG rendering dependency
+
+- `resvg-py` 0.5.0: https://github.com/baseplate-admin/resvg-py — MIT licensed.
+- Installed as a pinned dependency, not vendored. Its wheel includes the upstream
+  Rust SVG stack (`resvg`/`usvg`/`tiny-skia`) and dependency notices/licenses.
+- Pillow's embedded default text font is used through `ImageFont.load_default`;
+  no additional text font asset is copied into this repository.
