@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.8.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.9.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -337,3 +337,21 @@ bounded and allowlisted before native resvg rasterization, excluding all resourc
 loading constructs and disabling system fonts. SVGs rasterize at requested/max-track
 width, share per-render path+size cache entries and enter existing raster budgets.
 See [all fields](configuration.md#text-layers) and [runnable examples](drawing.md).
+
+
+## Reusable layer templates (0.9.0)
+
+`SceneYamlReader` safely constructs a local `ParameterRef` for `!param` without
+changing PyYAML globals. Root scene composition unions named component libraries
+(including template-only fragments), preserving first-source/local atomic override
+semantics independently of variable deep merges and layer concatenation.
+`TemplateExpander` clones the library, binds required/default inputs, substitutes
+typed references, overlays common instance fields and adds input variables before
+body variables. Concrete root layers receive caller IDs; descendant groups and
+instances receive hierarchical namespaces. Nested definitions are expanded before
+normal SCENE validation, so existing HA compilation, watchers, rendering, animation
+and asset confinement work without special renderer branches. Conditions append
+rather than disabling template guards. Bound value/depth/instance/list-visit budgets
+and cycle detection prevent recursive/alias expansion from escaping normal scene
+limits. Each reload rebuilds the entire expansion from a fresh reader.
+See [all fields](configuration.md#reusable-component-templates) and [the guide](components.md).

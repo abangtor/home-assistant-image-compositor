@@ -9,6 +9,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 ## Features
 
 - YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
+- Reusable component templates with required/default parameters, typed `!param`
+  substitution, nested groups/slots, instance overrides and multi-file libraries.
 - Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
 - Ordered PNG/JPEG/WebP picture sequences with per-picture holds, reverse and ping-pong.
 - Cached animation tracks: spinning, pulsing, movement, width and color effects;
@@ -32,7 +34,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.8.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.9.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -72,6 +74,7 @@ Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not suppor
 | PNG/JPEG/WebP encoding and animation overrides | [Encoding controls](docs/configuration.md#encoding-controls) · [Actual output formats](docs/configuration.md#output-format-rules) |
 | Scene YAML and image layers | [Root/canvas](docs/configuration.md#scene-root-and-canvas) · [Layers](docs/configuration.md#layers) · [Layout](docs/configuration.md#layer-layout) |
 | Icon backgrounds, borders, colors and opacity | [Every icon-style field](docs/configuration.md#icon-style) |
+| Reusable component templates | [Guide and multi-file demo](docs/components.md) · [All options](docs/configuration.md#reusable-component-templates) |
 | Text, drawing, SVG and groups | [Guide and runnable demo](docs/drawing.md) · [Option tables](docs/configuration.md#text-layers) |
 | Animation and PNG picture sequences | [Timeline](docs/configuration.md#animation-timeline) · [Tracks](docs/configuration.md#animation-tracks) · [Sequence controls](docs/configuration.md#picture-sequence-settings) |
 | Templates, conditions and file composition | [Template scope](docs/configuration.md#variables-conditions-and-template-scope) · [Includes/merges](docs/configuration.md#includes-and-merge-rules) |

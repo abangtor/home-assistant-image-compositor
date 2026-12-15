@@ -2,6 +2,7 @@
 
 **Option tables:** [Include/merge rules](configuration.md#includes-and-merge-rules),
 [icon style](configuration.md#icon-style), and [layout](configuration.md#layer-layout).
+For parameterized reusable elements and multi-file libraries, see [components](components.md).
 
 [Quick start](../README.md) · [Full schema reference](design.md)
 
@@ -168,3 +169,14 @@ version produce a useful render error and preserve the last good image. Arbitrar
 Safe static SVGs are supported through `source`; remote icon lookups and custom icon packs are not.
 See [examples/icon-badges.yaml](../examples/icon-badges.yaml) for a complete scene.
 
+
+
+## Reusing definitions across scene files
+
+Root scene merges combine named `templates` libraries before expanding any
+instances. Distinct names union; the first included definition wins a duplicate,
+and an explicit local definition replaces the whole definition of that name.
+See [library composition and ready-to-copy examples](components.md#libraries-across-several-files).
+`!param` references survive YAML includes until instance binding, preserving YAML
+types without needing anchors across files. Nested styles/ordinary YAML mappings
+retain normal shallow merge semantics.

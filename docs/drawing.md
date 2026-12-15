@@ -120,3 +120,12 @@ state dependencies. All ordinary tracks work on groups and/or children, using th
 same root timeline. Static group contents are reused across animation frames.
 Each group and its children contribute to existing pixel/work budgets, so keep
 local canvases close to the actual content size.
+
+
+## Reuse a badge instead of copying it
+
+Groups, text, shapes and SVG layers can all be bodies of a [reusable component](components.md).
+Declare named parameters/defaults in root `templates`, then instantiate with
+`template`/`parameters`. Typed `!param` can insert geometry, style maps or whole
+child lists. Nested component IDs are namespaced automatically. The shared-library
+example includes a group with icon, caption, progress bar and optional child slots.

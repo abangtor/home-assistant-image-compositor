@@ -13,6 +13,7 @@ from .animation import (
     validate_animation,
 )
 from .numeric import number as number
+from .template_library import expand_templates
 from .yaml_loader import SceneYamlReader
 
 MAX_PIXELS = 16_000_000
@@ -252,7 +253,7 @@ def scene_path(root: Path, name: str) -> Path:
 def load_scene(root: Path, name: str) -> dict:
     """Load a bounded safe YAML document in an executor."""
     path = scene_path(root, name)
-    scene = SCENE(SceneYamlReader(root).read(path))
+    scene = SCENE(expand_templates(SceneYamlReader(root).read(path)))
     if type(scene["version"]) is not int:
         raise ValueError("Scene version must be integer 1")
     if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:

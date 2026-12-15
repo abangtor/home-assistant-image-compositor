@@ -1,0 +1,57 @@
+light_badge:
+  parameters:
+    entity:
+      description: Light entity whose state and brightness are displayed.
+    title: {default: "{{ state_attr(entity, 'friendly_name') or entity }}"}
+    icon: {default: 'mdi:lightbulb'}
+    active_color: {default: '#ffcc00'}
+    inactive_color: {default: '#78909c'}
+    badge_width: {default: 180}
+    extra_layers:
+      default: []
+      description: Optional child-layer list, including other template instances.
+  layer:
+    variables:
+      percent: "{{ (state_attr(entity, 'brightness') | float(0)) / 255 * 100 }}"
+    group:
+      width: !param badge_width
+      height: 110
+      layers:
+        - id: background
+          shape: rounded_rectangle
+          shape_style:
+            width: !param badge_width
+            height: 110
+            radius: 16
+            fill: '#293847'
+        - id: icon
+          icon: '{{ icon }}'
+          icon_style:
+            size: 28
+            padding: 0
+            shape: none
+            color: "{{ active_color if is_state(entity, 'on') else inactive_color }}"
+          layout: {left: 28, top: 30}
+        - id: caption
+          template: caption
+          parameters: {label: !param title}
+          layout: {left: 54, top: 20, anchor: top_left}
+        - id: percentage
+          text: '{{ percent | round(0) | int }}%'
+          text_style: {size: 16, color: '#ffffff'}
+          layout: {left: '50%', top: 65}
+        - id: track
+          shape: rectangle
+          shape_style:
+            width: '{{ badge_width - 32 }}'
+            height: 8
+            fill: '#46576a'
+          layout: {left: 16, top: 85, anchor: top_left}
+        - id: progress
+          shape: rectangle
+          shape_style:
+            width: '{{ (badge_width - 32) * percent / 100 }}'
+            height: 8
+            fill: '{{ active_color }}'
+          layout: {left: 16, top: 85, anchor: top_left}
+        - !param extra_layers

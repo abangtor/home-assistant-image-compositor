@@ -7,6 +7,8 @@ import yaml
 from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
+from .template_library import PARAMETER_NAME, ParameterRef, merge_templates
+
 MAX_DOCUMENT_BYTES = 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
 MAX_DOCUMENTS = 256
@@ -136,9 +138,13 @@ def merge_variable_maps(current, incoming, *, overwrite=False, depth=0, active=N
 
 def compose_scene(data, sources, explicit):
     """Compose scene-root collections; keep normal YAML semantics elsewhere."""
-    if not isinstance(data, dict) or "layers" not in data or not sources:
+    if (
+        not isinstance(data, dict)
+        or not ("layers" in data or "templates" in data)
+        or not sources
+    ):
         return data
-    if "layers" not in explicit:
+    if "layers" in data and "layers" not in explicit:
         layers = []
         for source in sources:
             if "layers" in source:
@@ -146,6 +152,14 @@ def compose_scene(data, sources, explicit):
                     raise ValueError("Merged scene layers must be lists")
                 layers.extend(source["layers"])
         data["layers"] = layers
+    templates = {}
+    for source in sources:
+        if "templates" in source:
+            templates = merge_templates(templates, source["templates"])
+    if "templates" in explicit:
+        templates = merge_templates(templates, data["templates"], overwrite=True)
+    if templates or "templates" in data:
+        data["templates"] = templates
     variables = {}
     for source in sources:
         if "variables" in source:
@@ -336,6 +350,16 @@ INCLUDE_TAGS = {
     ],
 }
 
+
+def parameter(loader, node):
+    name = loader.construct_scalar(node)
+
+    if not PARAMETER_NAME.fullmatch(name):
+        raise ValueError("!param requires one parameter name")
+    return ParameterRef(name)
+
+
+IncludeLoader.add_constructor("!param", parameter)
 IncludeLoader.add_constructor("!include", include)
 for _kind in ("list", "named", "merge_list", "merge_named"):
     IncludeLoader.add_constructor(f"!include_dir_{_kind}", include_directory)

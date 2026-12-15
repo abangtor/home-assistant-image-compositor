@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.8.0**.
+This reference describes **all integration-owned configuration fields in 0.9.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -13,6 +13,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 - [Output, resolution, timing and availability](#output-resolution-timing-and-availability)
 - [Encoding controls](#encoding-controls)
 - [Scene root and canvas](#scene-root-and-canvas)
+- [Reusable component templates](#reusable-component-templates)
 - [Layers](#layers)
 - [Layer layout](#layer-layout)
 - [Icon style](#icon-style)
@@ -151,16 +152,67 @@ These fields belong in the scene YAML.
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
 | `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence, even if its condition is currently false. A timeline alone does not create animated image output. |
+| `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |
 | `layers` | Ordered list | **Required** | No | `0–128` total nodes including groups/children, drawn bottom to top. Empty is valid and renders only the background. IDs must be unique across the complete expanded scene, including inactive layers. |
 
 Do not move output-specific resolution into this mapping. For example,
 `canvas: {width: 1038, height: 584}` fixes the coordinate system; Configure can
 then deliver a smaller camera image without changing the scene layout.
 
+## Reusable component templates
+
+Component definitions belong in root `templates`, outside `layers`. A layer is
+either an instance (`template`/`parameters`) or an ordinary concrete content layer.
+Expansion happens after includes/scene merging and before the regular scene and
+HA condition/Jinja validation. See the [guide and full multi-file demo](components.md).
+
+| Definition option | Type | Default | Meaning / restrictions |
+| --- | --- | --- | --- |
+| `templates` | Mapping or library-list | Absent | Each mapping is name → definition. Lists flatten library mappings in order. Maximum 128 definitions. Definitions from scene fragments combine by name. |
+| `templates.<name>` | Mapping | **Required** for a named definition | Name matches `[A-Za-z_][A-Za-z0-9_.-]{0,127}`. Allowed definition keys: `parameters`, `layer`. |
+| `templates.<name>.parameters` | Mapping | `{}` | Up to 64 declared inputs. Unknown instance inputs fail. Declarations preserve order for runtime variable evaluation. |
+| `templates.<name>.parameters.<parameter>` | Mapping | **Required** for each declared input | Name matches `[A-Za-z_][A-Za-z0-9_]{0,63}`. `{}` or a description-only mapping means required. Allowed keys: `default`, `description`. |
+| `templates.<name>.parameters.<parameter>.default` | Any safe YAML value | Absent = required | Optional default; `null`, `false`, `0`, empty lists/maps remain explicit defaults. Literal mappings/lists keep types; may use typed `!param` references. Scalar Jinja expressions evaluate as local variables at runtime. |
+| `templates.<name>.parameters.<parameter>.description` | String | Absent | Documentation metadata only; does not add a Configure UI field. |
+| `templates.<name>.layer` | Layer mapping | **Required** | One concrete `source`/`icon`/`frames`/`text`/`shape`/`group` body. Omit `id`, `template`, `parameters` on this root. Use group children for nested component instances. All normal concrete layer/style fields apply after substitution. |
+| `!param parameter` | YAML value tag | None | Insert a declared parameter value while preserving its YAML type. Supports scalars, lists/maps, booleans and null. Valid in definitions and parameter bindings; not in unrelated scene fields/mapping keys or as a YAML `<<:` source. Forward parameter references work; cycles/unknown names fail. |
+
+| Instance option | Type | Default | Meaning / restrictions |
+| --- | --- | --- | --- |
+| `layers[].id` | String | **Required** | Root instance ID. Descendants receive `instance/child` names, including nested group paths; complete IDs must fit 128 characters. Repeated components do not share local IDs. |
+| `layers[].template` | Literal name | None | Select a declared component. Not Jinja; cannot coexist with concrete content keys. Instances work at the root and in group children. |
+| `layers[].parameters` | Mapping | `{}` | Explicit parameter bindings. Overrides defaults; must provide every input lacking a default. Maps/lists replace the corresponding default value, not deep-merge it. |
+| `layers[].layout`, `animate`, `variables`, `icon_style`, `text_style`, `shape_style` | Existing mappings | Definition values | Instance mapping fields override recursively; nested lists/scalars replace. Ordinary schema restrictions remain in force. `variables` override body-local definitions. |
+| `layers[].conditions` | HA condition list | `[]` added | Appended to definition conditions (implicit AND); does not remove existing guards. |
+| `layers[].opacity`, `rotation`, `hue`, `saturation`, `blend_mode` | Existing scalar fields | Definition value, then normal default | Ordinary instance overrides, checked against the normal layer schema. |
+
+Parameters enter local variable scope first in declaration order, followed by
+body variables, over inherited scene/parent-group scope. Descendants inherit that
+scope; siblings/other instances do not. Use `parameters` to adjust declared inputs
+rather than shadowing them in `variables`, so compile-time `!param` and runtime
+Jinja remain consistent. Typed insertion does **not** make static schema fields
+like `group.width` templatable. Use a literal integer there, and Jinja in supported
+runtime fields. Lists of optional child components can be inserted with `!param`;
+normal list-include flattening and namespacing still apply.
+
+Named definitions are **atomic** in scene-root merges: earlier included/library-
+list definitions win duplicates; explicit local definitions replace that name.
+Unrelated names combine. `!include_dir_merge_named` retains its normal later-file
+wins behavior before library composition. Definitions/styles/parameters/bodies can
+all use ordinary includes. Main-scene-relative artwork/font paths remain unchanged.
+
+At most eight nested component expansions, also subject to the eight-level group
+limit and 128 total expanded layer count. Circular references/aliases and oversized
+expansion fail before rendering. Definitions/input declarations are validated at
+load; concrete body/schema/Jinja checks apply when instantiated. No implicit
+wrapper is added for a single-layer component. Reload scene rereads all library
+includes and defaults; Render now does not reload YAML.
+
 ## Layers
 
-Each row below is a field inside one `layers` item. **Exactly one** of `source`,
-`icon`, `frames`, `text`, `shape`, or `group` must be present on that item.
+Each row below is a field inside one **concrete** `layers` item. **Exactly one**
+of `source`, `icon`, `frames`, `text`, `shape`, or `group` must be present.
+A reusable component instance uses `template` instead; see the preceding tables.
 
 | Option | Type | Default | Templated? | Meaning / restrictions |
 | --- | --- | --- | --- | --- |
@@ -322,7 +374,8 @@ then places/scales it within the outer canvas. Group rotation retains a fixed
 footprint, so leave padding when rotating. Default group `layout.width` is `auto`.
 
 Up to eight group levels; **128 total nodes**, groups and children combined.
-IDs must be unique across all groups. Group variables inherit and extend the
+IDs must be unique across all groups after component expansion; template children
+are automatically namespaced. Group variables inherit and extend the
 parent scope; children may override them without affecting siblings. Conditions
 on a parent hide its entire subtree. Conditions/variables are inspected recursively
 for dependency discovery; hidden content templates are not evaluated. Group and
@@ -456,10 +509,12 @@ the directory-entry budget.
 | `!include_dir_merge_list folder` | Concatenate YAML files that each contain a list. Non-list documents fail. |
 | `!include_dir_named folder` | Mapping keyed by filename stem. Duplicate stems fail, including duplicates in different subfolders. |
 | `!include_dir_merge_named folder` | Merge YAML mapping files; later sorted files win duplicate keys. Non-mapping files fail. |
-| Root `<<: !include scene.yaml` / root `<<: [!include a.yaml, !include b.yaml]` | Compose full scene fragments. Included layers concatenate in declared order; included variables combine recursively (earlier values win, local keys override); watched entities union. |
+| Root `<<: !include scene.yaml` / root `<<: [!include a.yaml, !include b.yaml]` | Compose full scene fragments. Included layers concatenate in declared order; included variables combine recursively (earlier values win, local keys override); watched entities union; named templates combine atomically (earlier wins, local name replaces). |
 | Explicit local `layers:` alongside root `<<:` | **Replaces**, not appends to, included layers. Omit the local key to preserve root-composed layers. |
 | Nested style/ordinary `<<:` | Normal shallow YAML merge semantics: explicit local keys win; earlier merge-list mappings win conflicts. Not recursive scene composition. |
 | `layers: [!include lights.yaml, !include icons.yaml]` | Flatten included single-layer mappings/layer lists in order. A full scene document is not itself a layer. |
+| `templates: [!include rooms.yaml, !include status.yaml]` | Combine named libraries; earlier definition wins duplicate names. Single/directory includes work too; see [component libraries](components.md#libraries-across-several-files). |
+| `!param name` | Typed component parameter substitution after YAML/includes, before scene validation. Cannot serve as a YAML merge source. |
 | `frames: !include frames.yaml` | Included file must be a list of path strings, not a scene or layer document. |
 
 Anchors are local to each YAML document. Unknown tags, Python objects, `!secret`
@@ -587,6 +642,11 @@ Individual values can be valid while their combined scene exceeds a budget.
 | Canvas side / output side / resized layer side | 4096 pixels | Both axes; inferred output dimensions and animated widths count. |
 | Canvas / output / individual native source / resized layer | 16 MP each | A native source is area-limited; it need not have sides ≤4096 if explicitly resized to a supported layer size. |
 | Layer count | 128 | Complete expanded scene, including groups, children and inactive layers. |
+| Component definitions / parameters | 128 / 64 per definition | Declared library entries, independently of instance count. |
+| Component expansion nesting | 8 | No self/indirect recursion. Group-depth and expanded-node limits still apply. |
+| Expansion values / structural depth | 100000 / 64 | Includes bounded copies of definitions, bindings and instances. Cyclic aliases fail. |
+| Library-list nesting / visits | 16 / 4096 | Named-library mapping/list expansion. |
+| Component layer-list nesting / visited items | 16 / 4096 | All instance/group layer-list traversal; repeated empty aliases count too. |
 | Group nesting | 8 | Local group canvases each fit 4096 per axis and 16 MP. |
 | SVG XML | 2 MiB / 10000 elements / 32 levels | Static safe subset only; raster fits normal image budgets. |
 | Text length / font file | 4096 characters / 129 lines / 8 MiB font | Text box ≤4096 per axis and ≤16 MP. |

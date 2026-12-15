@@ -145,3 +145,24 @@ namespaces. Keep source files local; never enable external resource loading.
 For compositor text, provide a local TTF/OTF font when characters are missing or
 the default font does not fit your design. Add transparent group/artwork padding
 to avoid clipping rotated corners. Groups count toward the 128-node limit.
+
+
+## Reusable component or parameter error
+
+- Declare named definitions under root `templates`, not inside `layers`.
+- Each instance needs `id` and a literal `template` name; pass inputs under
+  `parameters`. An input without `default` is required; unknown input names fail.
+- Use `{default: value}` for a parameter declaration, not a bare scalar.
+- The definition body is under `layer` and omits `id`. For subcomponents, use a
+  `group` body and put nested instances in its `layers`.
+- `!param` inserts a whole typed value; `'{{ name }}'` evaluates HA Jinja at runtime.
+  Literal group geometry still needs integers after expansion. A parameter cannot
+  change a static-schema field into a Jinja field.
+- Child IDs receive instance prefixes; duplicates within the same component still
+  fail, and the final names must fit 128 characters.
+- Root/library-list merges use the first duplicate name, while an explicit local
+  definition replaces that name atomically. `!include_dir_merge_named` keeps its
+  established later-file precedence. Do not repeat literal YAML keys.
+- After editing included definitions or defaults, use Reload scene, not Render now.
+
+See [component parameter and include examples](components.md).

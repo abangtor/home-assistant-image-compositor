@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 — Reusable component libraries
+
+- Add named scene `templates` with required/default parameters and optional
+  descriptions. Instantiate through `template`/`parameters` on a layer.
+- Add typed local `!param` substitution for scalars, mappings, lists and optional
+  child slots; expose parameter values to ordinary HA Jinja with inherited scopes.
+- Support all concrete content types, nested components, namespaced child IDs,
+  safe mapping overrides and additive instance conditions without hidden wrappers.
+- Combine libraries across direct/list/directory includes and full-scene merges;
+  preserve first-source/local override precedence and replace definitions atomically.
+- Validate fresh expanded scenes on reload; reject unknown/missing parameters,
+  cycles, excessive expansion and duplicate expanded IDs without mutating definitions.
+- Add option tables, a complete shared-library/multi-fragment demo and regression
+  coverage for reactive HA updates and reloading changed nested definition files.
+
 ## 0.8.0 — Text, drawing, SVG and groups
 
 - Add templated multiline text, local TTF/OTF fonts, alignment, padding, background,

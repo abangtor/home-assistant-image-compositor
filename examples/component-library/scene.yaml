@@ -1,0 +1,6 @@
+# Copy the entire component-library directory, preserving its layout.
+version: 1
+canvas: {width: 480, height: 160, background: '#18212b'}
+<<:
+  - !include parts/office.yaml
+  - !include parts/kitchen.yaml

@@ -1,0 +1,4 @@
+# Both scene fragments include this same library. Named definitions stay whole.
+templates:
+  - !include components/caption.yaml
+  - !include components/light-badge.yaml

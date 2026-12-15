@@ -1,0 +1,10 @@
+caption:
+  parameters:
+    label: {}
+    size: {default: 20}
+    color: {default: '#ffffff'}
+  layer:
+    text: '{{ label }}'
+    text_style:
+      size: !param size
+      color: '{{ color }}'

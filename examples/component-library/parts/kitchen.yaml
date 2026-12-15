@@ -1,0 +1,9 @@
+<<: !include ../library.yaml
+layers:
+  - id: kitchen
+    template: light_badge
+    parameters:
+      entity: light.demo_kitchen
+      title: Kitchen
+      icon: mdi:ceiling-light
+    layout: {left: 360, top: 80}

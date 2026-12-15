@@ -1,0 +1,9 @@
+<<: !include ../library.yaml
+layers:
+  - id: office
+    template: light_badge
+    parameters:
+      entity: light.demo_office
+      title: Office
+      active_color: '#22ccaa'
+    layout: {left: 120, top: 80}
