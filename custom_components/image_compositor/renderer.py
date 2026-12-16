@@ -25,8 +25,11 @@ from .icons import render_icon
 from .render_cache import (
     DEFAULT_CACHE_BYTES,
     DEFAULT_CACHE_ENTRIES,
+    DEFAULT_REUSE_CACHE_BYTES,
+    REUSE_KINDS,
     RenderCache,
     fingerprint,
+    pixel_fingerprint,
 )
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number, walk_layers
 from .svg import render_svg, svg_size
@@ -180,6 +183,7 @@ class SceneRenderer:
         output_sizes=None,
         cache_max_bytes=DEFAULT_CACHE_BYTES,
         cache_max_entries=DEFAULT_CACHE_ENTRIES,
+        reuse_cache_max_bytes=None,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
@@ -192,15 +196,35 @@ class SceneRenderer:
         self._key = None
         self._frame = None
         self._cache = RenderCache(cache_max_bytes, cache_max_entries)
+        reuse_limit = (
+            (DEFAULT_REUSE_CACHE_BYTES if cache_max_bytes else 0)
+            if reuse_cache_max_bytes is None
+            else reuse_cache_max_bytes
+        )
+        self._reuse = RenderCache(reuse_limit, 128, kinds=REUSE_KINDS)
+        self._previous_packets = {}
+        self._packets = {}
+        self._allow_previous = False
         self._timings = {}
         self._asset_bytes_read = 0
 
     def render(self, scene: dict, force: bool = False) -> RenderedFrame:
+        """Never retain temporary packet aliases from a successful or failed build."""
+        try:
+            return self._render(scene, force)
+        finally:
+            self._packets.clear()
+
+    def _render(self, scene: dict, force: bool = False) -> RenderedFrame:
         """Resolve assets, skip unchanged snapshots, then composite visible layers."""
         started = perf_counter()
         self._cache.reset_counters()
+        self._reuse.reset_counters()
+        self._packets = {}
+        self._allow_previous = not force and self._reuse.max_bytes > 0
         if force:
             self._cache.clear()
+            self._reuse.clear()
         self._timings = dict.fromkeys(
             (
                 "metadata_time",
@@ -208,6 +232,7 @@ class SceneRenderer:
                 "composition_time",
                 "resize_time",
                 "encode_time",
+                "reuse_time",
             ),
             0.0,
         )
@@ -299,8 +324,8 @@ class SceneRenderer:
                     "Animation exceeds 64 megapixels across frames; "
                     "reduce canvas, output size, fps or duration"
                 )
-        pixels = np.empty((height, width, 4), dtype=np.uint8)
-        pixels[:] = ImageColor.getcolor(canvas["background"], "RGBA")
+        background = ImageColor.getcolor(canvas["background"], "RGBA")
+        pixels = None  # Allocate only when a sample actually needs composition.
         selections = {
             layer["id"]: sequence_indices(layer, timing)
             for layer, _ in all_layers
@@ -483,48 +508,107 @@ class SceneRenderer:
             )
         self._timings["asset_time"] = perf_counter() - asset_started
 
-        def draw_node(target, layer, progress=0, frame_index=0):
-            local_canvas = {"width": target.shape[1], "height": target.shape[0]}
+        dynamic_nodes = {layer["id"]: is_dynamic(layer) for layer, _ in all_layers}
+        static_plans = {}
+
+        # Sampling determines keys from actual poses and selected source pictures,
+        # not frame indices, template metadata or the unsampled track descriptions.
+        def make_plan(progress, frame_index):
+            plan = {}
+
+            def node(layer, parent_size):
+                cached = static_plans.get(layer["id"])
+                if cached is not None:
+                    plan.update(cached[1])
+                    return cached[0]
+                props = {
+                    k: layer[k]
+                    for k in (
+                        "opacity",
+                        "rotation",
+                        "hue",
+                        "saturation",
+                        "blend_mode",
+                        "layout",
+                    )
+                }
+                if layer.get("animate"):
+                    props["animate"] = layer["animate"]
+                    props = sample_layer(
+                        props,
+                        progress,
+                        {"width": parent_size[0], "height": parent_size[1]},
+                    )
+                if "group" in layer:
+                    group = layer["group"]
+                    native = (group["width"], group["height"])
+                    children = [node(child, native) for child in group["layers"]]
+                    content_key = fingerprint(("group", native, children))
+                    selected = None
+                else:
+                    selected = (
+                        selections[layer["id"]][frame_index] if "frames" in layer else 0
+                    )
+                    native = decoded_by_id[layer["id"]][selected].size
+                    content_key = decoded_keys[layer["id"]][selected]
+                geometry = self._geometry(parent_size, props, native)
+                plan[layer["id"]] = (geometry, selected, content_key)
+                signature = fingerprint((content_key, geometry))
+                if not dynamic_nodes[layer["id"]]:
+                    static_plans[layer["id"]] = (
+                        signature,
+                        {
+                            child["id"]: plan[child["id"]]
+                            for child, _ in walk_layers([layer])
+                        },
+                    )
+                return signature
+
+            root_keys = [node(layer, (width, height)) for layer in scene["layers"]]
+            return plan, fingerprint((canvas, root_keys))
+
+        def draw_node(target, layer, plan):
+            geometry, selected, image_key = plan[layer["id"]]
             if "group" in layer:
                 group = layer["group"]
-                image_key = group_keys[layer["id"]]
-                cacheable = not any(is_dynamic(child) for child in group["layers"])
+                cacheable = not any(
+                    dynamic_nodes[child["id"]] for child in group["layers"]
+                )
                 image = static_groups.get(layer["id"]) if cacheable else None
-                if image is None and cacheable:
-                    image = self._cache.get("group", image_key)
+                if image is None:
+                    image = (
+                        self._cache.get("group", group_keys[layer["id"]])
+                        if cacheable
+                        else self._reuse.get("group_frame", image_key)
+                    )
                 if image is None:
                     group_pixels = np.zeros(
                         (group["height"], group["width"], 4), dtype=np.uint8
                     )
                     for child in group["layers"]:
-                        draw_node(group_pixels, child, progress, frame_index)
+                        draw_node(group_pixels, child, plan)
                     image = Image.fromarray(group_pixels)
                     if cacheable:
                         self._cache.put(
-                            "group", image_key, image, image.width * image.height * 4
+                            "group",
+                            group_keys[layer["id"]],
+                            image,
+                            image.width * image.height * 4,
+                        )
+                    elif image.width * image.height * 4 <= 2 * 1024 * 1024:
+                        self._reuse.put(
+                            "group_frame",
+                            image_key,
+                            image,
+                            image.width * image.height * 4,
                         )
                 if cacheable:
                     static_groups[layer["id"]] = image
                 else:
-                    # A timeline edit can change this frame without changing children.
-                    # Do not retain transformed dynamic groups across builds.
                     image_key = None
             else:
-                selected = (
-                    selections[layer["id"]][frame_index] if "frames" in layer else 0
-                )
                 image = decoded_by_id[layer["id"]][selected]
-                image_key = decoded_keys[layer["id"]][selected]
-            sampled = (
-                sample_layer(layer, progress, local_canvas)
-                if layer.get("animate")
-                else layer
-            )
-            # Animated transforms would flood the LRU with one variant per frame.
-            # Keep persistent storage for reusable assets and static geometry.
-            self._compose(
-                target, sampled, image, None if layer.get("animate") else image_key
-            )
+            self._compose(target, layer, image, image_key, geometry)
 
         flat_decoded = decoded
         decoded = scene["layers"]
@@ -566,85 +650,183 @@ class SceneRenderer:
         del flat_decoded
         for layer, _ in all_layers:
             if "group" in layer:
-                decoded_by_id.pop(layer["id"], None)  # Blank preflight footprint only.
+                decoded_by_id.pop(layer["id"], None)
         compose_started = perf_counter()
-        for layer in decoded[:split]:
-            draw_node(pixels, layer)
+        plans, frame_keys = [], []
+        for i in range(len(timing) if animation else 1):
+            progress = (
+                (i / (len(timing) if animation["loop"] else len(timing) - 1))
+                if animation
+                else 0
+            )
+            plan, frame_key = make_plan(progress, i)
+            plans.append(plan)
+            frame_keys.append(frame_key)
         self._timings["composition_time"] += perf_counter() - compose_started
-        for layer, _ in walk_layers(decoded[:split]):
-            decoded_by_id.pop(layer["id"], None)
-            static_groups.pop(layer["id"], None)
-        decoded = decoded[split:]  # Prefix rasters are no longer needed by the clip.
-        split = 0
+        # A partial clip of huge native frames would thrash the LRU. Admit native
+        # frames only when all distinct samples can fit within half the reuse cap.
+        keep_frames = width * height * 4 * len(set(frame_keys)) <= min(
+            8 * 1024 * 1024, self._reuse.max_bytes // 2
+        )
+        prefix_ready = False
+        current_native_key, current_native = None, None
+        current_output_index, current_outputs = None, {}
+
+        def frame_image(index):
+            nonlocal prefix_ready, current_native_key, current_native, pixels
+            started = perf_counter()
+            try:
+                if (
+                    current_native_key == frame_keys[index]
+                    and current_native is not None
+                ):
+                    return current_native
+                image = (
+                    self._reuse.get("frame", frame_keys[index]) if keep_frames else None
+                )
+                if image is not None:
+                    current_native_key, current_native = frame_keys[index], image
+                    return image
+                if not prefix_ready:
+                    pixels = np.empty((height, width, 4), dtype=np.uint8)
+                    pixels[:] = background
+                    for layer in decoded[:split]:
+                        draw_node(pixels, layer, plans[0])
+                    prefix_ready = True
+                    for prefix_layer, _ in walk_layers(decoded[:split]):
+                        decoded_by_id.pop(prefix_layer["id"], None)
+                        static_groups.pop(prefix_layer["id"], None)
+                frame_pixels = pixels.copy() if animation else pixels
+                for layer in decoded[split:]:
+                    draw_node(frame_pixels, layer, plans[index])
+                image = Image.fromarray(frame_pixels)
+                if keep_frames:
+                    self._reuse.put(
+                        "frame", frame_keys[index], image, width * height * 4
+                    )
+                current_native_key, current_native = frame_keys[index], image
+                return image
+            finally:
+                self._timings["composition_time"] += perf_counter() - started
+
+        def output_image(index, size):
+            nonlocal current_output_index, current_outputs
+            if current_output_index != index:
+                current_output_index, current_outputs = index, {}
+            if size not in current_outputs:
+                current_outputs[size] = self._resize_output(frame_image(index), size)
+            return current_outputs[size]
+
+        pixel_keys = {}
+
+        def output_pixels(index, size, image):
+            lookup = (frame_keys[index], size)
+            if lookup not in pixel_keys:
+                started = perf_counter()
+                pixel_keys[lookup] = pixel_fingerprint(image)
+                self._timings["reuse_time"] += perf_counter() - started
+            return pixel_keys[lookup]
+
+        def encoded_frame(index, size, format_name):
+            key = self._encoding_key(frame_keys[index], size, format_name)
+            packet = self._packet_get("encoded", key)
+            if packet is None:
+                resized = output_image(index, size)
+                if self._reuse.max_bytes == 0:
+                    packet = self._encode(resized, format_name)
+                    self._packet_put("encoded", key, packet)
+                    return packet
+                pixel_key = self._encoding_key(
+                    output_pixels(index, size, resized), size, format_name
+                )
+                packet = self._packet_get("encoded", pixel_key)
+                if packet is None:
+                    packet = self._encode(resized, format_name)
+                self._packet_put("encoded", pixel_key, packet)
+            self._packet_put("encoded", key, packet)
+            return packet
+
         if not animation:
-            outputs, encoded, types = {}, {}, {}
-            image = Image.fromarray(pixels)
+            outputs, types = {}, {}
             for domain, size in sizes.items():
-                # Keep declared animation cameras JPEG even while all tracks are
-                # inactive, so live clients never need to change codec midstream.
                 format_name = (
                     "jpeg"
                     if domain == "camera" and "animation" in scene
                     else self.output_format
                 )
-                key_size = (size, format_name)
-                if key_size not in encoded:
-                    encoded[key_size] = self._encode(
-                        self._resize_output(image, size),
-                        format_name,
-                    )
-                outputs[domain] = encoded[key_size]
+                outputs[domain] = encoded_frame(0, size, format_name)
                 types[domain] = CONTENT_TYPES[format_name]
             frame = RenderedFrame(
                 next(iter(outputs.values())),
                 datetime.now(UTC),
                 next(iter(types.values())),
-                perf_counter() - started,
-                outputs,
-                types,
+                outputs=outputs,
+                output_content_types=types,
             )
         else:
-            image_frames, camera_frames = [], []
+            camera_frames = []
             encoded_bytes = 0
+            outputs, types = {}, {}
+
+            def clip_signature(kind, keys):
+                runs = []
+                for sample_key, hold in zip(keys, timing, strict=True):
+                    if runs and runs[-1][0] == sample_key:
+                        runs[-1] = (sample_key, runs[-1][1] + hold)
+                    else:
+                        runs.append((sample_key, hold))
+                return fingerprint(
+                    (
+                        kind,
+                        runs,
+                        sizes.get("image"),
+                        animation["loop"],
+                        self.quality,
+                        self.webp_lossless,
+                    )
+                )
+
+            clip_key = clip_signature("clip", frame_keys)
+            clip = self._packet_get("clip", clip_key) if "image" in sizes else None
+            image_frames = []
+            # A repeated semantic sample may share its resized image within a clip.
+            resized_images = {}
             for i in range(len(timing)):
-                progress = i / (len(timing) if animation["loop"] else len(timing) - 1)
-                compose_started = perf_counter()
-                frame_pixels = pixels.copy()
-                for layer in decoded[split:]:
-                    draw_node(frame_pixels, layer, progress, i)
-                image = Image.fromarray(frame_pixels)
-                self._timings["composition_time"] += perf_counter() - compose_started
-                resized = {
-                    size: self._resize_output(image, size)
-                    for size in set(sizes.values())
-                }
-                if "image" in sizes:
-                    image_frames.append(resized[sizes["image"]])
+                if "image" in sizes and clip is None:
+                    image_key = (frame_keys[i], sizes["image"])
+                    if image_key not in resized_images:
+                        resized_images[image_key] = output_image(i, sizes["image"])
+                    else:
+                        current_output_index = i
+                        current_outputs = {sizes["image"]: resized_images[image_key]}
+                    image_frames.append(resized_images[image_key])
                 if "camera" in sizes:
-                    packet = self._encode(resized[sizes["camera"]], "jpeg")
+                    packet = encoded_frame(i, sizes["camera"], "jpeg")
                     camera_frames.append(packet)
                     encoded_bytes += len(packet)
                 if encoded_bytes > MAX_ANIMATION_BYTES:
                     raise ValueError("Animation exceeds 64 MiB encoded cache budget")
-            outputs, types = {}, {}
-            if image_frames:
-                output = BytesIO()
-                encode_started = perf_counter()
-                image_frames[0].save(
-                    output,
-                    format="WEBP",
-                    save_all=True,
-                    append_images=image_frames[1:],
-                    duration=list(timing),
-                    loop=0 if animation["loop"] else 1,
-                    lossless=self.webp_lossless,
-                    quality=self.quality,
-                    method=4,
-                    minimize_size=False,
-                )
-                self._timings["encode_time"] += perf_counter() - encode_started
-                outputs["image"], types["image"] = output.getvalue(), "image/webp"
-                encoded_bytes += len(outputs["image"])
+            if "image" in sizes:
+                if clip is None:
+                    pixel_clip_key = None
+                    if self._reuse.max_bytes:
+                        pixel_clip_key = clip_signature(
+                            "pixel_clip",
+                            [
+                                output_pixels(i, sizes["image"], image)
+                                for i, image in enumerate(image_frames)
+                            ],
+                        )
+                        clip = self._packet_get("clip", pixel_clip_key)
+                    if clip is None:
+                        clip = self._encode_clip(
+                            image_frames, timing, animation["loop"]
+                        )
+                    if pixel_clip_key is not None:
+                        self._packet_put("clip", pixel_clip_key, clip)
+                self._packet_put("clip", clip_key, clip)
+                outputs["image"], types["image"] = clip, "image/webp"
+                encoded_bytes += len(clip)
             if camera_frames:
                 outputs["camera"], types["camera"] = camera_frames[0], "image/jpeg"
             if encoded_bytes > MAX_ANIMATION_BYTES:
@@ -653,12 +835,11 @@ class SceneRenderer:
                 next(iter(outputs.values())),
                 datetime.now(UTC),
                 next(iter(types.values())),
-                perf_counter() - started,
-                outputs,
-                types,
-                tuple(camera_frames),
-                timing,
-                animation["loop"],
+                outputs=outputs,
+                output_content_types=types,
+                camera_frames=tuple(camera_frames),
+                frame_durations_ms=timing,
+                loop=animation["loop"],
             )
         frame = replace(
             frame,
@@ -672,22 +853,40 @@ class SceneRenderer:
                 **self._timings,
                 **self._cache.metrics(),
                 "asset_bytes_read": self._asset_bytes_read,
+                **{f"reuse_{k}": v for k, v in self._reuse.metrics().items()},
             },
+        )
+        live_packets = {
+            id(v)
+            for v in (frame.content, *frame.outputs.values(), *frame.camera_frames)
+        }
+        # Preserve useful aliases only for the currently published payloads,
+        # without owning any extra old byte strings; cap the tag table itself.
+        aliases = {
+            k: v for k, v in self._previous_packets.items() if id(v) in live_packets
+        }
+        for packet_key, packet in self._packets.items():
+            if id(packet) in live_packets:
+                aliases.pop(packet_key, None)
+                aliases[packet_key] = packet
+        self._previous_packets = (
+            dict(list(aliases.items())[-512:]) if self._reuse.max_bytes else {}
         )
         self._key, self._frame = key, frame
         return frame
 
-    def _compose(self, pixels, layer, image, content_key=None):
-        height, width = pixels.shape[:2]
+    def _geometry(self, parent_size, layer, native):
+        width, height = parent_size
         opacity = number(layer["opacity"], 0, 1)
         hue = number(layer["hue"])
         saturation = number(layer["saturation"], 0, 100)
         layout = layer["layout"]
-        requested = layout["width"]
         new_width = (
-            image.width if requested == "auto" else round(coordinate(requested, width))
+            native[0]
+            if layout["width"] == "auto"
+            else round(coordinate(layout["width"], width))
         )
-        new_height = max(1, round(image.height * new_width / image.width))
+        new_height = max(1, round(native[1] * new_width / native[0]))
         if (
             not 1 <= new_width <= 4096
             or new_height > 4096
@@ -695,30 +894,90 @@ class SceneRenderer:
         ):
             raise ValueError("Animated layer exceeds resized image limits")
         rotation = number(layer.get("rotation", 0)) % 360
-        image, _ = self._transform(
-            image, content_key, (new_width, new_height), rotation
-        )
-        x = coordinate(layout["left"], width)
-        y = coordinate(layout["top"], height)
+        x, y = coordinate(layout["left"], width), coordinate(layout["top"], height)
         if layout["anchor"] == "center":
             x -= new_width / 2
             y -= new_height / 2
-        x, y = round(x), round(y)
-        left, top = max(0, x), max(0, y)
-        right, bottom = min(width, x + new_width), min(height, y + new_height)
-        if right <= left or bottom <= top or opacity == 0:
-            return
-        overlay = np.asarray(image.crop((left - x, top - y, right - x, bottom - y)))
-        composite(
-            pixels[top:bottom, left:right],
-            overlay,
+        return (
+            new_width,
+            new_height,
+            rotation,
+            round(x),
+            round(y),
             opacity,
             hue,
             saturation,
             layer["blend_mode"],
         )
 
-    def _transform(self, image, content_key, size, rotation=0):
+    def _compose(self, pixels, layer, image, content_key=None, geometry=None):
+        height, width = pixels.shape[:2]
+        geometry = geometry or self._geometry((width, height), layer, image.size)
+        new_width, new_height, rotation, x, y, opacity, hue, saturation, mode = geometry
+        image, _ = self._transform(
+            image,
+            content_key,
+            (new_width, new_height),
+            rotation,
+            animated=bool(layer.get("animate")),
+        )
+        left, top = max(0, x), max(0, y)
+        right, bottom = min(width, x + new_width), min(height, y + new_height)
+        if right <= left or bottom <= top or opacity == 0:
+            return
+        overlay = np.asarray(image.crop((left - x, top - y, right - x, bottom - y)))
+        composite(
+            pixels[top:bottom, left:right], overlay, opacity, hue, saturation, mode
+        )
+
+    def _encoding_key(self, content_key, size, format_name):
+        options = {
+            "png": (self.png_compression,),
+            "jpeg": (self.quality, self.jpeg_background),
+            "webp": (self.quality, self.webp_lossless),
+        }[format_name]
+        return fingerprint((format_name, content_key, size, options))
+
+    def _packet_get(self, kind, key):
+        started = perf_counter()
+        try:
+            lookup = (kind, key)
+            packet = self._packets.get(lookup)
+            if packet is None and self._allow_previous:
+                packet = self._previous_packets.get(lookup)
+            if packet is not None:
+                self._reuse.hits[kind] += 1
+                return packet
+            return self._reuse.get(kind, key)
+        finally:
+            self._timings["reuse_time"] += perf_counter() - started
+
+    def _packet_put(self, kind, key, value):
+        self._packets[(kind, key)] = value
+        if self._reuse.max_bytes:
+            self._reuse.put(kind, key, value, len(value))
+
+    def _encode_clip(self, images, timing, loop):
+        started = perf_counter()
+        try:
+            output = BytesIO()
+            images[0].save(
+                output,
+                format="WEBP",
+                save_all=True,
+                append_images=images[1:],
+                duration=list(timing),
+                loop=0 if loop else 1,
+                lossless=self.webp_lossless,
+                quality=self.quality,
+                method=4,
+                minimize_size=False,
+            )
+            return output.getvalue()
+        finally:
+            self._timings["encode_time"] += perf_counter() - started
+
+    def _transform(self, image, content_key, size, rotation=0, *, animated=False):
         if image.size == size and not rotation:
             return image, content_key
         key = (
@@ -726,7 +985,9 @@ class SceneRenderer:
             if content_key is not None
             else None
         )
-        cached = self._cache.get("transform", key) if key is not None else None
+        cache = self._reuse if animated else self._cache
+        kind = "layer_frame" if animated else "transform"
+        cached = cache.get(kind, key) if key is not None else None
         if cached is None:
             cached = (
                 image
@@ -735,10 +996,9 @@ class SceneRenderer:
             )
             if rotation:
                 cached = cached.rotate(-rotation, resample=Image.Resampling.BICUBIC)
-            if key is not None:
-                self._cache.put(
-                    "transform", key, cached, cached.width * cached.height * 4
-                )
+            cost = cached.width * cached.height * 4
+            if key is not None and (not animated or cost <= 2 * 1024 * 1024):
+                cache.put(kind, key, cached, cost)
         return cached, key
 
     def _text_font(self, path, size):

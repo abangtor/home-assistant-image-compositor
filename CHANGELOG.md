@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0 — Animation-frame and encoded-output reuse
+
+- Plan animation reuse from validated sampled geometry, ordered content and selected
+  picture dependencies, not frame indices or raw track/template metadata.
+- Add bounded native-sample, small animated-layer variant and group bitmap reuse;
+  keep image/camera transient rasters shared even when persistent frames do not fit.
+- Reuse JPEG/static output bytes by semantic keys with exact final-pixel hashing
+  as fallback. Reuse whole WebP containers when normalized sampled/pixel timelines,
+  holds, loop flags, output size and encoder settings match; never splice WebP chunks.
+- Keep a separate 16 MiB/128-entry reuse LRU, limited native-frame admission and
+  at most 512 metadata aliases to the current last-good payloads. Drop temporary
+  aliases on success/failure and allocate a root canvas only for actual composition.
+- Extend render_metrics with reuse timing and frame/group/encoded/clip counters.
+  Preserve all source, pixel, animation-work and encoded-cache safety limits on hits.
+- Force builds bypass previous payloads and clear both LRUs. Add cold-output,
+  partial-update, timing/FPS/loop, file/style, eviction, failure and real HA tests,
+  plus a synthetic camera benchmark that changes a picture on every update.
+
 ## 0.10.0 — Bounded rendering caches and performance metrics
 
 - Reuse decoded local raster/SVG assets, generated text/icons/shapes, text fonts,

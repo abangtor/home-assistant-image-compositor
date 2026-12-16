@@ -5,6 +5,8 @@ from hashlib import sha256
 
 DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
 DEFAULT_CACHE_ENTRIES = 256
+DEFAULT_REUSE_CACHE_BYTES = 16 * 1024 * 1024
+REUSE_KINDS = ("frame", "group_frame", "layer_frame", "encoded", "clip")
 KINDS = ("asset", "layer", "group", "transform", "font")
 
 
@@ -17,17 +19,22 @@ class RenderCache:
     """Charge every retained value, with entry and font-count limits as well."""
 
     def __init__(
-        self, max_bytes=DEFAULT_CACHE_BYTES, max_entries=DEFAULT_CACHE_ENTRIES
+        self,
+        max_bytes=DEFAULT_CACHE_BYTES,
+        max_entries=DEFAULT_CACHE_ENTRIES,
+        *,
+        kinds=KINDS,
     ):
         self.max_bytes = max(0, int(max_bytes))
         self.max_entries = max(0, int(max_entries))
+        self.kinds = tuple(kinds)
         self.entries = OrderedDict()
         self.bytes = 0
         self.reset_counters()
 
     def reset_counters(self):
-        self.hits = dict.fromkeys(KINDS, 0)
-        self.misses = dict.fromkeys(KINDS, 0)
+        self.hits = dict.fromkeys(self.kinds, 0)
+        self.misses = dict.fromkeys(self.kinds, 0)
         self.evictions = 0
 
     def clear(self):
@@ -77,3 +84,13 @@ class RenderCache:
             "cache_limit_bytes": self.max_bytes,
             "cache_entry_limit": self.max_entries,
         }
+
+
+def pixel_fingerprint(image):
+    """Hash final output pixels with bounded row-copy scratch space."""
+    digest = sha256(repr((image.mode, image.size)).encode())
+    for row in range(0, image.height, 128):
+        digest.update(
+            image.crop((0, row, image.width, min(row + 128, image.height))).tobytes()
+        )
+    return digest.digest()

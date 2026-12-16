@@ -151,3 +151,14 @@ Supported content includes generated transform/opacity/color tracks over static
 PNG/JPEG/WebP artwork, safe static SVGs, text, shapes, groups and MDI icons, plus [multi-picture sequences](picture-sequences.md). It does **not** decode animated source files,
 export GIF/APNG, provide arbitrary keyframes, run per-frame Jinja, or provide a
 real-time physics/particle engine. SVG loading uses `resvg-py`; no frontend resources are needed.
+
+
+## Reuse across animation updates
+
+Since 0.11.0, matching sampled poses and small animated-group canvases may reuse
+rasters across state builds. Camera JPEGs and pixel-identical outputs can skip
+encoding; an equivalent visual timeline can reuse its full WebP container.
+Sampling uses actual geometry/selected pictures, never just the frame index.
+Capacity pressure only affects speed, not correct pixels or timing. A changed
+WebP timeline is encoded as a whole, not patched/spliced. See the [performance
+and memory reference](performance.md#animation-and-encoded-output-reuse).

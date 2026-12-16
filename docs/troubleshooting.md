@@ -179,3 +179,15 @@ the last build's metrics; they do not report a fictitious new zero-second render
 Render now intentionally clears caches first. Reload scene rereads YAML and starts
 a fresh renderer/cache. No cache-size YAML/Configure keys were added.
 See [performance metrics and the reproducible benchmark](performance.md).
+
+
+## Reuse metrics increase but an animation still takes time
+
+`reuse_cache_hits` distinguishes native `frame`, animated `group_frame`/`layer_frame`, `encoded`
+and whole-WebP `clip` hits. A changed WebP timeline still needs full container
+encoding even when camera JPEGs or group rasters are reusable. Large native clips
+are deliberately not retained when distinct frames exceed admission limits;
+encoded reuse can still help. `reuse_time` is hashing/lookup work, not encoding.
+The original `cache_bytes` and new `reuse_cache_bytes` are separate accounting
+budgets, neither a process-RSS measure. Render now intentionally bypasses previous
+outputs. See [reuse limits and timing details](performance.md).

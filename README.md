@@ -25,6 +25,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
 - PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
 - Separate image/camera resolutions, render duration and optional availability template.
+- Pose-based animation-frame/group reuse and pixel-verified encoding reuse for
+  PNG/JPEG/WebP, including equivalent animated WebP timelines.
 - Bounded persistent asset/layer/group/font caches, normal-blend fast paths and
   detailed read-only rendering/cache metrics. [Performance guide](docs/performance.md).
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
@@ -36,7 +38,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.10.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.11.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

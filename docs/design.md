@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.10.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.11.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -372,3 +372,21 @@ repeated parent trees. Force builds clear caches, reload replaces the renderer,
 and failed builds retain previous successful bytes/timings. Normal opaque blend
 shortcuts retain reference pixel rounding; all other paths use general composition.
 See [limits, profile fields and benchmark methodology](performance.md).
+
+
+## Pose and encoding reuse (0.11.0)
+
+Build sample plans from concrete geometry and selected raster dependencies in
+parent coordinate spaces after existing validation/preflight. Frame keys retain
+canvas/background/draw-order semantics; animated-group keys exclude the parent
+background and use their own child sample plans. Canvas/prefix allocation is lazy.
+A separate bounded reuse LRU holds small animated layer variants, native/group samples and encoded
+payloads; current-sample output rasters remain shared without persistent admission.
+Packet keys include output dimensions and format-specific settings, with bounded
+row-wise pixel hashing as a fallback. Equivalent consecutive visual runs with
+identical summed holds/loop/settings can share a whole WebP container; otherwise
+rebuild it fully from reused images. Do not splice compressed WebP chunks.
+Reuse borrows last-published payloads through bounded metadata aliases rather than
+retaining unbounded prior clips. Commit aliases only after success; clear staging
+on every exit. Force bypasses borrowing and clears both LRUs. Keep all logical
+pixel/work/encoded limits on hits. See [memory, metrics and benchmarks](performance.md).
