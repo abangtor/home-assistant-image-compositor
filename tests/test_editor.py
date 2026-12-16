@@ -89,7 +89,7 @@ async def save(hass, e, data, layouts):
     )
 
 
-@pytest.mark.parametrize("action", ["list", "get", "save"])
+@pytest.mark.parametrize("action", ["list", "get", "save", "preview"])
 def test_non_admin_rejected_before_access(hass, action):
     connection = SimpleNamespace(user=SimpleNamespace(is_admin=False))
     with pytest.raises(Unauthorized):
@@ -331,3 +331,160 @@ async def test_untouched_half_pixel_axis_keeps_original_rounding(hass, tmp_path)
     im = Image.open(BytesIO(e.runtime_data.data.content)).convert("RGBA")
     assert im.getpixel((10, 30)) == (255, 0, 0, 255)
     assert im.getpixel((20, 30))[3] == 0
+
+
+async def preview(hass, e, data, layouts):
+    return await handle_editor(
+        hass,
+        {
+            "action": "preview",
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "expected_state_revision": data["state_revision"],
+            "layouts": layouts,
+        },
+    )
+
+
+async def test_draft_preview_pixels_without_any_saved_or_live_mutation(hass, tmp_path):
+    from base64 import b64decode
+
+    e = await entry(hass, tmp_path)
+    c = e.runtime_data
+    data = await get(hass, e)
+    frame, snapshot = c.data, deepcopy(c.editor_snapshot)
+    key = c.renderer._key
+    before = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    result = await preview(hass, e, data, {"room": {"left": 80, "top": 80}})
+    image = Image.open(BytesIO(b64decode(result["png"])))
+    assert image.format == "PNG" and not getattr(image, "is_animated", False)
+    assert image.getpixel((80, 40)) == (255, 0, 0, 255)
+    assert image.getpixel((20, 10))[3] == 0
+    assert image.getpixel((10, 44))[3] == 255  # Moving root sampled at start.
+    assert result["width"] == 100 and result["height"] == 50
+    assert c.data is frame and c.renderer._key == key
+    assert c.editor_snapshot == snapshot and LAYOUT not in e.options
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == before
+    with pytest.raises(HomeAssistantError, match="busy"):
+        await preview(hass, e, data, {})
+
+
+async def test_draft_reset_uses_yaml_not_saved_override(hass, tmp_path):
+    from base64 import b64decode
+
+    e = await entry(hass, tmp_path)
+    await save(hass, e, await get(hass, e), {"room": {"left": 80, "top": 80}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await preview(hass, e, await get(hass, e), {})
+    image = Image.open(BytesIO(b64decode(result["png"])))
+    assert image.getpixel((20, 10)) == (255, 0, 0, 255)
+    assert e.options[LAYOUT]["layers"]["room"]["left"] == 80
+
+
+@pytest.mark.parametrize("identifier", ["hidden", "moving", "child", "missing"])
+async def test_preview_rejects_same_invalid_targets_as_save(hass, tmp_path, identifier):
+    e = await entry(hass, tmp_path)
+    with pytest.raises(HomeAssistantError):
+        await preview(
+            hass, e, await get(hass, e), {identifier: {"left": 10, "top": 20}}
+        )
+    assert not e.runtime_data._editor_preview_busy and LAYOUT not in e.options
+
+
+async def test_preview_state_and_source_freshness(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    data["state_revision"] = -1
+    with pytest.raises(HomeAssistantError, match="state changed"):
+        await preview(hass, e, data, {})
+    e.runtime_data._editor_preview_at = 0
+    data = await get(hass, e)
+    path = tmp_path / "layers.yaml"
+    path.write_text(path.read_text().replace("fill: red", "fill: blue"))
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await preview(hass, e, data, {})
+
+
+async def test_preview_rejects_superseded_worker_result(hass, tmp_path):
+    from custom_components.image_compositor.editor import render_preview
+
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    c = e.runtime_data
+
+    def changed(*args):
+        result = render_preview(*args)
+        c._state_revision += 1
+        return result
+
+    with patch(
+        "custom_components.image_compositor.editor.render_preview", side_effect=changed
+    ):
+        with pytest.raises(HomeAssistantError, match="during preview"):
+            await preview(hass, e, data, {})
+    assert not c._editor_preview_busy and LAYOUT not in e.options
+
+
+async def test_draft_resolution_bounded_and_non_looping_animation(hass, tmp_path):
+    from base64 import b64decode
+
+    e = await entry(hass, tmp_path)
+    path = tmp_path / "s.yaml"
+    path.write_text(
+        path.read_text()
+        .replace("width: 100, height: 50", "width: 2000, height: 1000")
+        .replace("fps: 2", "fps: 2, loop: false")
+    )
+    await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await preview(hass, e, await get(hass, e), {})
+    image = Image.open(BytesIO(b64decode(result["png"])))
+    assert image.size == (1024, 512) and image.format == "PNG"
+    assert len(b64decode(result["png"])) <= 6 * 1024 * 1024
+
+
+async def test_preview_samples_sequences_imports_svg_and_groups_once(hass, tmp_path):
+    from base64 import b64decode
+
+    Image.new("RGBA", (2, 2), "red").save(tmp_path / "red.png")
+    Image.new("RGBA", (2, 2), "blue").save(tmp_path / "blue.png")
+    Image.new("RGBA", (2, 2), "green").save(
+        tmp_path / "clip.gif",
+        save_all=True,
+        append_images=[Image.new("RGBA", (2, 2), "yellow")],
+        duration=500,
+        loop=0,
+    )
+    (tmp_path / "icon.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2">'
+        '<rect id="r" width="2" height="2" fill="red"/></svg>'
+    )
+    e = await entry(
+        hass,
+        tmp_path,
+        """
+- id: pictures
+  frames: [red.png, blue.png]
+  sequence: {reverse: true}
+  layout: {left: 60, top: 0, width: 2, anchor: top_left}
+- id: imported
+  animated_source: clip.gif
+  layout: {left: 65, top: 0, width: 2, anchor: top_left}
+- id: svg
+  source: icon.svg
+  svg_elements:
+    r: {animate: {fill: {from: '#00ff00', to: '#0000ff'}}}
+  layout: {left: 70, top: 0, width: 2, anchor: top_left}
+""",
+    )
+    c = e.runtime_data
+    original = c.data
+    result = await preview(
+        hass, e, await get(hass, e), {"group": {"left": 95, "top": 50}}
+    )
+    image = Image.open(BytesIO(b64decode(result["png"])))
+    assert image.getpixel((60, 0)) == (0, 0, 255, 255)  # Reverse sequence starts blue.
+    assert image.getpixel((65, 0)) == (0, 128, 0, 255)  # First playable GIF frame.
+    assert image.getpixel((70, 0)) == (0, 255, 0, 255)  # Initial SVG paint sample.
+    assert image.getpixel((94, 24))[3] == 255  # Whole group moved.
+    assert c.data is original and original.frame_durations_ms == (500, 500)

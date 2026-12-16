@@ -1,5 +1,7 @@
 """Admin-only visual root layout editor; never writes source YAML or artwork."""
 
+from base64 import b64encode
+from copy import deepcopy
 from pathlib import Path
 
 import voluptuous as vol
@@ -14,6 +16,7 @@ from .layout_editor import (
     ENABLED,
     LAYOUT,
     LAYOUTS,
+    apply_positions,
     editable,
     overrides,
     percent,
@@ -21,6 +24,8 @@ from .layout_editor import (
     revision,
 )
 from .render_cache import fingerprint
+from .renderer import SceneRenderer
+from .scene import scene_path
 
 PANEL = "image-compositor-editor"
 
@@ -41,6 +46,59 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] == "preview":
+        now = hass.loop.time()
+        if getattr(c, "_editor_preview_busy", False) or now < getattr(
+            c, "_editor_preview_at", 0
+        ):
+            raise HomeAssistantError(
+                "Preview busy; wait before requesting another draft"
+            )
+        c._editor_preview_busy = True
+        c._editor_preview_at = now + 0.75
+        try:
+            return await handle_scene(hass, entry, c, msg)
+        finally:
+            c._editor_preview_busy = False
+    return await handle_scene(hass, entry, c, msg)
+
+
+def render_preview(root, name, snapshot, definitions, layouts):
+    """Isolated bounded still; never mutate coordinator pixels, caches or options."""
+    draft = deepcopy(snapshot)
+    for layer in draft["layers"]:
+        definition = definitions[layer["id"]]
+        if editable(definition):
+            layer["layout"].update(
+                {k: definition["layout"][k] for k in ("left", "top")}
+            )
+    apply_positions(
+        layouts, list(definitions.values()), draft["layers"], draft["canvas"]
+    )
+    width, height = draft["canvas"]["width"], draft["canvas"]["height"]
+    scale = min(1, 1024 / max(width, height))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    renderer = SceneRenderer(
+        root,
+        scene_path(root, name).parent,
+        output_format="png",
+        output_sizes={"image": size},
+        render_at_output_resolution=True,
+        cache_max_bytes=8 * 1024 * 1024,
+        reuse_cache_max_bytes=0,
+        still_preview=True,
+    )
+    result = renderer.render(draft)
+    if len(result.content) > 6 * 1024 * 1024:
+        raise ValueError("Draft preview exceeds 6 MiB")
+    return {
+        "png": b64encode(result.content).decode("ascii"),
+        "width": size[0],
+        "height": size[1],
+    }
+
+
+async def handle_scene(hass, entry, c, msg):
     async with c._lock:
         if not c.scene:
             raise HomeAssistantError("Scene has not loaded; fix YAML and reload first")
@@ -80,7 +138,7 @@ async def handle_editor(hass, msg):
             and c.editor_layout_revision == fingerprint(overrides(entry))
         )
         definitions = {layer["id"]: layer for layer in c.scene["layers"]}
-        if msg["action"] == "save":
+        if msg["action"] in ("save", "preview"):
             # Check after the executor await, with no await between CAS and update.
             if (
                 entry.state is not ConfigEntryState.LOADED
@@ -109,6 +167,39 @@ async def handle_editor(hass, msg):
                     identifier
                 ] != overrides(entry).get(identifier):
                     raise HomeAssistantError("Hidden layers cannot be positioned")
+            if msg["action"] == "preview":
+                state_revision = c.editor_state_revision
+                if (
+                    msg.get("expected_state_revision") != state_revision
+                    or c.editor_snapshot is None
+                ):
+                    raise HomeAssistantError(
+                        "Scene state changed; refresh before previewing"
+                    )
+                result = await hass.async_add_executor_job(
+                    render_preview,
+                    c.root,
+                    entry.data["scene_file"],
+                    c.editor_snapshot,
+                    definitions,
+                    layouts,
+                )
+                fresh_after = await hass.async_add_executor_job(
+                    read_revision, c.root, entry.data["scene_file"]
+                )
+                if (
+                    entry.state is not ConfigEntryState.LOADED
+                    or entry.runtime_data is not c
+                    or c._stopped
+                    or not entry.options.get(ENABLED)
+                    or msg.get("expected_revision") != revision(entry, c)
+                    or state_revision != c._state_revision
+                    or fresh_after != fresh
+                ):
+                    raise HomeAssistantError(
+                        "Scene/settings changed during preview; refresh"
+                    )
+                return result
             options = {
                 **entry.options,
                 LAYOUT: {"scene_file": entry.data["scene_file"], "layers": layouts},
@@ -148,6 +239,7 @@ async def handle_editor(hass, msg):
             "entry_id": entry.entry_id,
             "title": entry.title,
             "revision": revision(entry, c),
+            "state_revision": c.editor_state_revision,
             "canvas": dict(c.scene["canvas"]),
             "ready": ready,
             "stale": stale,
@@ -164,9 +256,10 @@ async def handle_editor(hass, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "image_compositor/editor",
-        vol.Required("action"): vol.In(["list", "get", "save"]),
+        vol.Required("action"): vol.In(["list", "get", "save", "preview"]),
         vol.Optional("entry_id"): str,
         vol.Optional("expected_revision"): str,
+        vol.Optional("expected_state_revision"): int,
         vol.Optional("layouts"): dict,
     }
 )
@@ -205,7 +298,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.17.0",
+            module_url="/image_compositor/editor.js?v=0.18.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

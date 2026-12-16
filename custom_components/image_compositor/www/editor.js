@@ -8,13 +8,28 @@ export class ImageCompositorEditor extends HTMLElement {
     this.pending = false;
     this.requestId = 0;
     this.selected = "";
+    this.history = [];
+    this.future = [];
+    this.savedLayouts = {};
+    this.previewId = 0;
+    this.zoom = 1;
+    this.beforeUnload = (e) => {
+      if (this.dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
   }
   connectedCallback() {
     if (!this.built) this.build();
+    window.addEventListener("beforeunload", this.beforeUnload);
     if (this._hass && !this.started) this.ready = this.start();
   }
   disconnectedCallback() {
     if (this.drag) this.cancelDrag();
+    window.removeEventListener("beforeunload", this.beforeUnload);
+    clearTimeout(this.previewTimer);
+    this.previewId++;
   }
   set hass(value) {
     this._hass = value;
@@ -44,10 +59,70 @@ export class ImageCompositorEditor extends HTMLElement {
     :host{container-type:inline-size;display:block;box-sizing:border-box;height:100%;overflow:auto;background:var(--primary-background-color,#f4f6f8);color:var(--primary-text-color,#18212b);font-family:var(--paper-font-body1_-_font-family,Arial)}
     *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
     @container(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}}
+    .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
     </style>
-    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="save">Save positions</button></header>
-    <div class="body"><main><div id="stage"><img id="preview" alt="Rendered scene preview"></div><p>Drag a numbered anchor, or select it and use arrow keys (Shift: 0.1%). The picture updates after Save; dragging moves the anchor, not the baked-in image.</p></main>
-    <aside><label for="layers">Root layer</label><select id="layers" aria-label="Root layer"></select><p id="layer-note"></p><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root.</p></aside></div><div id="status" role="status" aria-live="polite"></div>`;
+    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button></header>
+    <div class="body"><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root.</p></aside></div><div id="status" role="status" aria-live="polite"></div>`;
+    this.el("undo").onclick = () => this.travel(false);
+    this.el("redo").onclick = () => this.travel(true);
+    this.el("draft").onclick = () => this.requestPreview();
+    this.el("auto-preview").onchange = () => {
+      if (this.el("auto-preview").checked) this.schedulePreview();
+      else clearTimeout(this.previewTimer);
+    };
+    this.el("grid").onchange = () => {
+      this.el("stage").dataset.grid = this.el("grid").checked;
+    };
+    this.el("markers").onchange = () => this.form();
+    this.el("zoom").onchange = () => {
+      this.zoom = Number(this.el("zoom").value);
+      this.fit();
+    };
+    this.el("search").oninput = () => this.layerOptions();
+    for (const axis of ["x", "y"])
+      this.el("center-" + axis).onclick = () => {
+        const layer = this.model?.layers.find((l) => l.id === this.selected);
+        if (!layer?.editable) return;
+        const p = this.point(layer);
+        this.move(
+          layer.id,
+          axis === "x" ? 50 : p.left,
+          axis === "y" ? 50 : p.top,
+        );
+      };
+    for (const [direction, dx, dy] of [
+      ["left", -1, 0],
+      ["right", 1, 0],
+      ["up", 0, -1],
+      ["down", 0, 1],
+    ])
+      this.el("nudge-" + direction).onclick = () => {
+        const layer = this.model?.layers.find((l) => l.id === this.selected),
+          step = Number(this.el("step").value);
+        if (
+          !layer?.editable ||
+          !Number.isFinite(step) ||
+          step < 0.01 ||
+          step > 100
+        )
+          return;
+        const p = this.point(layer);
+        this.move(layer.id, p.left + dx * step, p.top + dy * step);
+      };
+    this.shadowRoot.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        this.save();
+      } else if (
+        !["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) &&
+        ["z", "y"].includes(e.key.toLowerCase())
+      ) {
+        e.preventDefault();
+        this.travel(e.shiftKey || e.key.toLowerCase() === "y");
+      }
+    });
     this.el("refresh").onclick = () => this.refresh();
     this.el("reload").onclick = () => this.reload();
     this.el("save").onclick = () => this.save();
@@ -63,10 +138,9 @@ export class ImageCompositorEditor extends HTMLElement {
     const stage = this.el("stage");
     stage.onpointerdown = (e) => this.beginDrag(e);
     stage.onpointermove = (e) => this.dragMove(e);
-    stage.onpointerup = () => {
-      this.drag = null;
-    };
+    stage.onpointerup = (e) => this.endDrag(e);
     stage.onpointercancel = () => this.cancelDrag();
+    stage.onlostpointercapture = () => this.cancelDrag();
     stage.onkeydown = (e) => {
       const key = {
         ArrowLeft: [-1, 0],
@@ -106,6 +180,12 @@ export class ImageCompositorEditor extends HTMLElement {
       if (this.entryId) await this.load();
       else {
         this.model = null;
+        this.layouts = {};
+        this.savedLayouts = {};
+        this.history = [];
+        this.future = [];
+        this.dirty = false;
+        this.invalidatePreview();
         this.el("stage")
           .querySelectorAll(".marker")
           .forEach((x) => x.remove());
@@ -135,6 +215,7 @@ export class ImageCompositorEditor extends HTMLElement {
     await this.ready;
   }
   async load() {
+    this.invalidatePreview();
     const request = ++this.requestId;
     this.pending = true;
     this.form();
@@ -143,11 +224,17 @@ export class ImageCompositorEditor extends HTMLElement {
       if (request !== this.requestId) return;
       this.model = model;
       this.layouts = structuredClone(model.overrides);
+      this.savedLayouts = structuredClone(model.overrides);
+      this.history = [];
+      this.future = [];
+      this.el("search").value = "";
       this.dirty = false;
       this.selected = model.layers.some((x) => x.id === this.selected)
         ? this.selected
         : model.layers[0]?.id;
       this.draw();
+      this.el("preview-status").textContent =
+        "Saved output · edits are not saved automatically.";
       this.status(
         model.stale
           ? "YAML/includes changed. Reload YAML before editing."
@@ -175,21 +262,23 @@ export class ImageCompositorEditor extends HTMLElement {
     return (
       (Object.hasOwn(this.layouts, layer.id)
         ? this.layouts[layer.id]
-        : null) || { left: layer.left, top: layer.top }
+        : null) || {
+        left:
+          layer.editable && layer.base_left != null
+            ? layer.base_left
+            : layer.left,
+        top:
+          layer.editable && layer.base_top != null ? layer.base_top : layer.top,
+      }
     );
   }
   draw() {
     const stage = this.el("stage");
-    stage.style.aspectRatio = `${this.model.canvas.width}/${this.model.canvas.height}`;
-    stage.style.maxWidth = `calc(70vh * ${this.model.canvas.width / this.model.canvas.height})`;
+    this.fit();
     stage.querySelectorAll(".marker").forEach((x) => x.remove());
     this.markers = new Map();
-    this.el("layers").replaceChildren();
+    this.layerOptions();
     this.model.layers.forEach((layer, index) => {
-      const o = document.createElement("option");
-      o.value = layer.id;
-      o.textContent = `${index + 1}. ${layer.id}${layer.editable ? "" : " (read-only)"}`;
-      this.el("layers").append(o);
       if (!layer.visible || !layer.editable) return;
       const b = document.createElement("button");
       b.className = "marker";
@@ -210,6 +299,10 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   preview() {
     if (!this.built || !this.model) return;
+    if (this.draftImage) {
+      this.el("preview").src = this.draftImage;
+      return;
+    }
     const src =
       this._hass?.states?.[this.model.entity_id]?.attributes?.entity_picture;
     if (
@@ -240,34 +333,58 @@ export class ImageCompositorEditor extends HTMLElement {
         b.style.top = `${pos.top}%`;
         b.classList.toggle("active", l.id === this.selected);
         b.disabled = this.pending || !l.editable;
+        b.hidden = !this.el("markers").checked;
       }
     }
     this.el("dirty").textContent = this.dirty ? "Unsaved edits" : "";
     this.el("save").disabled =
-      this.pending || !this.dirty || !this.model?.ready || this.model?.stale;
-    this.el("reset").disabled = this.pending || !layer?.editable;
+      this.pending ||
+      !!this.drag ||
+      !this.dirty ||
+      !this.model?.ready ||
+      this.model?.stale;
+    this.el("reset").disabled = this.pending || !!this.drag || !layer?.editable;
     this.el("reset-all").disabled =
-      this.pending || !this.model?.ready || this.model?.stale;
+      this.pending || !!this.drag || !this.model?.ready || this.model?.stale;
+    for (const id of [
+      "center-x",
+      "center-y",
+      "nudge-left",
+      "nudge-up",
+      "nudge-down",
+      "nudge-right",
+    ])
+      this.el(id).disabled = this.pending || !layer?.editable;
+    this.el("undo").disabled =
+      this.pending || !!this.drag || !this.history.length;
+    this.el("redo").disabled =
+      this.pending || !!this.drag || !this.future.length;
+    this.el("draft").disabled =
+      this.pending ||
+      this.previewBusy ||
+      !this.model?.ready ||
+      this.model?.stale;
     this.el("refresh").disabled = this.pending;
     this.el("reload").disabled = this.pending || !this.entryId;
     this.el("scenes").disabled = this.pending;
     this.el("layer-note").textContent = layer
-      ? `${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : "Read-only: dynamic position or unavailable/stale preview."}`
+      ? `${layer.id} · ${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : "Read-only: dynamic position or unavailable/stale preview."}`
       : "";
   }
-  move(id, left, top) {
+  move(id, left, top, record = true) {
     if (this.pending || !this.model?.layers.find((x) => x.id === id)?.editable)
       return;
     if (!Number.isFinite(left) || !Number.isFinite(top)) return;
-    this.layouts = {
-      ...this.layouts,
-      [id]: {
-        left: Math.max(0, Math.min(100, left)),
-        top: Math.max(0, Math.min(100, top)),
+    this.change(
+      {
+        ...this.layouts,
+        [id]: {
+          left: Math.max(0, Math.min(100, left)),
+          top: Math.max(0, Math.min(100, top)),
+        },
       },
-    };
-    this.dirty = true;
-    this.form();
+      record,
+    );
   }
   numeric(changed) {
     const layer = this.model?.layers.find((x) => x.id === this.selected);
@@ -289,7 +406,9 @@ export class ImageCompositorEditor extends HTMLElement {
     this.move(this.selected, left, top);
   }
   beginDrag(e) {
-    if (this.pending) return;
+    if (this.pending || this.drag || e.button > 0 || e.isPrimary === false)
+      return;
+    clearTimeout(this.previewTimer);
     const b = e.target.closest(".marker");
     if (!b || b.disabled) return;
     const l = this.model.layers.find((x) => x.id === b.layerId);
@@ -320,17 +439,29 @@ export class ImageCompositorEditor extends HTMLElement {
       x = Math.round(x / snap) * snap;
       y = Math.round(y / snap) * snap;
     }
-    this.move(this.drag.id, x, y);
+    this.move(this.drag.id, x, y, false);
   }
   cancelDrag() {
     if (!this.drag) return;
     this.layouts = this.drag.layouts;
     this.dirty = this.drag.dirty;
     this.drag = null;
+    this.invalidatePreview();
+    this.schedulePreview();
     this.form();
   }
+  endDrag(e) {
+    if (!this.drag || e.pointerId !== this.drag.pointer) return;
+    if (this.key(this.layouts) !== this.key(this.drag.layouts)) {
+      this.pushHistory(this.drag.layouts);
+      this.future = [];
+    }
+    this.drag = null;
+    this.form();
+    this.schedulePreview();
+  }
   reset(all) {
-    if (this.pending || !this.model) return;
+    if (this.pending || this.drag || !this.model) return;
     if (
       all &&
       !confirm(
@@ -338,18 +469,140 @@ export class ImageCompositorEditor extends HTMLElement {
       )
     )
       return;
-    const ids = all ? Object.keys(this.layouts) : [this.selected];
-    for (const id of ids) {
-      delete this.layouts[id];
-      const l = this.model.layers.find((x) => x.id === id);
-      if (l && l.base_left !== null) {
-        l.left = l.base_left;
-        l.top = l.base_top;
-      }
-    }
-    this.dirty = true;
-    this.form();
+    const next = structuredClone(this.layouts);
+    for (const id of all ? Object.keys(next) : [this.selected]) delete next[id];
+    this.change(next);
   }
+  key(layouts) {
+    return JSON.stringify(
+      Object.keys(layouts)
+        .sort()
+        .map((id) => [id, layouts[id].left, layouts[id].top]),
+    );
+  }
+  pushHistory(value) {
+    this.history.push(structuredClone(value));
+    if (this.history.length > 50) this.history.shift();
+  }
+  change(next, record = true) {
+    if (this.key(next) === this.key(this.layouts)) return;
+    if (record) {
+      this.pushHistory(this.layouts);
+      this.future = [];
+    }
+    this.layouts = next;
+    this.dirty = this.key(next) !== this.key(this.savedLayouts);
+    this.invalidatePreview();
+    this.form();
+    this.schedulePreview();
+  }
+  travel(redo) {
+    if (this.pending || this.drag) return;
+    const from = redo ? this.future : this.history,
+      to = redo ? this.history : this.future;
+    if (!from.length) return;
+    to.push(structuredClone(this.layouts));
+    this.layouts = from.pop();
+    this.dirty = this.key(this.layouts) !== this.key(this.savedLayouts);
+    this.invalidatePreview();
+    this.form();
+    this.schedulePreview();
+  }
+  fit() {
+    if (!this.model) return;
+    const stage = this.el("stage");
+    stage.style.aspectRatio = `${this.model.canvas.width}/${this.model.canvas.height}`;
+    stage.style.width = `${this.zoom * 100}%`;
+    stage.style.maxWidth =
+      this.zoom === 1
+        ? `calc(70vh * ${this.model.canvas.width / this.model.canvas.height})`
+        : "none";
+    stage.style.minHeight = "0";
+  }
+  layerOptions() {
+    const q = this.el("search").value.toLowerCase();
+    this.el("layers").replaceChildren();
+    for (const [index, layer] of (this.model?.layers || []).entries()) {
+      if (!layer.id.toLowerCase().includes(q)) continue;
+      const o = document.createElement("option");
+      o.value = layer.id;
+      o.textContent = `${index + 1}. ${layer.id}${layer.editable ? "" : " (read-only)"}`;
+      this.el("layers").append(o);
+    }
+    this.el("layers").value = this.selected || "";
+  }
+  invalidatePreview() {
+    clearTimeout(this.previewTimer);
+    this.previewId++;
+    this.draftImage = null;
+    this.preview();
+  }
+  schedulePreview() {
+    clearTimeout(this.previewTimer);
+    if (
+      !this.isConnected ||
+      !this.el("auto-preview").checked ||
+      this.pending ||
+      this.drag ||
+      !this.dirty
+    )
+      return;
+    this.el("preview-status").textContent = "Unsaved draft · preview pending…";
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = null;
+      this.requestPreview();
+    }, 850);
+  }
+  async requestPreview() {
+    if (this.previewBusy) {
+      this.schedulePreview();
+      return;
+    }
+    if (
+      this.pending ||
+      this.drag ||
+      !this.model?.ready ||
+      this.model.stale ||
+      !this.isConnected
+    )
+      return;
+    clearTimeout(this.previewTimer);
+    this.previewBusy = true;
+    const id = this.previewId,
+      entry = this.entryId;
+    this.el("preview-status").textContent = "Rendering draft…";
+    this.form();
+    try {
+      const result = await this.ws("preview", {
+        entry_id: entry,
+        expected_revision: this.model.revision,
+        expected_state_revision: this.model.state_revision,
+        layouts: structuredClone(this.layouts),
+      });
+      if (id !== this.previewId || entry !== this.entryId || !this.isConnected)
+        return;
+      if (
+        typeof result.png !== "string" ||
+        result.png.length > 8 * 1024 * 1024 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(result.png)
+      )
+        throw new Error("Invalid draft image");
+      this.draftImage = "data:image/png;base64," + result.png;
+      this.preview();
+      this.el("preview-status").textContent =
+        `${this.dirty ? "Unsaved draft" : "Draft preview"} · ${result.width} × ${result.height} · first animation frame`;
+    } catch (e) {
+      if (id === this.previewId && entry === this.entryId)
+        this.el("preview-status").textContent =
+          `Preview failed: ${e.message || e}. Edits retained; Refresh if scene state changed.`;
+    } finally {
+      this.previewBusy = false;
+      this.form();
+      if (id !== this.previewId && entry === this.entryId)
+        this.schedulePreview();
+    }
+  }
+
   async reload() {
     if (this.pending || !this.entryId) return;
     if (this.dirty && !confirm("Discard unsaved edits and reload YAML?"))
@@ -369,7 +622,13 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
   async save() {
-    if (this.pending || !this.dirty || !this.model?.ready || this.model?.stale)
+    if (
+      this.pending ||
+      this.drag ||
+      !this.dirty ||
+      !this.model?.ready ||
+      this.model?.stale
+    )
       return;
     if (
       !confirm(
@@ -377,6 +636,7 @@ export class ImageCompositorEditor extends HTMLElement {
       )
     )
       return;
+    this.invalidatePreview();
     this.pending = true;
     this.form();
     try {
@@ -387,14 +647,12 @@ export class ImageCompositorEditor extends HTMLElement {
       });
       this.model.revision = result.revision;
       this.layouts = structuredClone(result.overrides);
-      for (const l of this.model.layers) {
-        if (l.editable) {
-          const p = this.point(l);
-          l.left = p.left;
-          l.top = p.top;
-        }
-      }
+      this.savedLayouts = structuredClone(result.overrides);
+      this.history = [];
+      this.future = [];
       this.dirty = false;
+      this.el("preview-status").textContent =
+        "Saved output · helper reload pending.";
       this.status(
         "Saved. The helper reloads automatically; the rendered picture updates when that completes.",
       );

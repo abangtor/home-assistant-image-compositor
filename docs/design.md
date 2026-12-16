@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.17.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.18.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -512,3 +512,20 @@ from diagnostics. API authorization is server-side, not only sidebar visibility.
 Keep data in DOM text/attributes, native same-origin preview URLs, explicit Save,
 no automatic retry, discard confirmations and request-order guards.
 See [controls, persistence and validation scope](editor.md).
+
+### Isolated editor draft rendering (0.18.0)
+
+Only editor-enabled scenes retain the last resolved data-only snapshot. The admin
+`preview` WebSocket action shares Save's root validation/CAS and adds an expected
+watched-state revision, one-in-flight/750ms scene throttle, and post-worker
+source/state/settings checks. It deep-copies the snapshot, resets editable root
+axes to raw static YAML coordinates, then applies the submitted complete map.
+A separate short-lived renderer projects to at most 1024 px longest side, samples
+only the first animation pose, encodes PNG within 6 MiB, uses an 8 MiB asset LRU and
+no reuse cache. Normal path/SVG/source/work budgets remain; animation imports
+can still decode the bounded full container. The live renderer/frame/options
+are never modified. Serialization under the scene lock avoids concurrent workers
+on the same scene; an expensive preview can delay a queued normal render.
+Frontend debounce/single-inflight and revision tokens discard superseded images;
+failed requests retain drafts and are not retried. Local bounded 50-step history,
+search, viewport controls and unsaved-browser warning require no extra storage.

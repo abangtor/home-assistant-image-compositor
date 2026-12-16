@@ -39,16 +39,16 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
-- Optional admin visual layout editor: root-anchor dragging, keyboard/numeric
-  positioning and guarded saved overrides without rewriting YAML/includes/templates.
-  [Setup, controls and first-version limits](docs/editor.md).
+- Optional admin visual layout editor: unsaved draft previews, undo/redo, root-anchor
+  dragging, search, zoom/grid, keyboard/nudge/numeric controls and guarded overrides
+  without rewriting YAML/includes/templates. [Setup and controls](docs/editor.md).
 - Local light/dark branding with high-DPI assets (HA 2026.3+).
 - Immediate dependency-driven updates, burst coalescing, one-minute time/file refresh,
   unchanged-input caching, and reload/render actions.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.17.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.18.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

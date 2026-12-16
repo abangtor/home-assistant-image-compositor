@@ -11,8 +11,8 @@ const script = await readFile(
 );
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Arial;--primary-color:#1976d2}</style><script type="module">
 import '/editor.js';
-const model={entry_id:'a',title:'Living room floorplan',revision:'one',canvas:{width:1000,height:500},entity_id:'image.mock',ready:true,stale:false,overrides:{},layers:[{id:'room-icon',editable:true,visible:true,left:20,top:30,base_left:20,base_top:30,anchor:'center'},{id:'phone-position',editable:false,visible:true,left:65,top:40,base_left:null,base_top:null,anchor:'center'}]};
-window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);window.panel=p;window.ready=p.ready;
+const model={entry_id:'a',title:'Living room floorplan',revision:'one',state_revision:1,canvas:{width:1000,height:500},entity_id:'image.mock',ready:true,stale:false,overrides:{},layers:[{id:'room-icon',editable:true,visible:true,left:20,top:30,base_left:20,base_top:30,anchor:'center'},{id:'phone-position',editable:false,visible:true,left:65,top:40,base_left:null,base_top:null,anchor:'center'}]};
+window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='preview'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=m.layouts['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);window.panel=p;window.ready=p.ready;
 </script>`;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="#e8eef4"/><path d="M30 30H970V470H30ZM350 30V470M650 30V300H970M30 300H350" fill="none" stroke="#526778" stroke-width="12"/><circle cx="200" cy="150" r="35" fill="#1976d2"/><text x="500" y="440" font-size="28">Synthetic layout preview</text></svg>';
@@ -100,9 +100,55 @@ try {
       ),
       0,
     );
+    await page.getByRole("button", { name: "Center X", exact: true }).click();
+    await page.getByRole("button", { name: "Nudge left", exact: true }).click();
+    assert.equal(
+      await page.evaluate(() => window.panel.layouts["room-icon"].left),
+      49,
+    );
     await page.getByLabel("Left (%)", { exact: true }).fill("80.25");
     await page.getByLabel("Top (%)", { exact: true }).fill("40.5");
     await page.getByLabel("Top (%)", { exact: true }).press("Tab");
+    await page.waitForFunction(() =>
+      window.panel.draftImage?.startsWith("data:image/png;base64,"),
+    );
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter((c) => c.action === "save").length,
+      ),
+      0,
+    );
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    assert.equal(
+      await page.evaluate(() => window.panel.layouts["room-icon"].top),
+      40.5,
+    );
+    await page.getByLabel("Grid", { exact: true }).check();
+    await page.getByLabel("Zoom", { exact: true }).selectOption("2");
+    assert.equal(
+      await page.evaluate(() => window.panel.el("stage").style.width),
+      "200%",
+    );
+    assert.equal(
+      await page.evaluate(() => {
+        const v = window.panel.shadowRoot.querySelector(".viewport");
+        return v.scrollWidth > v.clientWidth;
+      }),
+      true,
+    );
+    await page.getByLabel("Markers", { exact: true }).uncheck();
+    assert.equal(await marker.isVisible(), false);
+    await page.getByLabel("Markers", { exact: true }).check();
+    await page.getByLabel("Zoom", { exact: true }).selectOption("1");
+    await page.getByLabel("Search layers", { exact: true }).fill("phone");
+    assert.equal(await page.locator("#layers option").count(), 1);
+    await page.getByLabel("Search layers", { exact: true }).fill("");
+    await page.waitForFunction(() => !!window.panel.draftImage);
+    await page.screenshot({
+      path: out + "/" + name + "-draft.png",
+      fullPage: true,
+    });
     await page
       .getByRole("button", { name: "Save positions", exact: true })
       .click();

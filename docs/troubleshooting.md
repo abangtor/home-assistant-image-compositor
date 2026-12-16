@@ -255,3 +255,17 @@ never retries automatically.
 If YAML positions seem ignored after editing, saved overrides still win. Reset
 selected/all → Save to restore current YAML. Turning off the sidebar checkbox
 does not remove those positions. See [editor persistence and limits](editor.md).
+
+
+### Draft preview busy, stale or not updating
+
+Auto preview waits about 850 ms after editing stops/drag ends. Check its checkbox,
+the separate preview-status line and whether an image/camera output is available.
+Preview is a first-frame static PNG, not animation playback. Only one preview per
+scene runs at once, with 750 ms between starts; another editor/manual rapid request
+can be busy. Wait and request again explicitly. Relevant state changes or source/
+settings edits require a fresh successful render and Refresh/Reload as indicated.
+Edits survive errors; there is no blind retry. Disable Auto preview for expensive
+artwork and use Preview draft manually. Normal asset budgets still apply, and
+preview composition can delay a queued state render under the scene lock. Save is
+always separate. See [draft limits](editor.md#draft-previews-and-resource-limits).

@@ -64,3 +64,9 @@ semantic source/settings CAS, source/state render freshness, untouched-axis
 precision, YAML byte preservation, root-only validation, native Options access,
 no automatic saves/retries and both touch/mouse input. Do not turn backend saves
 into source round-trip YAML rewrites or leak saved path/ID mappings in diagnostics.
+
+For draft previews, assert live frame identity/cache/options and source bytes stay
+unchanged, enforce admin/CAS/state/throttle checks, test reverse sequences/imports/
+SVG/group first samples, and discard out-of-order responses in the browser. Keep
+undo local and bounded; drag cancellation must not add a history step. Verify
+search, zoom overflow, nudge/alignment, dirty baseline and mobile touch together.

@@ -45,7 +45,10 @@ def overrides(entry):
 
 
 def apply_overrides(entry, definitions, layers, canvas):
-    saved = overrides(entry)
+    apply_positions(overrides(entry), definitions, layers, canvas)
+
+
+def apply_positions(saved, definitions, layers, canvas):
     if not saved:
         return
     allowed = {layer["id"]: layer for layer in definitions if editable(layer)}

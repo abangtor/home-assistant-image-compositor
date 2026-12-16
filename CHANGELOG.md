@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.0 — Editor draft previews and usability
+
+- Add isolated first-frame draft PNG previews without saving, with auto-preview
+  debounce, state/source/settings guards, per-scene throttling, bounded resolution
+  and fresh worker caches. Normal image/camera bytes, timestamps and YAML stay intact.
+- Add 50-step undo/redo (one step per drag), search, scrollable layer list,
+  zoom/scroll, grid/marker toggles, one-axis centering and configurable nudge buttons.
+- Add Ctrl/Cmd shortcuts and browser unsaved-edit warnings; fix dirty-baseline and
+  saved-override reset behavior. Preserve precise untouched axes and rejected edits.
+- Discard superseded draft responses, clear history only on load/successful save,
+  and document all defaults/limits, root-only scope and preview costs.
+- Expand isolated HA/DOM tests and desktop/mobile synthetic browser coverage.
+  No live HA deployment or production HA browser smoke test performed.
+
 ## 0.17.0 — Non-destructive visual root layout editor
 
 - Add opt-in admin-only sidebar scene preview, root-anchor mouse/touch dragging,

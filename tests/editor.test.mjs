@@ -17,6 +17,7 @@ const model = () => ({
   entry_id: "a",
   title: "Test <img>",
   revision: "one",
+  state_revision: 1,
   canvas: { width: 100, height: 50 },
   entity_id: "image.mock",
   ready: true,
@@ -171,7 +172,7 @@ test("keyboard controls, numeric validation and reset to base", async () => {
   p.reset(false);
   assert.equal(Object.hasOwn(p.layouts, "root"), false);
   assert.equal(p.point(p.model.layers[0]).left, 20);
-  assert.equal(p.dirty, true);
+  assert.equal(p.dirty, false);
 });
 test("prototype-like IDs are data, not object inheritance", async () => {
   const d = model();
@@ -220,9 +221,189 @@ test("editing Y does not round an untouched subpixel X", async () => {
   const d = model();
   d.canvas.width = 4096;
   d.layers[0].left = (15.5 / 4096) * 100;
+  d.layers[0].base_left = d.layers[0].left;
   const { p } = await panel(d);
   p.el("top").value = "70";
   p.el("top").dispatchEvent(new Event("change"));
   assert.equal(p.layouts.root.left, d.layers[0].left);
   assert.equal(p.layouts.root.top, 70);
+});
+
+test("undo redo history and YAML reset preserve saved baseline", async () => {
+  const d = model();
+  d.overrides = { root: { left: 60, top: 70 } };
+  d.layers[0].left = 60;
+  d.layers[0].top = 70;
+  const { p, calls } = await panel(d);
+  p.move("root", 80, 90);
+  p.travel(false);
+  assert.deepEqual(p.layouts, d.overrides);
+  assert.equal(p.dirty, false);
+  p.travel(true);
+  assert.equal(p.layouts.root.left, 80);
+  p.reset(false);
+  assert.equal(p.point(p.model.layers[0]).left, 20);
+  p.travel(false);
+  assert.equal(p.layouts.root.left, 80);
+  p.travel(false);
+  assert.equal(p.dirty, false);
+  p.move("root", 30, 40);
+  assert.equal(p.future.length, 0);
+  assert.equal(calls.filter((c) => c.action === "save").length, 0);
+  for (let i = 0; i < 65; i++) p.move("root", i, 40);
+  assert.equal(p.history.length, 50);
+});
+test("drag is one undo step and cancel leaves history intact", async () => {
+  const { p } = await panel();
+  const stage = p.el("stage");
+  stage.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 100,
+  });
+  const begin = () =>
+    p.beginDrag({
+      target: p.markers.get("root"),
+      pointerId: 1,
+      clientX: 20,
+      clientY: 30,
+      preventDefault() {},
+    });
+  begin();
+  for (let i = 21; i <= 50; i++)
+    p.dragMove({ pointerId: 1, clientX: i, clientY: 60 });
+  p.endDrag({ pointerId: 1 });
+  assert.equal(p.history.length, 1);
+  p.travel(false);
+  assert.equal(p.dirty, false);
+  p.travel(true);
+  const before = structuredClone(p.layouts);
+  begin();
+  p.dragMove({ pointerId: 1, clientX: 80, clientY: 80 });
+  p.cancelDrag();
+  assert.deepEqual(p.layouts, before);
+  assert.equal(p.history.length, 1);
+});
+test("search grid markers zoom alignment and nudge", async () => {
+  const { p } = await panel();
+  p.el("search").value = "dynamic";
+  p.el("search").dispatchEvent(new Event("input"));
+  assert.equal(p.el("layers").options.length, 1);
+  assert.match(p.el("layers").textContent, /read-only/);
+  p.el("grid").checked = true;
+  p.el("grid").dispatchEvent(new Event("change"));
+  assert.equal(p.el("stage").dataset.grid, "true");
+  p.el("markers").checked = false;
+  p.el("markers").dispatchEvent(new Event("change"));
+  assert.equal(p.markers.get("root").hidden, true);
+  p.el("zoom").value = "2";
+  p.el("zoom").dispatchEvent(new Event("change"));
+  assert.equal(p.el("stage").style.width, "200%");
+  p.el("center-x").click();
+  assert.equal(p.layouts.root.left, 50);
+  p.el("step").value = "0.25";
+  p.el("nudge-down").click();
+  assert.equal(p.layouts.root.top, 30.25);
+});
+test("draft preview is read-only and old responses never replace newer edits", async () => {
+  const { p, calls } = await panel();
+  let release;
+  p.hass = {
+    ...p.hass,
+    callWS: async (m) => {
+      calls.push(m);
+      return await new Promise((r) => (release = r));
+    },
+  };
+  p.move("root", 60, 70);
+  const request = p.requestPreview();
+  assert.equal(calls.at(-1).action, "preview");
+  assert.equal(calls.at(-1).expected_state_revision, 1);
+  p.move("root", 80, 90);
+  release({ png: "aGVsbG8=", width: 100, height: 50 });
+  await request;
+  assert.equal(p.draftImage, null);
+  assert.equal(p.layouts.root.left, 80);
+  p.hass = {
+    ...p.hass,
+    callWS: async (m) => {
+      calls.push(m);
+      return { png: "aGVsbG8=", width: 100, height: 50 };
+    },
+  };
+  await p.requestPreview();
+  assert.match(p.el("preview").src, /^data:image\/png;base64,/);
+  assert.match(p.el("preview-status").textContent, /Unsaved draft/);
+  assert.equal(
+    calls.some((c) => c.action === "save"),
+    false,
+  );
+  p.hass = {
+    ...p.hass,
+    callWS: async () => {
+      throw new Error("Scene changed");
+    },
+  };
+  p.move("root", 90, 90);
+  await p.requestPreview();
+  assert.match(p.el("preview-status").textContent, /Edits retained/);
+  assert.equal(p.layouts.root.left, 90);
+});
+test("discard navigation warning and history clear after confirmed save", async () => {
+  const { p } = await panel();
+  p.move("root", 60, 70);
+  const e = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(e);
+  assert.equal(e.defaultPrevented, true);
+  await p.save();
+  assert.equal(p.history.length, 0);
+  assert.equal(p.dirty, false);
+  const clean = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(clean);
+  assert.equal(clean.defaultPrevented, false);
+});
+
+test("auto preview debounces edits and never retries a failed draft", async () => {
+  const { p, calls } = await panel();
+  p.move("root", 30, 40);
+  p.move("root", 50, 60);
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(calls.filter((c) => c.action === "preview").length, 1);
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(calls.filter((c) => c.action === "preview").length, 1);
+  p.el("auto-preview").checked = false;
+  p.move("root", 60, 70);
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(calls.filter((c) => c.action === "preview").length, 1);
+  assert.equal(p.dirty, true);
+});
+test("only primary drag starts and save remains disabled until gesture ends", async () => {
+  const { p, calls } = await panel();
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 100,
+  });
+  const e = {
+    target: p.markers.get("root"),
+    pointerId: 1,
+    clientX: 20,
+    clientY: 30,
+    preventDefault() {},
+  };
+  p.beginDrag({ ...e, button: 2 });
+  assert.equal(p.drag, undefined);
+  p.beginDrag({ ...e, isPrimary: false });
+  assert.equal(p.drag, undefined);
+  p.beginDrag(e);
+  p.dragMove({ pointerId: 1, clientX: 40, clientY: 50 });
+  assert.equal(p.el("save").disabled, true);
+  await p.save();
+  assert.equal(calls.filter((c) => c.action === "save").length, 0);
+  p.el("stage").dispatchEvent(new Event("lostpointercapture"));
+  assert.equal(p.drag, null);
+  assert.equal(p.history.length, 0);
+  assert.equal(p.dirty, false);
 });

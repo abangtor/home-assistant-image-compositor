@@ -34,7 +34,7 @@ from .const import (
     DEFAULT_REFRESH_INTERVAL,
 )
 from .dependencies import SceneDependencies, condition_dependencies
-from .layout_editor import apply_overrides, load_with_revision, overrides
+from .layout_editor import ENABLED, apply_overrides, load_with_revision, overrides
 from .outputs import selected_outputs
 from .render_cache import fingerprint
 from .renderer import RenderedFrame, SceneRenderer
@@ -105,6 +105,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self.root = Path(hass.config.config_dir)
         self.scene = None
         self.renderer = None
+        self.editor_snapshot = None
         self.editor_positions = {}
         self.editor_source_revision = None
         self.editor_state_revision = None
@@ -379,6 +380,9 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 )
                 if self._stopped or revision != self._state_revision:
                     return self.data  # Never publish an already-superseded snapshot.
+                self.editor_snapshot = (
+                    snapshot if self.entry.options.get(ENABLED) else None
+                )
                 self.editor_positions = {
                     layer["id"]: dict(layer["layout"]) for layer in layers
                 }

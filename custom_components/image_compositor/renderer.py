@@ -192,7 +192,9 @@ class SceneRenderer:
         dirty_rendering=True,
         render_at_output_resolution=False,
         prefix_reuse=True,
+        still_preview=False,
     ):
+        self.still_preview = bool(still_preview)
         self.output_format = output_format
         self.png_compression = int(png_compression)
         self.quality = int(quality)
@@ -355,6 +357,8 @@ class SceneRenderer:
             else None
         )
         timing = durations(animation) if animation else ()
+        if self.still_preview:
+            timing = timing[:1]
         if animation:
             count = len(timing)
             if (
@@ -380,7 +384,12 @@ class SceneRenderer:
                 )
                 phases = (
                     tuple(
-                        i / (len(timing) if animation["loop"] else len(timing) - 1)
+                        i
+                        / (
+                            len(timing)
+                            if animation["loop"]
+                            else max(1, len(timing) - 1)
+                        )
                         for i in range(len(timing))
                     )
                     if dynamic_svg
@@ -489,7 +498,15 @@ class SceneRenderer:
         background = ImageColor.getcolor(canvas["background"], "RGBA")
         pixels = None  # Allocate only when a sample actually needs composition.
         selections = {
-            layer["id"]: sequence_indices(layer, timing)
+            layer["id"]: (
+                (
+                    len(layer["frames"]) - 1
+                    if layer.get("sequence", {}).get("reverse")
+                    else 0,
+                )
+                if self.still_preview
+                else sequence_indices(layer, timing)
+            )
             for layer, _ in all_layers
             if "frames" in layer
         }
@@ -844,7 +861,7 @@ class SceneRenderer:
         plans, frame_keys = [], []
         for i in range(len(timing) if animation else 1):
             progress = (
-                (i / (len(timing) if animation["loop"] else len(timing) - 1))
+                (i / (len(timing) if animation["loop"] else max(1, len(timing) - 1)))
                 if animation
                 else 0
             )
@@ -1141,7 +1158,7 @@ class SceneRenderer:
             self._packet_put("encoded", key, packet)
             return packet
 
-        if not animation:
+        if not animation or self.still_preview:
             outputs, types = {}, {}
             for domain, size in sizes.items():
                 format_name = (
