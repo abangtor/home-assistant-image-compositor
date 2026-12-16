@@ -407,3 +407,62 @@ test("only primary drag starts and save remains disabled until gesture ends", as
   assert.equal(p.history.length, 0);
   assert.equal(p.dirty, false);
 });
+
+function sourceHandler(m, d) {
+  if (m.action === "list") return [{ entry_id: "a", title: "Test" }];
+  if (m.action === "get") return structuredClone(d);
+  if (m.action === "sources")
+    return {
+      files: {
+        "scene.yaml": "version: 1\nlayers: !include layers.yaml\n",
+        "layers.yaml": "- id: lamp\n  text: Hello\n",
+      },
+      source_revision: "raw-one",
+      settings_revision: "settings-one",
+    };
+  if (m.action === "validate_source") return { valid: true };
+  if (m.action === "save_source") return { backup: ".scene.yaml.backup.bak" };
+}
+test("full YAML editing validates without writes and requires confirmation for source save", async () => {
+  const { p, calls } = await panel(model(), sourceHandler);
+  await p.openSources();
+  assert.equal(p.el("source-panel").hidden, false);
+  assert.equal(p.el("left").disabled, true);
+  p.move("root", 70, 80);
+  assert.equal(p.dirty, false);
+  p.el("source-text").value += "\n# changed";
+  p.el("source-text").dispatchEvent(new Event("input"));
+  assert.equal(p.sourceDirty, true);
+  await p.sourceAction(false);
+  assert.equal(calls.filter((c) => c.action === "save_source").length, 0);
+  assert.equal(calls.at(-1).source_revision, "raw-one");
+  globalThis.confirm = () => false;
+  await p.sourceAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_source").length, 0);
+  globalThis.confirm = () => true;
+  await p.sourceAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_source").length, 1);
+  assert.equal(p.sourceDirty, false);
+});
+test("source edits survive validation failures and reject navigation discard", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "validate_source"
+      ? Promise.reject(new Error("Invalid YAML"))
+      : sourceHandler(m, d),
+  );
+  await p.openSources();
+  p.el("source-text").value = "broken: [";
+  p.el("source-text").dispatchEvent(new Event("input"));
+  await p.sourceAction(false);
+  assert.equal(p.el("source-text").value, "broken: [");
+  assert.equal(p.sourceDirty, true);
+  globalThis.confirm = () => false;
+  const n = calls.length;
+  await p.refresh();
+  assert.equal(calls.length, n);
+  p.el("source-files").value = "layers.yaml";
+  p.selectSource();
+  assert.equal(p.sourceFile, "scene.yaml");
+  p.el("close-source").click();
+  assert.equal(p.el("source-panel").hidden, false);
+});

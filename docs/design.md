@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.18.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.19.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -529,3 +529,18 @@ on the same scene; an expensive preview can delay a queued normal render.
 Frontend debounce/single-inflight and revision tokens discard superseded images;
 failed requests retain drafts and are not retried. Local bounded 50-step history,
 search, viewport controls and unsaved-browser warning require no extra storage.
+
+
+### Explicit source editing (0.19.0)
+
+The admin source actions share a global source-write lock and the current scene
+lock. A scoped SourceReader records raw include bytes, refusing hidden/secrets/
+non-YAML files; readers for ordinary rendering keep existing behavior. Per-reader
+in-memory substitutions validate the full scene without temporary source writes.
+Compile native conditions/Jinja on the event loop, then recheck entry/settings
+and raw graph revision on the worker before atomic replacement. Private adjacent
+backups preserve exact bytes; max20 per file, never automatically deleted. Normal
+source limits remain. Only the chosen file changes, no YAML dumping/flattening.
+Position overrides remain independent; source mode locks position controls.
+Source editing works without a successful render, unlike graphical positioning.
+Runtime asset/template failures after saving retain the normal last-good behavior.

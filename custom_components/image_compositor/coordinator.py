@@ -48,6 +48,11 @@ async def async_prepare_scene(hass, name):
     root = Path(hass.config.config_dir)
     scene = await hass.async_add_executor_job(load_with_revision, root, name)
     path = await hass.async_add_executor_job(scene_path, root, name)
+    return await async_compile_scene(hass, scene, path)
+
+
+async def async_compile_scene(hass, scene, path):
+    """Validate native conditions and Jinja on a private parsed scene."""
     checks = []
     values = list(scene["variables"].values())
     for layer, _ in walk_layers(scene["layers"]):

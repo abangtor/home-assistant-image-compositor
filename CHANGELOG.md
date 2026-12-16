@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.0 — Full scene and include source editor
+
+- Add admin Edit all YAML for every supported field, nested layers/groups,
+  component templates, conditions, animation, sizing and styling in existing
+  scene/include files. Keep graphical root-position mode separate and intact.
+- Validate drafts against the full include graph in memory, including native
+  condition configuration and Jinja syntax; repair readable broken source files.
+- Explicit YAML Save uses raw graph/settings CAS, private byte-exact adjacent
+  backups and atomic single-file replacement; requests current helper reload.
+  Refuse hidden/secrets/non-graph paths, read-only files and more than 20 backups.
+- Preserve drafts on errors, prompt on navigation/file switching, lock position
+  controls during source editing, and route Ctrl/Cmd+S to the active draft.
+- No new-file creation, asset upload, source round-trip normalization, blanket
+  reload of other scenes or automatic retries. Not deployed to live HA.
+
 ## 0.18.0 — Editor draft previews and usability
 
 - Add isolated first-frame draft PNG previews without saving, with auto-preview

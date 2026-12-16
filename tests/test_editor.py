@@ -89,7 +89,10 @@ async def save(hass, e, data, layouts):
     )
 
 
-@pytest.mark.parametrize("action", ["list", "get", "save", "preview"])
+@pytest.mark.parametrize(
+    "action",
+    ["list", "get", "save", "preview", "sources", "validate_source", "save_source"],
+)
 def test_non_admin_rejected_before_access(hass, action):
     connection = SimpleNamespace(user=SimpleNamespace(is_admin=False))
     with pytest.raises(Unauthorized):
@@ -488,3 +491,135 @@ async def test_preview_samples_sequences_imports_svg_and_groups_once(hass, tmp_p
     assert image.getpixel((70, 0)) == (0, 255, 0, 255)  # Initial SVG paint sample.
     assert image.getpixel((94, 24))[3] == 255  # Whole group moved.
     assert c.data is original and original.frame_durations_ms == (500, 500)
+
+
+async def source_call(hass, e, action, **kwargs):
+    return await handle_editor(
+        hass, {"action": action, "entry_id": e.entry_id, **kwargs}
+    )
+
+
+async def test_source_include_edit_validation_backup_and_reload(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    sources = await source_call(hass, e, "sources")
+    assert set(sources["files"]) == {"s.yaml", "layers.yaml"}
+    raw = (tmp_path / "layers.yaml").read_bytes()
+    args = {
+        "filename": "layers.yaml",
+        "text": raw.decode().replace("fill: red", "fill: blue"),
+        "source_revision": sources["source_revision"],
+        "settings_revision": sources["settings_revision"],
+    }
+    assert (await source_call(hass, e, "validate_source", **args))["valid"]
+    assert (tmp_path / "layers.yaml").read_bytes() == raw
+    result = await source_call(hass, e, "save_source", **args)
+    assert (tmp_path / result["backup"]).read_bytes() == raw
+    assert (tmp_path / result["backup"]).stat().st_mode & 0o777 == 0o600
+    await hass.async_block_till_done(wait_background_tasks=True)
+    image = Image.open(BytesIO(e.runtime_data.data.content))
+    assert image.getpixel((20, 10)) == (0, 0, 255, 255)
+    assert (tmp_path / "s.yaml").read_text().startswith("# Preserve this comment")
+    with pytest.raises(ValueError, match="changed"):
+        await source_call(hass, e, "save_source", **args)
+
+
+async def test_source_invalid_proposals_never_write_and_broken_source_repair(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    data = await source_call(hass, e, "sources")
+    args = {
+        "filename": "s.yaml",
+        "text": "invalid: true",
+        "source_revision": data["source_revision"],
+        "settings_revision": data["settings_revision"],
+    }
+    original = (tmp_path / "s.yaml").read_bytes()
+    with pytest.raises((ValueError, vol.Invalid)):
+        await source_call(hass, e, "save_source", **args)
+    assert (tmp_path / "s.yaml").read_bytes() == original
+    assert not list(tmp_path.glob(".*.bak"))
+    (tmp_path / "s.yaml").write_text("layers: [broken")
+    broken = await source_call(hass, e, "sources")
+    assert broken["error"] and "s.yaml" in broken["files"]
+    args.update(text=original.decode(), source_revision=broken["source_revision"])
+    await source_call(hass, e, "save_source", **args)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.last_update_success
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["../secrets.yaml", "secrets.yaml", "unrelated.yaml", ".storage/core.config"],
+)
+async def test_source_editor_rejects_non_graph_files(hass, tmp_path, name):
+    e = await entry(hass, tmp_path)
+    data = await source_call(hass, e, "sources")
+    with pytest.raises(ValueError, match="include graph"):
+        await source_call(
+            hass,
+            e,
+            "save_source",
+            filename=name,
+            text="version: 1",
+            source_revision=data["source_revision"],
+            settings_revision=data["settings_revision"],
+        )
+
+
+async def test_source_editor_jinja_syntax_and_stale_settings_rejected(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await source_call(hass, e, "sources")
+    args = {
+        "filename": "layers.yaml",
+        "text": data["files"]["layers.yaml"].replace("{{ 20 }}", "{{ invalid( }}"),
+        "source_revision": data["source_revision"],
+        "settings_revision": data["settings_revision"],
+    }
+    with pytest.raises(HomeAssistantError):
+        await source_call(hass, e, "save_source", **args)
+    args["settings_revision"] = "stale"
+    with pytest.raises(HomeAssistantError, match="Settings changed"):
+        await source_call(hass, e, "save_source", **args)
+    assert not list(tmp_path.glob(".*.bak"))
+
+
+@pytest.mark.parametrize("blocked", ["readonly", "backups"])
+async def test_source_saves_refuse_readonly_and_backup_overflow(
+    hass, tmp_path, blocked
+):
+    e = await entry(hass, tmp_path)
+    data = await source_call(hass, e, "sources")
+    path = tmp_path / "layers.yaml"
+    original = path.read_bytes()
+    if blocked == "readonly":
+        path.chmod(0o444)
+    else:
+        for index in range(20):
+            (tmp_path / f".layers.yaml.image-compositor-{index}.bak").write_bytes(
+                b"old"
+            )
+    try:
+        with pytest.raises(ValueError, match="read-only|20 YAML backups"):
+            await source_call(
+                hass,
+                e,
+                "save_source",
+                filename="layers.yaml",
+                text=original.decode() + "\n# proposed",
+                source_revision=data["source_revision"],
+                settings_revision=data["settings_revision"],
+            )
+        assert path.read_bytes() == original
+    finally:
+        path.chmod(0o644)
+
+
+async def test_source_reader_never_exposes_secret_include(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    (tmp_path / "secrets.yaml").write_text("sensitive_value: do-not-expose")
+    path = tmp_path / "s.yaml"
+    path.write_text(path.read_text().replace("layers.yaml", "secrets.yaml"))
+    data = await source_call(hass, e, "sources")
+    assert data["error"] and "secrets.yaml" not in data["files"]
+    assert "do-not-expose" not in repr(data)

@@ -1,8 +1,9 @@
 # Visual layout editor
 
 The visual editor repositions **root-layer anchors**, including whole groups.
-It now has actual unsaved-pixel previews, undo/redo and viewport tools. It is not
-a layer-creation, sizing, rotation or nested-child editor.
+It now has actual unsaved-pixel previews, undo/redo and viewport tools. Visual handles edit root positions. **Edit all YAML** edits every supported scene
+property, including nested elements, creation/deletion, sizing, styling and animation.
+Those advanced edits are source-based, not graphical resize/rotation handles.
 
 ## Open it
 
@@ -101,11 +102,56 @@ wait for it to complete and refresh. Unsaved edits survive a rejected save; they
 are never blindly retried. Existing unchanged hidden overrides can be retained,
 and Reset all can remove them; hidden roots cannot receive new positions.
 
+## Edit all YAML: unrestricted scene properties
+
+Open **Edit all YAML** in the header after saving/undoing position drafts. Choose
+an existing file from the scene's include graph. The main document and nested
+includes are edited separately: there is no expanded-scene serialization that
+would destroy aliases, components or template relationships.
+
+| Control | Behavior |
+| --- | --- |
+| YAML file | Main scene or an existing referenced include. Switch prompts before discarding edits. Invalid scenes expose the readable portion of their include graph so you can repair them. |
+| YAML source | Exact decoded source text, editable with native text undo/redo. Every supported field can be changed: canvas, variables, reusable component defaults/parameters, layers, nested groups, width, rotation, opacity, text/icon/shape/SVG styling, conditions, tracks and frame sequences. Add/remove/reorder layers here. |
+| Validate YAML | Substitute this one draft into the complete include graph **in memory**, then check scene schema, native condition configuration and Jinja syntax. No file or helper changes. Runtime values, source assets and render success are not guaranteed. |
+| Save YAML | Explicit confirmation; validates again, checks raw-byte include-graph/settings revisions, creates a private backup, atomically replaces **only this file**, and requests this helper's reload. This is distinct from Save positions. |
+| Close YAML | Discard prompt if dirty; closes source mode. Position controls are disabled while source mode is open to avoid mixed draft loss. |
+| Ctrl/Cmd+S | With dirty YAML, opens the YAML-save confirmation. Otherwise normal position-save behavior. |
+
+These source APIs are admin-only and require an editor-enabled loaded entry, but
+not a successful render, so broken YAML can be repaired. Existing files only;
+there is no arbitrary file browser, new-file creator, image/font uploader or
+HA-settings editor. Paths must be actual scene/include YAML under the config
+root. Hidden paths, non-YAML files and `secrets.yaml` are refused. Keep scene
+artwork and HA output/encoding/availability settings in their existing workflows.
+
+Stale drafts are rejected, never blindly retried. Errors retain text. Save one
+file at a time; a multi-file coordinated migration must keep the whole scene
+valid at each save. Shared include edits affect other scenes when they reload;
+only the current helper is automatically reloaded. Existing position overrides
+still win over YAML coordinates: Close YAML, Reset positions and Save positions
+when you want those removed.
+
+Backups live beside the edited file as
+`.filename.yaml.image-compositor-<random-id>.bak`, mode `0600`; the status shows
+its relative path. They contain the exact previous bytes. At **20 backups per
+file**, saves stop until the owner archives/removes some outside this editor;
+there is no automatic backup deletion or rollback. Restore by copying the chosen
+backup over its original file and reloading the scene. Original file permissions
+are retained on replacement; read-only files are refused. Other source files are
+never rewritten. As with the normal loader, the config directory is assumed
+operator-controlled, not hostile concurrent filesystem replacement.
+
+Source drafts are memory-only too. Browser closing/navigation warnings have the
+same limitations as position drafts. No autosave, arbitrary code execution or
+new device-control service is introduced.
+
 ## Where positions are stored
 
 Saved positions live in HA's **config-entry options**, separate from YAML:
 
-- Source YAML, includes, comments, aliases, templates and artwork are never written.
+- Position saves never write YAML, includes, comments, aliases, templates or artwork.
+  The separate, explicitly confirmed **Save YAML** action writes its selected file.
 - Overrides are bound to the configured scene-file path and root IDs. Renaming a
   root stops applying its old override. New dynamic-position definitions ignore
   old overrides rather than freezing their templates/tracks.

@@ -1,4 +1,4 @@
-// Admin layout editor: data is DOM text, never markup. No YAML/file writes.
+// Admin editor: DOM text only. Position overrides and explicit YAML saves are separate.
 export class ImageCompositorEditor extends HTMLElement {
   constructor() {
     super();
@@ -14,7 +14,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.previewId = 0;
     this.zoom = 1;
     this.beforeUnload = (e) => {
-      if (this.dirty) {
+      if (this.unsaved()) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -60,10 +60,30 @@ export class ImageCompositorEditor extends HTMLElement {
     *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
     @container(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}}
     .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
+    .source{margin:0 18px 18px;padding:16px;border:1px solid var(--divider-color,#ccd2da);border-radius:12px;background:var(--card-background-color,white)}.source .tools{margin-top:12px}.source textarea{display:block;box-sizing:border-box;width:100%;min-height:420px;padding:12px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#ccd2da);border-radius:8px;tab-size:2}.source select{width:min(100%,500px)}#source-status{white-space:pre-wrap;overflow-wrap:anywhere}
     </style>
-    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button></header>
+    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
     <div class="body"><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root.</p></aside></div><div id="status" role="status" aria-live="polite"></div>`;
+    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root.</p></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
+    this.el("open-source").onclick = () => this.openSources();
+    this.el("source-files").onchange = () => this.selectSource();
+    this.el("source-text").oninput = () => {
+      this.sourceDirty =
+        this.el("source-text").value !== this.sourceData.files[this.sourceFile];
+      this.el("source-status").textContent = this.sourceDirty
+        ? "Unsaved YAML · validate before saving."
+        : "Source unchanged.";
+      this.form();
+    };
+    this.el("validate-source").onclick = () => this.sourceAction(false);
+    this.el("save-source").onclick = () => this.sourceAction(true);
+    this.el("close-source").onclick = () => {
+      if (this.sourceDirty && !confirm("Discard unsaved YAML edits?")) return;
+      this.sourceDirty = false;
+      this.sourceData = null;
+      this.el("source-panel").hidden = true;
+      this.form();
+    };
     this.el("undo").onclick = () => this.travel(false);
     this.el("redo").onclick = () => this.travel(true);
     this.el("draft").onclick = () => this.requestPreview();
@@ -114,7 +134,8 @@ export class ImageCompositorEditor extends HTMLElement {
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
-        this.save();
+        if (this.sourceDirty) this.sourceAction(true);
+        else this.save();
       } else if (
         !["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) &&
         ["z", "y"].includes(e.key.toLowerCase())
@@ -201,7 +222,7 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   async switchScene() {
     const id = this.el("scenes").value;
-    if (this.dirty && !confirm("Discard unsaved position edits?")) {
+    if (this.unsaved() && !confirm("Discard unsaved position/YAML edits?")) {
       this.el("scenes").value = this.entryId;
       return;
     }
@@ -210,11 +231,15 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   async refresh() {
     if (this.pending) return;
-    if (this.dirty && !confirm("Discard unsaved position edits?")) return;
+    if (this.unsaved() && !confirm("Discard unsaved position/YAML edits?"))
+      return;
     this.ready = this.start();
     await this.ready;
   }
   async load() {
+    this.sourceDirty = false;
+    this.sourceData = null;
+    this.el("source-panel").hidden = true;
     this.invalidatePreview();
     const request = ++this.requestId;
     this.pending = true;
@@ -336,7 +361,7 @@ export class ImageCompositorEditor extends HTMLElement {
         b.hidden = !this.el("markers").checked;
       }
     }
-    this.el("dirty").textContent = this.dirty ? "Unsaved edits" : "";
+    this.el("dirty").textContent = this.unsaved() ? "Unsaved edits" : "";
     this.el("save").disabled =
       this.pending ||
       !!this.drag ||
@@ -367,12 +392,40 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("refresh").disabled = this.pending;
     this.el("reload").disabled = this.pending || !this.entryId;
     this.el("scenes").disabled = this.pending;
+    this.el("open-source").disabled = this.pending || !this.entryId;
+    for (const id of ["source-files", "source-text", "close-source"])
+      this.el(id).disabled = this.pending;
+    this.el("validate-source").disabled = this.pending || !this.sourceData;
+    this.el("save-source").disabled = this.pending || !this.sourceDirty;
+    if (this.sourceData) {
+      for (const id of [
+        "left",
+        "top",
+        "undo",
+        "redo",
+        "save",
+        "reset",
+        "reset-all",
+        "center-x",
+        "center-y",
+        "nudge-left",
+        "nudge-right",
+        "nudge-up",
+        "nudge-down",
+      ])
+        this.el(id).disabled = true;
+      for (const marker of this.markers?.values() || []) marker.disabled = true;
+    }
     this.el("layer-note").textContent = layer
       ? `${layer.id} · ${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : "Read-only: dynamic position or unavailable/stale preview."}`
       : "";
   }
   move(id, left, top, record = true) {
-    if (this.pending || !this.model?.layers.find((x) => x.id === id)?.editable)
+    if (
+      this.pending ||
+      this.sourceData ||
+      !this.model?.layers.find((x) => x.id === id)?.editable
+    )
       return;
     if (!Number.isFinite(left) || !Number.isFinite(top)) return;
     this.change(
@@ -406,7 +459,13 @@ export class ImageCompositorEditor extends HTMLElement {
     this.move(this.selected, left, top);
   }
   beginDrag(e) {
-    if (this.pending || this.drag || e.button > 0 || e.isPrimary === false)
+    if (
+      this.pending ||
+      this.sourceData ||
+      this.drag ||
+      e.button > 0 ||
+      e.isPrimary === false
+    )
       return;
     clearTimeout(this.previewTimer);
     const b = e.target.closest(".marker");
@@ -461,7 +520,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.schedulePreview();
   }
   reset(all) {
-    if (this.pending || this.drag || !this.model) return;
+    if (this.pending || this.sourceData || this.drag || !this.model) return;
     if (
       all &&
       !confirm(
@@ -497,7 +556,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.schedulePreview();
   }
   travel(redo) {
-    if (this.pending || this.drag) return;
+    if (this.pending || this.sourceData || this.drag) return;
     const from = redo ? this.future : this.history,
       to = redo ? this.history : this.future;
     if (!from.length) return;
@@ -603,9 +662,107 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
 
+  unsaved() {
+    return this.dirty || this.sourceDirty;
+  }
+  async openSources() {
+    if (this.pending || !this.entryId) return;
+    if (this.dirty) {
+      this.status("Save or undo position edits before opening YAML.");
+      return;
+    }
+    if (
+      this.sourceDirty &&
+      !confirm("Discard unsaved YAML edits and reread files?")
+    )
+      return;
+    this.pending = true;
+    this.form();
+    try {
+      const data = await this.ws("sources", { entry_id: this.entryId });
+      this.sourceData = data;
+      this.sourceDirty = false;
+      this.el("source-files").replaceChildren();
+      for (const name of Object.keys(data.files)) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        this.el("source-files").append(option);
+      }
+      this.sourceFile = Object.hasOwn(data.files, this.sourceFile || "")
+        ? this.sourceFile
+        : Object.keys(data.files)[0];
+      this.el("source-files").value = this.sourceFile;
+      this.el("source-text").value = data.files[this.sourceFile];
+      this.el("source-panel").hidden = false;
+      this.el("source-status").textContent = data.error
+        ? `Current scene error (repair YAML here): ${data.error}`
+        : "Loaded exact source text. Validate checks the full scene; Save YAML keeps a backup.";
+    } catch (e) {
+      this.status(e.message || String(e));
+    } finally {
+      this.pending = false;
+      this.form();
+    }
+  }
+  selectSource() {
+    if (
+      this.sourceDirty &&
+      !confirm("Discard unsaved YAML edits before switching files?")
+    ) {
+      this.el("source-files").value = this.sourceFile;
+      return;
+    }
+    this.sourceFile = this.el("source-files").value;
+    this.el("source-text").value = this.sourceData.files[this.sourceFile];
+    this.sourceDirty = false;
+    this.el("source-status").textContent = "Loaded source file.";
+    this.form();
+  }
+  async sourceAction(save) {
+    if (this.pending || !this.sourceData || (save && !this.sourceDirty)) return;
+    if (
+      save &&
+      !confirm(
+        `Replace ${this.sourceFile} with this YAML and reload the scene? A backup is kept. Shared includes affect other scenes on their next reload.`,
+      )
+    )
+      return;
+    this.pending = true;
+    this.form();
+    let saved = false;
+    try {
+      const result = await this.ws(save ? "save_source" : "validate_source", {
+        entry_id: this.entryId,
+        filename: this.sourceFile,
+        text: this.el("source-text").value,
+        source_revision: this.sourceData.source_revision,
+        settings_revision: this.sourceData.settings_revision,
+      });
+      if (save) {
+        this.sourceDirty = false;
+        saved = true;
+        this.status(
+          `YAML saved. Backup: ${result.backup}. Scene reload requested; runtime asset/template errors may still need repair.`,
+        );
+      } else
+        this.el("source-status").textContent =
+          "Full scene schema, conditions and Jinja syntax valid. Runtime values/assets are checked during rendering; no files changed.";
+    } catch (e) {
+      this.el("source-status").textContent =
+        `Not saved: ${e.message || e}. Your edits are retained.`;
+    } finally {
+      this.pending = false;
+      this.form();
+    }
+    if (saved) {
+      await this.load();
+      await this.openSources();
+    }
+  }
   async reload() {
     if (this.pending || !this.entryId) return;
-    if (this.dirty && !confirm("Discard unsaved edits and reload YAML?"))
+    if (this.unsaved() && !confirm("Discard unsaved edits and reload YAML?"))
       return;
     this.pending = true;
     this.form();
@@ -625,6 +782,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (
       this.pending ||
       this.drag ||
+      this.sourceDirty ||
       !this.dirty ||
       !this.model?.ready ||
       this.model?.stale

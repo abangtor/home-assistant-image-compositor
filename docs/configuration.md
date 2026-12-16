@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.18.0**.
+This reference describes **all integration-owned configuration fields in 0.19.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -133,11 +133,13 @@ YAML while the gate is false, but Render/Reload do not bypass the render gate.
 ## Visual editor
 
 The optional admin sidebar edits static-position **root anchors**, not whole YAML
-files or nested child layouts. Enable it in Configure. All controls, source/state
+files through dragging. **Edit all YAML** additionally edits every supported field
+and nested child definition in existing scene/include files. Enable it in Configure. All controls, source/state
 revision guards, persistence and mobile behavior are in [the editor guide](editor.md).
 An isolated first-frame draft PNG updates after a short editing pause without
 saving. The actual image/camera output changes only after Save and helper reload. Moving/templated/conditions-hidden roots are
-read-only. YAML/includes/templates are never rewritten.
+read-only to dragging. Position saves never rewrite YAML; Save YAML explicitly edits
+one selected source file with validation, revision guards and a backup.
 
 | Storage / UI | Values / default | Meaning |
 | --- | --- | --- |
@@ -147,6 +149,10 @@ read-only. YAML/includes/templates are never rewritten.
 | `editor_layout.layers` | At most 128 ID-to-point mappings | Each point has finite numeric `left` / `top` percentages `0–100`. Other options remain unchanged. Unknown/now-dynamic IDs are not applied. |
 | Left / Top controls | Percentages `0–100` | Declared canvas units, not image/camera pixel dimensions. Untouched-axis precision is preserved. |
 | Drag snap control | Default `0.5%`; `0–10%` | Browser-only temporary setting; zero disables snapping. |
+| Edit all YAML | Explicit source mode | All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
+| Validate YAML | Read-only validation | Complete draft scene schema, conditions and Jinja syntax; no runtime asset/template guarantees. |
+| Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
+| YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
 | Search layers | Empty filter | Case-insensitive root-ID filter; no source changes. |
 | Keyboard controls | Arrow `1%`; Shift+arrow `0.1%` | Focus an editable anchor; Ctrl/Cmd+S opens Save confirmation. |
 | Nudge step | Default `1%`; `0.01–100%` | Four directional buttons; clamps positions to `0–100%`. Temporary browser setting. |

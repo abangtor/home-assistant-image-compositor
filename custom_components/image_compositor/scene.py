@@ -270,10 +270,10 @@ def scene_path(root: Path, name: str) -> Path:
     return confined(root / name, root)
 
 
-def load_scene(root: Path, name: str) -> dict:
+def load_scene(root: Path, name: str, reader=None) -> dict:
     """Load a bounded safe YAML document in an executor."""
     path = scene_path(root, name)
-    scene = SCENE(expand_templates(SceneYamlReader(root).read(path)))
+    scene = SCENE(expand_templates((reader or SceneYamlReader(root)).read(path)))
     if type(scene["version"]) is not int:
         raise ValueError("Scene version must be integer 1")
     if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:

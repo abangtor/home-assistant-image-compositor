@@ -19,8 +19,10 @@ MAX_DIRECTORY_ENTRIES = 4096
 class SceneYamlReader:
     """One reader per load: no global state, Python tags, secrets or env expansion."""
 
-    def __init__(self, root):
+    def __init__(self, root, overrides=None):
         self.root = Path(root).resolve(strict=True)
+        self.overrides = overrides or {}
+        self.documents = {}
         self.active = []
         self.document_count = 0
         self.total_bytes = 0
@@ -49,10 +51,14 @@ class SceneYamlReader:
         self.document_count += 1
         if self.document_count > MAX_DOCUMENTS:
             raise ValueError(f"YAML includes exceed {MAX_DOCUMENTS} documents")
-        with path.open("rb") as stream:
-            raw = stream.read(MAX_DOCUMENT_BYTES + 1)
+        if path in self.overrides:
+            raw = self.overrides[path]
+        else:
+            with path.open("rb") as stream:
+                raw = stream.read(MAX_DOCUMENT_BYTES + 1)
         if len(raw) > MAX_DOCUMENT_BYTES:
             raise ValueError("Scene YAML document exceeds 1 MiB")
+        self.documents[path] = raw
         self.total_bytes += len(raw)
         if self.total_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Scene YAML includes exceed the 4 MiB total budget")

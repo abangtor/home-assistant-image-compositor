@@ -70,3 +70,8 @@ unchanged, enforce admin/CAS/state/throttle checks, test reverse sequences/impor
 SVG/group first samples, and discard out-of-order responses in the browser. Keep
 undo local and bounded; drag cancellation must not add a history step. Verify
 search, zoom overflow, nudge/alignment, dirty baseline and mobile touch together.
+
+Explicit YAML source editing is intentionally separate from position saves. Test
+raw graph/settings CAS, in-memory whole-scene validation, Jinja/conditions, private
+byte-exact backups, atomic replacements and invalid-scene repair. Never allow
+arbitrary/hidden/secrets files, silently merge position drafts, or flatten includes.

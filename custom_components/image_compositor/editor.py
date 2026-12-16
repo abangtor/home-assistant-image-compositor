@@ -1,5 +1,6 @@
-"""Admin-only visual root layout editor; never writes source YAML or artwork."""
+"""Admin scene editor: non-destructive positions and explicit backed-up YAML saves."""
 
+import asyncio
 from base64 import b64encode
 from copy import deepcopy
 from pathlib import Path
@@ -26,6 +27,7 @@ from .layout_editor import (
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
 from .scene import scene_path
+from .source_editor import read_sources, validate_source, write_source
 
 PANEL = "image-compositor-editor"
 
@@ -46,6 +48,53 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] in ("sources", "validate_source", "save_source"):
+        from .coordinator import async_compile_scene
+
+        lock = hass.data.setdefault(DOMAIN + "_source_lock", asyncio.Lock())
+        async with lock, c._lock:
+            if (
+                entry.runtime_data is not c
+                or c._stopped
+                or not entry.options.get(ENABLED)
+            ):
+                raise HomeAssistantError("Scene/settings changed; reopen YAML")
+            if msg["action"] == "sources":
+                result = await hass.async_add_executor_job(
+                    read_sources, c.root, entry.data["scene_file"]
+                )
+                result["settings_revision"] = fingerprint(
+                    (entry.data, entry.options)
+                ).hex()
+                return result
+            expected_settings = fingerprint((entry.data, entry.options)).hex()
+            if msg.get("settings_revision") != expected_settings:
+                raise HomeAssistantError("Settings changed; reopen YAML")
+            required = ("filename", "text", "source_revision")
+            if any(k not in msg for k in required):
+                raise HomeAssistantError("File, text and source revision are required")
+            args = (
+                c.root,
+                entry.data["scene_file"],
+                msg["filename"],
+                msg["text"],
+                msg["source_revision"],
+            )
+            scene, path = await hass.async_add_executor_job(validate_source, *args)
+            await async_compile_scene(hass, scene, path)
+            if (
+                entry.runtime_data is not c
+                or c._stopped
+                or not entry.options.get(ENABLED)
+                or fingerprint((entry.data, entry.options)).hex() != expected_settings
+            ):
+                raise HomeAssistantError("Scene/settings changed; reopen YAML")
+            if msg["action"] == "validate_source":
+                return {"valid": True}
+            result = await hass.async_add_executor_job(write_source, *args)
+            c.reload_scene = True
+            hass.async_create_task(c.async_request_refresh())
+            return result
     if msg["action"] == "preview":
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
@@ -256,11 +305,25 @@ async def handle_scene(hass, entry, c, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "image_compositor/editor",
-        vol.Required("action"): vol.In(["list", "get", "save", "preview"]),
+        vol.Required("action"): vol.In(
+            [
+                "list",
+                "get",
+                "save",
+                "preview",
+                "sources",
+                "validate_source",
+                "save_source",
+            ]
+        ),
         vol.Optional("entry_id"): str,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
         vol.Optional("layouts"): dict,
+        vol.Optional("filename"): str,
+        vol.Optional("text"): vol.All(str, vol.Length(max=1024 * 1024)),
+        vol.Optional("source_revision"): str,
+        vol.Optional("settings_revision"): str,
     }
 )
 @websocket_api.require_admin
@@ -298,7 +361,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.18.0",
+            module_url="/image_compositor/editor.js?v=0.19.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
