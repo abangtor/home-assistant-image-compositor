@@ -37,6 +37,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import async_prepare_scene
+from .layout_editor import ENABLED
 from .outputs import output_options, selected_outputs
 from .renderer import output_size
 from .scene import walk_layers
@@ -312,6 +313,9 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                     vol.Required(
                         CONF_RENDER_AT_OUTPUT_RESOLUTION,
                         default=options.get(CONF_RENDER_AT_OUTPUT_RESOLUTION, False),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        ENABLED, default=options.get(ENABLED, False)
                     ): selector.BooleanSelector(),
                     vol.Optional(
                         CONF_AVAILABILITY_TEMPLATE,

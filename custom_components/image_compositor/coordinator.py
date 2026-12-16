@@ -34,9 +34,11 @@ from .const import (
     DEFAULT_REFRESH_INTERVAL,
 )
 from .dependencies import SceneDependencies, condition_dependencies
+from .layout_editor import apply_overrides, load_with_revision, overrides
 from .outputs import selected_outputs
+from .render_cache import fingerprint
 from .renderer import RenderedFrame, SceneRenderer
-from .scene import load_scene, scene_path, walk_layers
+from .scene import scene_path, walk_layers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,7 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 async def async_prepare_scene(hass, name):
     """Read/schema-check a scene, compile native conditions and all Jinja fields."""
     root = Path(hass.config.config_dir)
-    scene = await hass.async_add_executor_job(load_scene, root, name)
+    scene = await hass.async_add_executor_job(load_with_revision, root, name)
     path = await hass.async_add_executor_job(scene_path, root, name)
     checks = []
     values = list(scene["variables"].values())
@@ -103,6 +105,10 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self.root = Path(hass.config.config_dir)
         self.scene = None
         self.renderer = None
+        self.editor_positions = {}
+        self.editor_source_revision = None
+        self.editor_state_revision = None
+        self.editor_layout_revision = None
         self._checks = []
         self._templates = {}
         self._lock = asyncio.Lock()
@@ -356,6 +362,10 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     return result
 
                 layers = resolve_layers(self.scene["layers"], variables)
+                apply_overrides(
+                    self.entry, self.scene["layers"], layers, self.scene["canvas"]
+                )
+                layout_revision = fingerprint(overrides(self.entry))
                 snapshot = {"canvas": self.scene["canvas"], "layers": layers}
                 if "animation" in self.scene:
                     snapshot["animation"] = self.scene["animation"]
@@ -369,6 +379,12 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 )
                 if self._stopped or revision != self._state_revision:
                     return self.data  # Never publish an already-superseded snapshot.
+                self.editor_positions = {
+                    layer["id"]: dict(layer["layout"]) for layer in layers
+                }
+                self.editor_source_revision = self.scene["_editor_source_revision"]
+                self.editor_state_revision = revision
+                self.editor_layout_revision = layout_revision
                 return frame
             except Exception as err:
                 if self._collecting is not None:

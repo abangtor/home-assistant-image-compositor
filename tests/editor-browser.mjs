@@ -1,0 +1,166 @@
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { readFile, mkdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+const script = await readFile(
+  new URL(
+    "../custom_components/image_compositor/www/editor.js",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Arial;--primary-color:#1976d2}</style><script type="module">
+import '/editor.js';
+const model={entry_id:'a',title:'Living room floorplan',revision:'one',canvas:{width:1000,height:500},entity_id:'image.mock',ready:true,stale:false,overrides:{},layers:[{id:'room-icon',editable:true,visible:true,left:20,top:30,base_left:20,base_top:30,anchor:'center'},{id:'phone-position',editable:false,visible:true,left:65,top:40,base_left:null,base_top:null,anchor:'center'}]};
+window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);window.panel=p;window.ready=p.ready;
+</script>`;
+const svg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="#e8eef4"/><path d="M30 30H970V470H30ZM350 30V470M650 30V300H970M30 300H350" fill="none" stroke="#526778" stroke-width="12"/><circle cx="200" cy="150" r="35" fill="#1976d2"/><text x="500" y="440" font-size="28">Synthetic layout preview</text></svg>';
+const server = createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  res.setHeader(
+    "Content-Type",
+    path === "/editor.js"
+      ? "text/javascript"
+      : path.startsWith("/api/")
+        ? "image/svg+xml"
+        : "text/html",
+  );
+  res.end(
+    path === "/editor.js" ? script : path.startsWith("/api/") ? svg : html,
+  );
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROMIUM_PATH,
+});
+const out = process.env.SCREENSHOT_DIR || "/tmp/image-compositor-editor";
+await mkdir(out, { recursive: true });
+try {
+  for (const [name, viewport] of [
+    ["desktop", { width: 1366, height: 900 }],
+    ["mobile", { width: 390, height: 844 }],
+  ]) {
+    const context = await browser.newContext({
+      viewport,
+      isMobile: name === "mobile",
+      hasTouch: name === "mobile",
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("dialog", (d) => d.accept());
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.evaluate(() => window.ready);
+    const stage = page.locator("#stage"),
+      marker = page.getByRole("button", {
+        name: "Position room-icon",
+        exact: true,
+      });
+    const box = await stage.boundingBox();
+    const start = await marker.boundingBox();
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      const x = start.x + start.width / 2,
+        y = start.y + start.height / 2;
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [
+          { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6, id: 1 },
+        ],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } else {
+      await page.mouse.move(
+        start.x + start.width / 2,
+        start.y + start.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.6, {
+        steps: 5,
+      });
+      await page.mouse.up();
+    }
+    const point = await page.evaluate(() => window.panel.layouts["room-icon"]);
+    assert.ok(
+      Math.abs(point.left - 70) < 1 && Math.abs(point.top - 60) < 1,
+      JSON.stringify(point),
+    );
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter((c) => c.action === "save").length,
+      ),
+      0,
+    );
+    await page.getByLabel("Left (%)", { exact: true }).fill("80.25");
+    await page.getByLabel("Top (%)", { exact: true }).fill("40.5");
+    await page.getByLabel("Top (%)", { exact: true }).press("Tab");
+    await page
+      .getByRole("button", { name: "Save positions", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.dirty && !window.panel.pending,
+    );
+    const saves = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "save"),
+    );
+    assert.equal(saves.length, 1);
+    assert.deepEqual(saves[0].layouts["room-icon"], { left: 80.25, top: 40.5 });
+    assert.equal(saves[0].expected_revision, "one");
+    await page
+      .getByLabel("Root layer", { exact: true })
+      .selectOption("phone-position");
+    assert.equal(
+      await page.getByLabel("Left (%)", { exact: true }).isDisabled(),
+      true,
+    );
+    await page
+      .getByLabel("Root layer", { exact: true })
+      .selectOption("room-icon");
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    assert.deepEqual(errors, []);
+    await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });
+    if (name === "desktop") {
+      await page.evaluate(() => {
+        window.panel.model.canvas = { width: 50, height: 100 };
+        window.panel.draw();
+      });
+      const portrait = await stage.boundingBox();
+      assert.ok(portrait.height <= viewport.height * 0.71);
+      assert.ok(Math.abs(portrait.width / portrait.height - 0.5) < 0.01);
+      await page.evaluate(() => {
+        window.panel.style.width = "500px";
+      });
+      assert.equal(
+        await page.evaluate(
+          () =>
+            getComputedStyle(
+              window.panel.shadowRoot.querySelector(".body"),
+            ).gridTemplateColumns.split(/\s+/).length === 1,
+        ),
+        true,
+      );
+    }
+    await context.close();
+    console.log(
+      name +
+        " drag/touch, numeric edits, confirmation, single save, readonly and responsive checks passed",
+    );
+  }
+} finally {
+  await browser.close();
+  await new Promise((r) => server.close(r));
+}

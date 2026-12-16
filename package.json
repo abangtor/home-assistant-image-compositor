@@ -1,0 +1,16 @@
+{
+  "name": "image-compositor-editor-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/editor.test.mjs",
+    "test:browser": "node tests/editor-browser.mjs",
+    "format": "prettier --write custom_components/image_compositor/www/*.js tests/*.mjs package.json",
+    "check": "prettier --check custom_components/image_compositor/www/*.js tests/*.mjs package.json"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3"
+  }
+}

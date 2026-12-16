@@ -238,3 +238,20 @@ A zero build count can also mean all samples/encodings were reused without any
 backdrop lookup. There is no new YAML/Configure switch. Keep visual layer order;
 do not move overlays behind animated objects to force a hit.
 See [static backdrop reuse](performance.md#static-animation-backdrop-reuse).
+
+
+## Visual editor missing, read-only or save rejected
+
+Enable **Configure → Enable visual layout editor**, finish the encoding screen,
+and use an HA administrator account. The sidebar requires the native HA frontend;
+it does not replace Configure. Reload the entry if frontend was started later.
+
+Only static-position, visible roots with a current available image/camera preview
+get handles. Templates/movement tracks, hidden conditions, pending/superseded
+renders or failed loads are intentionally not editable. Wait/refresh for state
+updates; reload changed YAML/includes. A rejected save retains unsaved edits and
+never retries automatically.
+
+If YAML positions seem ignored after editing, saved overrides still win. Reset
+selected/all → Save to restore current YAML. Turning off the sidebar checkbox
+does not remove those positions. See [editor persistence and limits](editor.md).

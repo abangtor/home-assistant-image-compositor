@@ -1,0 +1,333 @@
+"""Admin-only, scene-bound position editing without YAML loss or stale writes."""
+
+from copy import deepcopy
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+import voluptuous as vol
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from PIL import Image
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.image_compositor.const import DOMAIN
+from custom_components.image_compositor.editor import (
+    PANEL,
+    handle_editor,
+    setup_panel,
+    unload_panel,
+    websocket_editor,
+)
+from custom_components.image_compositor.layout_editor import ENABLED, LAYOUT
+
+
+async def entry(hass, root, extra=""):
+    hass.config.config_dir = str(root)
+    (root / "s.yaml").write_text(
+        "# Preserve this comment\nversion: 1\ncanvas: {width: 100, height: 50}\n"
+        "animation: {duration: 1, fps: 2}\nlayers: !include layers.yaml\n"
+    )
+    (root / "layers.yaml").write_text(
+        """- id: room
+  shape: rectangle
+  shape_style: {width: 10, height: 10, fill: red}
+  layout: {left: 20, top: 10}
+- id: hidden
+  shape: circle
+  shape_style: {width: 1, height: 1}
+  conditions: [{condition: state, entity_id: light.visible, state: 'on'}]
+- id: template
+  shape: rectangle
+  shape_style: {width: 1, height: 1}
+  layout: {left: "{{ 20 }}", top: 0}
+- id: moving
+  shape: rectangle
+  animate: {left: {from: 10, to: 20}}
+""".split("- id: moving")[0]
+        + """- id: moving
+  shape: rectangle
+  shape_style: {width: 1, height: 1}
+  layout: {top: 45}
+  animate: {left: {from: 10, to: 20}}
+- id: group
+  group:
+    width: 2
+    height: 2
+    layers: [{id: child, shape: rectangle, shape_style: {width: 1, height: 1}}]
+  layout: {left: 90, top: 5}
+"""
+        + extra
+    )
+    e = MockConfigEntry(
+        domain=DOMAIN,
+        title="Layout",
+        unique_id="s.yaml",
+        data={"name": "Layout", "scene_file": "s.yaml"},
+        options={ENABLED: True, "quality": 85},
+    )
+    e.add_to_hass(hass)
+    hass.states.async_set("light.visible", "off")
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return e
+
+
+async def get(hass, e):
+    return await handle_editor(hass, {"action": "get", "entry_id": e.entry_id})
+
+
+async def save(hass, e, data, layouts):
+    return await handle_editor(
+        hass,
+        {
+            "action": "save",
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "layouts": layouts,
+        },
+    )
+
+
+@pytest.mark.parametrize("action", ["list", "get", "save"])
+def test_non_admin_rejected_before_access(hass, action):
+    connection = SimpleNamespace(user=SimpleNamespace(is_admin=False))
+    with pytest.raises(Unauthorized):
+        websocket_editor(
+            hass,
+            connection,
+            {"id": 1, "type": "image_compositor/editor", "action": action},
+        )
+
+
+async def test_root_save_reload_reset_preserves_sources_and_other_options(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    before = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    data = await get(hass, e)
+    assert data["ready"] and not data["stale"]
+    assert data["entity_id"] == "image.layout"
+    roots = {layer["id"]: layer for layer in data["layers"]}
+    assert (
+        roots["room"]["editable"]
+        and roots["room"]["left"] == 20
+        and roots["room"]["top"] == 20
+    )
+    assert not roots["hidden"]["editable"] and not roots["template"]["editable"]
+    result = await save(hass, e, data, {"room": {"left": 80, "top": 80}})
+    assert result["revision"] != data["revision"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options["quality"] == 85 and e.options[ENABLED]
+    im = Image.open(BytesIO(e.runtime_data.data.content))
+    assert im.getpixel((80, 40)) == (255, 0, 0, 255)
+    assert e.runtime_data.scene["layers"][0]["layout"]["left"] == 20
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == before
+    data = await get(hass, e)
+    assert data["overrides"] == {"room": {"left": 80, "top": 80}}
+    assert data["layers"][0]["base_left"] == 20
+    await save(hass, e, data, {})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["room"]["left"] == 20
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == before
+
+
+@pytest.mark.parametrize(
+    "identifier", ["hidden", "template", "missing", "moving", "child"]
+)
+async def test_invalid_or_dynamic_roots_never_write(hass, tmp_path, identifier):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    old = deepcopy(dict(e.options))
+    with pytest.raises(HomeAssistantError):
+        await save(hass, e, data, {identifier: {"left": 10, "top": 10}})
+    assert dict(e.options) == old
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        {"left": -1, "top": 10},
+        {"left": 50, "top": 101},
+        {"left": float("nan"), "top": 0},
+        {"left": True, "top": 0},
+        {"left": 1},
+        {"left": 1, "top": 2, "extra": 3},
+    ],
+)
+async def test_bad_layout_values_rejected(hass, tmp_path, point):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    with pytest.raises((ValueError, vol.Invalid)):
+        await save(hass, e, data, {"room": point})
+    assert LAYOUT not in e.options
+
+
+async def test_stale_edit_and_semantic_include_change_rejected(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    old = await get(hass, e)
+    await save(hass, e, old, {"room": {"left": 30, "top": 30}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await save(hass, e, old, {})
+    data = await get(hass, e)
+    (tmp_path / "layers.yaml").write_text(
+        (tmp_path / "layers.yaml").read_text().replace("fill: red", "fill: blue")
+    )
+    assert (await get(hass, e))["stale"]
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await save(hass, e, data, {})
+    assert e.options[LAYOUT]["layers"]["room"]["left"] == 30
+
+
+async def test_comments_are_not_overwritten_and_flag_does_not_disable_overrides(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    with (tmp_path / "layers.yaml").open("a") as f:
+        f.write("# New comment while editor was open\n")
+    await save(hass, e, data, {"room": {"left": 70, "top": 70}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    hass.config_entries.async_update_entry(e, options={**e.options, ENABLED: False})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["room"]["left"] == "70.0%"
+    assert (await handle_editor(hass, {"action": "list"})) == []
+    with pytest.raises(HomeAssistantError):
+        await get(hass, e)
+    assert "# New comment" in (tmp_path / "layers.yaml").read_text()
+
+
+async def test_reconfigure_file_binding_and_hidden_unchanged_override(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    hass.states.async_set("light.visible", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = await get(hass, e)
+    await save(hass, e, data, {"hidden": {"left": 50, "top": 50}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    hass.states.async_set("light.visible", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = await get(hass, e)
+    await save(
+        hass,
+        e,
+        data,
+        {"hidden": {"left": 50, "top": 50}, "room": {"left": 30, "top": 30}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    (tmp_path / "new.yaml").write_text((tmp_path / "s.yaml").read_text())
+    hass.config_entries.async_update_entry(e, data={**e.data, "scene_file": "new.yaml"})
+    await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["room"]["left"] == 20
+
+
+async def test_panel_lifecycle_and_native_options_not_hijacked(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    hass.config.components.add("frontend")
+    with patch.object(
+        hass.http, "async_register_static_paths", new_callable=AsyncMock
+    ) as paths:
+        await setup_panel(hass, e)
+        await setup_panel(
+            hass, SimpleNamespace(entry_id="second", options={ENABLED: True})
+        )
+        paths.assert_awaited_once()
+    panel = hass.data["frontend_panels"][PANEL].to_response()
+    assert panel["require_admin"] and panel["config_panel_domain"] is None
+    unload_panel(hass, e)
+    assert PANEL in hass.data["frontend_panels"]
+    unload_panel(hass, SimpleNamespace(entry_id="second"))
+    assert PANEL not in hass.data["frontend_panels"]
+    result = await hass.config_entries.options.async_init(e.entry_id)
+    assert result["step_id"] == "init" and result["data_schema"]({})[ENABLED]
+
+
+async def test_diagnostics_redacts_saved_root_ids_and_file_binding(hass, tmp_path):
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    await save(hass, e, data, {"room": {"left": 70, "top": 70}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await async_get_config_entry_diagnostics(hass, e)
+    assert result["editor_override_count"] == 1
+    assert LAYOUT not in result["options"]
+    assert "s.yaml" not in repr(result) and "'room'" not in repr(result)
+
+
+async def test_superseded_preview_or_unavailable_output_cannot_save(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    c = e.runtime_data
+    c.editor_state_revision = -1
+    assert not (await get(hass, e))["ready"]
+    with pytest.raises(HomeAssistantError):
+        await save(hass, e, data, {"room": {"left": 70, "top": 70}})
+    c.editor_state_revision = c._state_revision
+    c.editor_source_revision = "old"
+    assert not (await get(hass, e))["ready"]
+    c.editor_source_revision = c.scene["_editor_source_revision"]
+    saved_layout_revision = c.editor_layout_revision
+    c.editor_layout_revision = b"old"
+    assert not (await get(hass, e))["ready"]
+    c.editor_layout_revision = saved_layout_revision
+    hass.states.async_set("image.layout", "unavailable")
+    assert not (await get(hass, e))["ready"]
+    assert LAYOUT not in e.options
+
+
+async def test_native_options_flow_preserves_editor_layout_and_flag(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    await save(hass, e, data, {"room": {"left": 60, "top": 60}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    stored = deepcopy(e.options[LAYOUT])
+    result = await hass.config_entries.options.async_init(e.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"debounce_ms": 0}
+    )
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"quality": 80}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[LAYOUT] == stored and e.options[ENABLED]
+    assert e.runtime_data.editor_positions["room"]["left"] == "60.0%"
+
+
+async def test_save_requires_explicit_layouts_and_rejects_large_map(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    with pytest.raises(HomeAssistantError, match="explicit"):
+        await handle_editor(
+            hass,
+            {
+                "action": "save",
+                "entry_id": e.entry_id,
+                "expected_revision": data["revision"],
+            },
+        )
+    with pytest.raises(vol.Invalid):
+        await save(hass, e, data, {f"i{i}": {"left": 0, "top": 0} for i in range(129)})
+    assert LAYOUT not in e.options
+
+
+async def test_untouched_half_pixel_axis_keeps_original_rounding(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    path = tmp_path / "s.yaml"
+    path.write_text(path.read_text().replace("width: 100", "width: 4096"))
+    path = tmp_path / "layers.yaml"
+    path.write_text(
+        path.read_text().replace("left: 20, top: 10", "left: 15.5, top: 10")
+    )
+    await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = await get(hass, e)
+    await save(hass, e, data, {"room": {"left": data["layers"][0]["left"], "top": 60}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["room"]["left"] == 15.5
+    im = Image.open(BytesIO(e.runtime_data.data.content)).convert("RGBA")
+    assert im.getpixel((10, 30)) == (255, 0, 0, 255)
+    assert im.getpixel((20, 30))[3] == 0

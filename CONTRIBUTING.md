@@ -44,3 +44,23 @@ compare all outputs, not only the last frame. Keep unrelated cache/encoding knob
 constant and report cold/warm scope rather than an HA/browser latency guarantee.
 Run the relevant script under `PYTHONPATH=.`; the current examples are listed in
 [the benchmark guide](docs/performance.md#reproducible-development-benchmark).
+
+
+## Visual editor tests
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+Browser tests use a local synthetic scene/API server, never a live HA instance.
+`CHROMIUM_PATH` can select an existing compatible Chromium binary for development;
+CI installs Playwright's matching Chromium. Screenshots default to
+`/tmp/image-compositor-editor` (`SCREENSHOT_DIR` overrides it). Test permissions,
+semantic source/settings CAS, source/state render freshness, untouched-axis
+precision, YAML byte preservation, root-only validation, native Options access,
+no automatic saves/retries and both touch/mouse input. Do not turn backend saves
+into source round-trip YAML rewrites or leak saved path/ID mappings in diagnostics.

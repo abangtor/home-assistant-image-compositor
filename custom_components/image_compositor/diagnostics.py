@@ -1,6 +1,7 @@
 """Minimal diagnostics without scene files, entity IDs or filesystem paths."""
 
 from .entity import animation_attributes
+from .layout_editor import LAYOUT, overrides
 from .outputs import selected_outputs
 
 
@@ -11,8 +12,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "options": {
             key: value
             for key, value in entry.options.items()
-            if key != "availability_template"
+            if key not in ("availability_template", LAYOUT)
         },
+        "editor_override_count": len(overrides(entry)),
         "scene_available": coordinator.scene_available,
         "availability_template_error": coordinator.availability_error is not None,
         **animation_attributes(coordinator.data),

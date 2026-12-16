@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.16.0**.
+This reference describes **all integration-owned configuration fields in 0.17.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -11,6 +11,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 - [Where settings belong](#where-settings-belong)
 - [Setup and reconfiguration](#setup-and-reconfiguration)
 - [Output, resolution, timing and availability](#output-resolution-timing-and-availability)
+- [Visual editor](#visual-editor)
 - [Encoding controls](#encoding-controls)
 - [Scene root and canvas](#scene-root-and-canvas)
 - [Reusable component templates](#reusable-component-templates)
@@ -90,6 +91,7 @@ Set these in **Configure → Output and rendering settings**.
 | `camera_width` — Camera width | Whole pixels | `0` | `0–4096`. Applies to cached camera snapshots **and** animation stream frames. |
 | `camera_height` — Camera height | Whole pixels | `0` | `0–4096`; independent of image size. Resolved size must fit 16 MP and 4096 per side. |
 | `render_at_output_resolution` — Render at output resolution (experimental) | Boolean checkbox | `false` | When all selected outputs are smaller, compose on one reduced grid large enough for every output; preserve scene-unit YAML coordinates. Any native/larger output keeps native composition. Can change antialiasing, text and thin strokes; see [working-resolution rules](performance.md#optional-output-resolution-rendering). UI only, not a YAML field. |
+| `enable_visual_editor` — Enable visual layout editor (admin sidebar) | Boolean | `false` | Lists this loaded scene in the admin-only sidebar editor. Root positions save separately from YAML. Disabling the UI does not remove stored positions; Reset all → Save first to return to YAML. Requires HA frontend and an available output preview. |
 | `debounce_ms` — Burst coalescing delay | Number, milliseconds; UI step 50 | `250` | `0–5000`. The first relevant state change renders immediately. This cooldown batches follow-up bursts; changes arriving during rendering are drained afterwards. `0` removes the cooldown. It is **not** animation FPS or a delay before every update. |
 | `refresh_interval` — Periodic refresh interval | Number, seconds; UI step 1 | `60` | `5–3600`. Rechecks time-based templates/conditions and source files. Does not reread YAML. There is no `0`/disabled-periodic setting. |
 | `availability_template` — Availability template | Optional HA template text | Blank | Blank adds no gate. Otherwise HA boolean conversion decides availability: false **or a runtime error** makes both outputs unavailable, stops serving bytes and pauses composition/encoding. Last-good data stays cached. Uses HA globals, **not** scene/layer variables. Referenced entities remain watched while unavailable. |
@@ -127,6 +129,31 @@ are truthy; false/zero/unknown text is not. A successful picture is still requir
 before either output can be available. Availability does not hide a dashboard
 card: card visibility is a separate dashboard setting. Reload can read/validate
 YAML while the gate is false, but Render/Reload do not bypass the render gate.
+
+## Visual editor
+
+The optional admin sidebar edits static-position **root anchors**, not whole YAML
+files or nested child layouts. Enable it in Configure. All controls, source/state
+revision guards, persistence and mobile behavior are in [the editor guide](editor.md).
+There is no per-frame/live-draft composition while dragging; the baked-in preview
+updates after Save and helper reload. Moving/templated/conditions-hidden roots are
+read-only. YAML/includes/templates are never rewritten.
+
+| Storage / UI | Values / default | Meaning |
+| --- | --- | --- |
+| `enable_visual_editor` | Boolean; default `false` | Configure checkbox controlling sidebar inclusion, not application of existing overrides. |
+| `editor_layout` | Internal optional mapping; absent by default | Config-entry storage only, never scene YAML or a manually edited Options field. Contains `scene_file` binding and `layers` keyed by root ID. |
+| `editor_layout.scene_file` | This entry's configured path | A different configured path ignores the old mapping; saving creates a new single binding. |
+| `editor_layout.layers` | At most 128 ID-to-point mappings | Each point has finite numeric `left` / `top` percentages `0–100`. Other options remain unchanged. Unknown/now-dynamic IDs are not applied. |
+| Left / Top controls | Percentages `0–100` | Declared canvas units, not image/camera pixel dimensions. Untouched-axis precision is preserved. |
+| Drag snap control | Default `0.5%`; `0–10%` | Browser-only temporary setting; zero disables snapping. |
+| Keyboard controls | Arrow `1%`; Shift+arrow `0.1%` | Focus an editable anchor. |
+
+Save requires admin access, a current successful preview, matching settings/source
+revision and explicit layouts. It does not blindly retry or alter device states.
+Reset removes overrides, not YAML values; Save applies it. HA-native config-entry
+storage/backups retain saved positions. Diagnostics redact IDs/path bindings and
+expose only a count. Ordinary Configure and rendered output formats remain intact.
 
 ## Encoding controls
 
@@ -710,8 +737,9 @@ no YAML, source paths, frame bytes or availability-template text is exported.
 | Field | Meaning |
 | --- | --- |
 | `render_metrics` | Shared last-successful build timing/cache mapping; no identifiers/paths. |
-| `options` | Stored rendering options, excluding `availability_template`. May omit fields never explicitly saved; use the defaults above. |
+| `options` | Stored rendering options, excluding `availability_template` and private `editor_layout` ID/path data. May omit fields never explicitly saved; use the defaults above. |
 | `selected_outputs` | Canonical image/camera selection, including legacy fallback handling. |
+| `editor_override_count` | Count of valid saved layout overrides for the bound scene, without IDs/coordinates/path. Not necessarily the number of currently visible roots. |
 | `scene_available` | Availability gate result; does not itself prove that a picture exists or that the most recent render succeeded. |
 | `availability_template_error` | Whether availability evaluation failed; boolean only, not the template/value/error text. |
 | `render_success` | Last coordinator update succeeded. A paused availability update can succeed without building a new picture. |

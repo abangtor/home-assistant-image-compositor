@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.16.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.17.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -487,3 +487,28 @@ existing asset LRU costs. Release temporary owners after preparation. Count thes
 as generated samples, not picture-sequence input references. Keep input snapshots
 private, metadata/binding/timeline/width keys complete, and last-good recovery.
 See [all controls and coordinate semantics](svg-elements.md).
+
+
+## Non-destructive visual root editor (0.17.0)
+
+Use an opt-in admin-only native sidebar and WebSocket API, never a config-panel
+domain override. Static asset registration is once per runtime; sidebar ownership
+is reference-counted across enabled entries and removed on last unload. Keep the
+native Options form accessible. Headless setups skip panel registration.
+
+Capture the parsed source fingerprint before native condition compilation; record
+root layout metadata/source, effective-layout and watched-state revisions only after a successful,
+non-superseded worker result. Apply scene-file-bound literal root overrides to a
+private resolved snapshot before rendering. Never mutate loaded definitions or
+source files, and preserve original untouched-axis rounding. Block dynamic positions,
+unknown/child IDs and new hidden-root edits.
+
+On get/save, reread the bounded YAML/include graph on the worker. Under the scene
+lock, compare loaded-source semantics and current settings revisions after that
+await; recheck entry/runtime/enablement, render freshness and preview availability
+before merging only the layout option into native config-entry storage. Preserve
+other settings; normal update listeners reload the helper. Redact saved mappings
+from diagnostics. API authorization is server-side, not only sidebar visibility.
+Keep data in DOM text/attributes, native same-origin preview URLs, explicit Save,
+no automatic retry, discard confirmations and request-order guards.
+See [controls, persistence and validation scope](editor.md).

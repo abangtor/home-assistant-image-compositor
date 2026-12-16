@@ -1,6 +1,9 @@
 {
   "domain": "image_compositor",
   "name": "Image Compositor",
+  "after_dependencies": [
+    "frontend"
+  ],
   "categories": [
     "helpers"
   ],
@@ -8,7 +11,9 @@
     "@abangtor"
   ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "http"
+  ],
   "documentation": "https://github.com/abangtor/home-assistant-image-compositor",
   "integration_type": "helper",
   "iot_class": "local_push",
@@ -17,5 +22,5 @@
     "numpy>=2.3.2,<3.0",
     "resvg-py==0.5.0"
   ],
-  "version": "0.16.0"
+  "version": "0.17.0"
 }

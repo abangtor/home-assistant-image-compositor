@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.17.0 — Non-destructive visual root layout editor
+
+- Add opt-in admin-only sidebar scene preview, root-anchor mouse/touch dragging,
+  snapping, keyboard and numeric percentage controls, explicit Save and YAML resets.
+- Store scene-file-bound layout overrides in config-entry options, never rewriting
+  source YAML, includes, comments, templates or artwork. Preserve other options,
+  untouched-axis subpixel rounding and native Configure access. Groups move as roots.
+- Enforce server-side admin, source/settings CAS, current source/state render and
+  native preview checks. Block new hidden-root edits, dynamic positions and child/
+  unknown IDs. Preserve unsaved edits on rejection; no blind retries or auto-save.
+- Keep saved positions when hiding the sidebar; Reset all → Save restores YAML.
+  Redact private override mappings from diagnostics, exposing only a count.
+- Add 24 backend tests, 9 UI tests and desktop/mobile Chromium smoke coverage,
+  including real touch gestures against synthetic fixtures; wire frontend CI.
+- Document enablement, persistence/backups and root-position-only first-version
+  limits. No live HA deployment or native production-browser smoke test performed.
+
 ## 0.16.0 — SVG element styling and animation
 
 - Add svg_elements on source SVGs: target IDs with rotation, translation, scale,

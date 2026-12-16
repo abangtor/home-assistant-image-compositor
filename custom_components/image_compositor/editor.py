@@ -1,0 +1,218 @@
+"""Admin-only visual root layout editor; never writes source YAML or artwork."""
+
+from pathlib import Path
+
+import voluptuous as vol
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
+from .const import DOMAIN
+from .layout_editor import (
+    ENABLED,
+    LAYOUT,
+    LAYOUTS,
+    editable,
+    overrides,
+    percent,
+    read_revision,
+    revision,
+)
+from .render_cache import fingerprint
+
+PANEL = "image-compositor-editor"
+
+
+def active_entries(hass):
+    return [
+        e
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.state is ConfigEntryState.LOADED and e.options.get(ENABLED, False)
+    ]
+
+
+async def handle_editor(hass, msg):
+    entries = active_entries(hass)
+    if msg["action"] == "list":
+        return [{"entry_id": e.entry_id, "title": e.title} for e in entries]
+    entry = next((e for e in entries if e.entry_id == msg.get("entry_id")), None)
+    if entry is None:
+        raise HomeAssistantError("No matching loaded scene with visual editor enabled")
+    c = entry.runtime_data
+    async with c._lock:
+        if not c.scene:
+            raise HomeAssistantError("Scene has not loaded; fix YAML and reload first")
+        fresh = await hass.async_add_executor_job(
+            read_revision, c.root, entry.data["scene_file"]
+        )
+        if (
+            entry.state is not ConfigEntryState.LOADED
+            or entry.runtime_data is not c
+            or c._stopped
+            or not entry.options.get(ENABLED)
+        ):
+            raise HomeAssistantError("Scene/settings changed; refresh before editing")
+        stale = fresh != c.scene["_editor_source_revision"]
+        registry = er.async_get(hass)
+        entity_id = None
+        for domain in ("image", "camera"):
+            identifier = registry.async_get_entity_id(domain, DOMAIN, entry.entry_id)
+            state = hass.states.get(identifier) if identifier else None
+            if (
+                state
+                and state.state not in ("unavailable", "unknown")
+                and isinstance(state.attributes.get("entity_picture"), str)
+                and state.attributes["entity_picture"].startswith(
+                    ("/api/image_proxy/", "/api/camera_proxy/")
+                )
+            ):
+                entity_id = identifier
+                break
+        ready = (
+            c.last_update_success
+            and c.scene_available
+            and c.data is not None
+            and entity_id is not None
+            and c.editor_source_revision == c.scene["_editor_source_revision"]
+            and c.editor_state_revision == c._state_revision
+            and c.editor_layout_revision == fingerprint(overrides(entry))
+        )
+        definitions = {layer["id"]: layer for layer in c.scene["layers"]}
+        if msg["action"] == "save":
+            # Check after the executor await, with no await between CAS and update.
+            if (
+                entry.state is not ConfigEntryState.LOADED
+                or entry.runtime_data is not c
+                or c._stopped
+                or not entry.options.get(ENABLED)
+                or stale
+                or msg.get("expected_revision") != revision(entry, c)
+            ):
+                raise HomeAssistantError(
+                    "Scene/settings changed; reload YAML or refresh before saving"
+                )
+            if not ready:
+                raise HomeAssistantError("Scene is unavailable or has a render error")
+            if "layouts" not in msg:
+                raise HomeAssistantError("An explicit layouts mapping is required")
+            layouts = LAYOUTS(msg["layouts"])
+            for identifier in layouts:
+                if identifier not in definitions or not editable(
+                    definitions[identifier]
+                ):
+                    raise HomeAssistantError(
+                        "Only static-position root layers can be edited"
+                    )
+                if identifier not in c.editor_positions and layouts[
+                    identifier
+                ] != overrides(entry).get(identifier):
+                    raise HomeAssistantError("Hidden layers cannot be positioned")
+            options = {
+                **entry.options,
+                LAYOUT: {"scene_file": entry.data["scene_file"], "layers": layouts},
+            }
+            hass.config_entries.async_update_entry(entry, options=options)
+            return {"revision": revision(entry, c), "overrides": layouts}
+        roots = []
+        for identifier, layer in definitions.items():
+            position = c.editor_positions.get(identifier)
+            roots.append(
+                {
+                    "id": identifier,
+                    "editable": bool(
+                        ready and not stale and position and editable(layer)
+                    ),
+                    "visible": position is not None,
+                    "left": percent(position["left"], c.scene["canvas"]["width"])
+                    if position
+                    else None,
+                    "top": percent(position["top"], c.scene["canvas"]["height"])
+                    if position
+                    else None,
+                    "anchor": layer["layout"]["anchor"],
+                    "base_left": percent(
+                        layer["layout"]["left"], c.scene["canvas"]["width"]
+                    )
+                    if editable(layer)
+                    else None,
+                    "base_top": percent(
+                        layer["layout"]["top"], c.scene["canvas"]["height"]
+                    )
+                    if editable(layer)
+                    else None,
+                }
+            )
+        return {
+            "entry_id": entry.entry_id,
+            "title": entry.title,
+            "revision": revision(entry, c),
+            "canvas": dict(c.scene["canvas"]),
+            "ready": ready,
+            "stale": stale,
+            "entity_id": entity_id,
+            "layers": roots,
+            "overrides": {
+                k: v
+                for k, v in overrides(entry).items()
+                if k in definitions and editable(definitions[k])
+            },
+        }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "image_compositor/editor",
+        vol.Required("action"): vol.In(["list", "get", "save"]),
+        vol.Optional("entry_id"): str,
+        vol.Optional("expected_revision"): str,
+        vol.Optional("layouts"): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_editor(hass, connection, msg):
+    try:
+        connection.send_result(msg["id"], await handle_editor(hass, msg))
+    except (HomeAssistantError, ValueError, vol.Invalid, OSError) as err:
+        connection.send_error(msg["id"], "editor_failed", str(err))
+
+
+async def setup_panel(hass, entry):
+    if (
+        not entry.options.get(ENABLED)
+        or getattr(hass, "http", None) is None
+        or "frontend" not in hass.config.components
+    ):
+        return
+    data = hass.data.setdefault(DOMAIN + "_editor", {})
+    if not data.get("static"):
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    "/image_compositor/editor.js",
+                    str(Path(__file__).parent / "www/editor.js"),
+                    False,
+                )
+            ]
+        )
+        data["static"] = True
+    if not data.get("entries"):
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=PANEL,
+            webcomponent_name="image-compositor-editor",
+            sidebar_title="Image Compositor",
+            sidebar_icon="mdi:image-edit",
+            module_url="/image_compositor/editor.js?v=0.17.0",
+            require_admin=True,
+        )
+    data.setdefault("entries", set()).add(entry.entry_id)
+
+
+def unload_panel(hass, entry):
+    data = hass.data.get(DOMAIN + "_editor", {})
+    data.get("entries", set()).discard(entry.entry_id)
+    if not data.get("entries") and PANEL in hass.data.get("frontend_panels", {}):
+        frontend.async_remove_panel(hass, PANEL)

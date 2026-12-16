@@ -1,6 +1,7 @@
 """Lifecycle and reload/render actions for Image Compositor."""
 
 import voluptuous as vol
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -11,6 +12,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .coordinator import CompositorCoordinator
+from .editor import setup_panel, unload_panel, websocket_editor
 from .outputs import OUTPUT_TYPES, selected_outputs
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -41,6 +43,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             if not coordinator.last_update_success:
                 raise HomeAssistantError(str(coordinator.last_exception))
 
+    websocket_api.async_register_command(hass, websocket_editor)
     for service in ("reload", "render"):
         hass.services.async_register(
             DOMAIN,
@@ -77,6 +80,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -
     coordinator.start()
     await coordinator.async_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)
+    await setup_panel(hass, entry)
+    entry.async_on_unload(lambda: unload_panel(hass, entry))
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
