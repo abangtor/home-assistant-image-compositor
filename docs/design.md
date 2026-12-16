@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.13.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.14.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -432,3 +432,24 @@ rectangular crops cause libwebp to drop the alpha flag despite transparent input
 pixels, retry with full keyframes; keep normal delta compression for other clips.
 This fallback fixes transparent borders, but can increase encoding time/bytes.
 See [working-resolution behavior and benchmark](performance.md#optional-output-resolution-rendering).
+
+
+## Static animation backdrop reuse (0.14.0)
+
+Derive the prefix key from the working canvas and ordered sampled plan entries of
+roots before the first dynamic root, after complete asset/style/geometry/budget
+validation. Group content keys propagate recursive child geometry and dependencies.
+Request the prefix only when a missing sample or dirty patch needs composition;
+whole/native/encoded hits must not allocate or probe a backdrop unnecessarily.
+
+Keep at most one read-only NumPy RGBA array under the existing reuse-LRU `prefix`
+category, admitted only at ≤8 MiB and half the configured internal reuse budget.
+Do not add an unaccounted renderer field or pin it against eviction. Copy before
+writing a suffix or dirty patch, and clear source references after prefix
+acquisition just as after a fresh build. Replace the dedicated prefix slot on a
+new prefix miss; force clears it, reload creates a new worker. Valid immutable
+cache data may survive a failed build without changing the published last-good
+frame/clip. Report actual prefix builds/working area and reused area, plus the
+ordinary LRU hit/miss counters. The `prefix_reuse` renderer argument is internal
+for tests/benchmarks, not a scene or Configure field.
+See [behavior and memory bounds](performance.md#static-animation-backdrop-reuse).

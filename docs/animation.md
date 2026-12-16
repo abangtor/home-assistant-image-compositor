@@ -37,7 +37,10 @@ layers:
 Replace `fan.office` with your entity. The [three-effect demo](../examples/animated-badges.yaml)
 is unconditional, uses bundled icons and needs no external images or entities.
 Add an ordinary `source` layer before the animated layers for a floorplan base.
-Keep static layers first where possible: the static prefix is composed only once.
+Keep static layers first where their visual order allows it: the static prefix
+is composed at most once per clip and eligible unchanged backdrops are reused
+across state-driven rebuilds. This is automatic and bounded; see
+[backdrop reuse and counters](performance.md#static-animation-backdrop-reuse).
 Static layers above animated ones still keep their correct draw order.
 
 ## Tracks
@@ -128,7 +131,7 @@ require Reload scene. Initial rendering can take longer than a static scene.
   reduced only with the opt-in output-resolution mode and all outputs smaller).
 - Sum of distinct output-size pixels × frame count: **64 megapixels** maximum.
 - Repeated suffix-layer work: **256 megapixels** maximum, including the largest
-  animated width; static prefix is excluded because it is only rendered once.
+  animated width; static prefix is excluded because it is drawn at most once or reused.
 - Encoded clip cache: **64 MiB**, including animated WebP and JPEG stream frames.
   Existing scene/source/dimension limits still apply. Invalid endpoints, excessive
   resolutions or budgets fail the whole render, never publish a partial clip.

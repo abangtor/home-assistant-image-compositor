@@ -29,6 +29,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   keeping YAML coordinates unchanged (off by default; pixels can differ).
 - Automatic dirty-region composition for eligible small changes, with safe full-render
   fallbacks and pixel-identical output.
+- Automatic bounded reuse of unchanged static animation backdrops across state updates.
 - Pose-based animation-frame/group reuse and pixel-verified encoding reuse for
   PNG/JPEG/WebP, including equivalent animated WebP timelines.
 - Bounded persistent asset/layer/group/font caches, normal-blend fast paths and
@@ -42,7 +43,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.13.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.14.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

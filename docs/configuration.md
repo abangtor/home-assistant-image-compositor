@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.13.0**.
+This reference describes **all integration-owned configuration fields in 0.14.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -639,13 +639,16 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 | `cache_limit_bytes` | Bytes | Fixed `33554432` (32 MiB), shared by all persistent categories per scene. |
 | `cache_entry_limit` | Integer | Fixed `256`; at most 16 text font objects within it. |
 | `asset_bytes_read` | Bytes | Actual source/custom-font reads; cache hits contribute zero. |
-| `reuse_cache_hits` | Mapping of integers | Additional `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base` hits, including in-build and last-good payload borrowing. |
+| `reuse_cache_hits` | Mapping of integers | Additional `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base`, `prefix` hits, including in-build and last-good payload borrowing. |
 | `reuse_cache_misses` | Mapping of integers | Same categories; semantic and pixel probes are separate misses, not necessarily separate samples/encodes. |
 | `reuse_cache_evictions` | Integer | Evictions from the additional reuse LRU. |
-| `reuse_cache_bytes` | Bytes | Additional accounted frame/group/encoded LRU occupancy; excludes last-good borrowed bytes and the original render LRU. |
+| `reuse_cache_bytes` | Bytes | Additional accounted frame/group/backdrop/encoded LRU occupancy; excludes last-good borrowed bytes and the original render LRU. |
 | `reuse_cache_entries` | Integer | Additional retained LRU entries. |
 | `reuse_cache_limit_bytes` | Bytes | Fixed `16777216` (16 MiB) per scene, additional to the 32 MiB render LRU. |
 | `reuse_cache_entry_limit` | Integer | Fixed `128`. |
+| `prefix_builds` | Integer | Actual nonempty static animation-backdrop builds; at most one per clip build. Static-only scenes and empty prefixes report zero. |
+| `prefix_pixels` | Pixels | Working-canvas area drawn for those backdrop builds, not per-layer pixel operations. |
+| `prefix_reused_pixels` | Pixels | Working-canvas area supplied by an actual `prefix` cache hit; excludes whole/native/encoded hits that need no backdrop. |
 | `dirty_frames` | Integer | Samples actually updated by dirty region, including empty regions. |
 | `dirty_empty_frames` | Integer | Dirty updates with no affected pixels; borrow the baseline. |
 | `dirty_pixels` | Pixels | Sum of recomposed dirty-union areas; excludes full-canvas copies/encoding. |
@@ -723,10 +726,11 @@ this option is not a source-decode memory reduction guarantee. Cache caps do not
 | Output samples per clip | 2–120 | `ceil(duration × fps)`. |
 | Working canvas × output sample count | 64 MP | Native by default; reduced only when output-resolution rendering is enabled and all selected outputs are smaller. |
 | Sum of distinct output-size areas × sample count | 64 MP | Equal image/camera sizes count once here. Still separate from working-canvas budget. |
-| Animation layer work | 256 MP | Conservative sum of suffix-layer/group/child areas × samples after the first dynamic root layer, using largest animated widths. Includes local group canvases. Static prefix and static group contents are still composited once. |
+| Animation layer work | 256 MP | Conservative sum of suffix-layer/group/child areas × samples after the first dynamic root layer, using largest animated widths. Includes local group canvases. Static prefix and static group contents are drawn at most once or reused. |
 | Persistent render cache | 32 MiB accounted / 256 entries / 16 text fonts per scene | Demand-filled unencoded LRU caches. Separate from encoded frames, temporary buffers and native/Python overhead; see [accounting](performance.md#memory-bounds-and-eviction). |
 | Frame/encoding reuse cache | 16 MiB accounted / 128 entries per scene | Additional to the 32 MiB render LRU. Native sample admission ≤8 MiB and half this budget across distinct frames; animated-group/layer-variant entries ≤2 MiB each. |
 | Last-good payload alias metadata | 512 tags | References only the currently published bytes; not additional retained old payloads. Cleared/rebuilt on reload, bypassed by forced builds. |
+| Static animation backdrop | One working RGBA canvas, ≤8 MiB and half the reuse budget | Automatic, lazy and evictable within the existing reuse LRU; no additional cache cap or user knob. |
 | Dirty baseline / alpha metadata | One LRU-owned native bitmap ≤8 MiB and half reuse budget / 128 root records / 64 alpha-bound entries | No extra cache budget; dirty union ≥60% or unsupported context falls back. Groups use conservative footprints. |
 | Encoded animation cache | 64 MiB | Animated WebP + camera JPEG frames; snapshot does not require a second copy. Encoding/decoded working memory can be much larger. |
 | Native icon glyph / padding | 1–512 px / 0–256 px | Badge side ≤1024 before later layout scaling. Anti-alias buffers are larger internally. |

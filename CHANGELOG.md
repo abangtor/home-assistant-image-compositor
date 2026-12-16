@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.0 — Reuse static animation backdrops
+
+- Reuse unchanged static root-layer prefixes across state-driven clip rebuilds,
+  preserving exact alpha, filters, blend order, static groups and foreground layers.
+- Lazily key backdrops by validated working canvas/background, ordered effective
+  geometry and recursive content/source/font dependencies; suffix-only or timeline
+  changes can keep the backdrop. Retain all source, geometry and budget checks.
+- Store one immutable backdrop in the existing 16 MiB reuse LRU, capped at 8 MiB
+  and half that budget. No increase to the 48 MiB accounted total; oversized or
+  evicted backdrops rebuild normally. Force/reload still rebuilds, and failed
+  builds keep the last-good clip. No new scene or Configure options.
+- Add prefix hit/miss counters plus prefix_builds, prefix_pixels and
+  prefix_reused_pixels diagnostics; document memory limits and interpretation.
+- Add 33 regression cases, including cold-render equivalence across blends,
+  nested content, metadata/order/geometry invalidation, memory pressure, working
+  resolution, failure/force and real HA state/reload behavior. Add a deterministic
+  benchmark comparing every changed clip's encoded frames, not timing assertions.
+
 ## 0.13.0 — Opt-in output-resolution rendering
 
 - Add an experimental Configure checkbox (off by default) to compose on a reduced

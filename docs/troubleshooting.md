@@ -222,3 +222,18 @@ YAML coordinates remain scene units; do not shrink them manually. The new grid
 can change font hinting, antialiasing and tiny geometry/strokes. Turn the checkbox
 off to restore native rendering. Raw source decode cost and cache caps do not
 shrink automatically. See [full rules and limits](performance.md#optional-output-resolution-rendering).
+
+
+## Static backdrop rebuilds on every animation update
+
+Check `reuse_cache_hits.prefix`, `prefix_builds` and `prefix_reused_pixels` in
+`render_metrics`. Automatic reuse needs a nonempty static root-layer prefix and
+an eligible working canvas (≤8 MiB RGBA and half the reuse budget). An animated
+child makes its whole root group dynamic; static layers above that group are
+not part of the prefix. Backdrop changes, a changed prefix boundary, working-size
+changes, Render now/Reload scene or LRU eviction legitimately rebuild it.
+
+A zero build count can also mean all samples/encodings were reused without any
+backdrop lookup. There is no new YAML/Configure switch. Keep visual layer order;
+do not move overlays behind animated objects to force a hit.
+See [static backdrop reuse](performance.md#static-animation-backdrop-reuse).

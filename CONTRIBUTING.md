@@ -27,3 +27,20 @@ runtime validation in `renderer.py` / `icons.py`; do not copy an older prose lim
 Keep tutorial links pointed at those tables, and validate fenced scene examples
 with the shared loader/native template-condition compilation. Read-only entity
 attributes and diagnostics are not configuration options and must stay separate.
+
+
+## Rendering optimizations
+
+Keep cold-reference output tests alongside warm-cache updates, including source
+metadata/deletion/path checks, order/geometry changes, force/reload, failed-build
+last-good behavior and byte/pixel equivalence. For a deliberately different raster
+mode, state the opt-in contract and test coordinates/output sizes instead of
+claiming identical antialiasing. Exercise cache pressure and retain no unaccounted
+full-frame baseline or mutable shared backdrop. Check new read-only counters in
+`docs/configuration.md` and `docs/performance.md`.
+
+Use deterministic benchmark fixtures that change an appearance on every update;
+compare all outputs, not only the last frame. Keep unrelated cache/encoding knobs
+constant and report cold/warm scope rather than an HA/browser latency guarantee.
+Run the relevant script under `PYTHONPATH=.`; the current examples are listed in
+[the benchmark guide](docs/performance.md#reproducible-development-benchmark).

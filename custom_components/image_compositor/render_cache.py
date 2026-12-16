@@ -6,7 +6,15 @@ from hashlib import sha256
 DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
 DEFAULT_CACHE_ENTRIES = 256
 DEFAULT_REUSE_CACHE_BYTES = 16 * 1024 * 1024
-REUSE_KINDS = ("frame", "group_frame", "layer_frame", "encoded", "clip", "dirty_base")
+REUSE_KINDS = (
+    "frame",
+    "group_frame",
+    "layer_frame",
+    "encoded",
+    "clip",
+    "dirty_base",
+    "prefix",
+)
 KINDS = ("asset", "layer", "group", "transform", "font", "bounds")
 
 

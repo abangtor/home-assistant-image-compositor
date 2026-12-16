@@ -2,7 +2,8 @@
 
 Core caches arrived in **0.10.0**, animation/output reuse in **0.11.0**,
 and dirty-region composition in **0.12.0**. **0.13.0** adds opt-in reduced working
-resolution. Existing cache/dirty optimizations require no YAML or Configure changes;
+resolution. **0.14.0** reuses unchanged static animation backdrops across builds.
+Existing cache/dirty/backdrop optimizations require no YAML or Configure changes;
 the new resolution checkbox defaults to off. Image and
 camera outputs share one worker/cache per scene entry.
 
@@ -16,6 +17,7 @@ camera outputs share one worker/cache per scene entry.
 | Isolated group contents | Dimensions, ordered child content, styling and local placement match; descendants have no animation. | Any child's resolved content/geometry/order/dependency changes. Parent group placement/opacity/filter/rotation can change without rebuilding children. |
 | Static resize/rotation variants | Same underlying content, requested raster size and rotation. | Content/size/rotation changes. Animated variants use the separate reuse LRU when eligible; large/dynamic-group finishing transforms remain transient. |
 | Small animated layer variants | Same source bitmap, resize and rotation, up to 2 MiB per variant. | Changed base bitmap/size/angle; stored separately from the original asset LRU. |
+| Static animation backdrop | Same working canvas/background and ordered, fully resolved roots before the first animated root. | Backdrop content/style, transforms, child/font/source metadata, order, prefix boundary or working dimensions change; LRU eviction/force. |
 | Native sampled frames | Same validated sampled poses, selected assets, draw order and canvas/background. | Any effective pose/content/canvas dependency changes; admission/eviction may skip reuse. |
 | Animated group samples | Same sampled children and group-local canvas; independent of parent background. | Changed local content/pose/order/dimensions. Parent filters/placement still apply afterward. |
 | Static encodings / camera JPEG samples | Same semantic frame, size and format-specific settings; final pixel hashes are a fallback for different descriptions producing identical pixels. | Changed pixels, dimensions or relevant encoding settings. |
@@ -126,8 +128,10 @@ All source/path/geometry and conservative pixel/work/encoded limits still apply
 before reuse. No state/Jinja dependency evaluation is bypassed.
 
 Native sample reuse skips composition; animated group reuse can skip child drawing
-even if a background changes. The static prefix is built lazily, at most once per
-build, only when a missing sample needs it. Camera/image requests for the same
+even if a background changes. The static prefix is obtained lazily, only when a
+missing sample needs it. Since 0.14.0, an unchanged eligible backdrop can come
+from the bounded reuse LRU rather than being drawn again; misses build it at
+most once per clip. Camera/image requests for the same
 sample share one transient raster/output resize even when persistent admission
 is disabled. If every requested encoding is reusable, no root canvas is allocated.
 
@@ -148,10 +152,43 @@ PNG/JPEG/static-WebP outputs can be reused independently. JPEG matte changes do
 not invalidate an otherwise unchanged animated WebP image output; image/camera
 size changes invalidate their own encoding dependencies.
 
+### Static animation backdrop reuse
+
+This optimization is **automatic**, with no new YAML or Configure fields. A static
+backdrop is the canvas background plus all ordered root layers before the first
+animated root. A group containing an animated child is an animated root; this
+cache does not extract static children from inside such a group. Static roots
+above an animated layer remain in the suffix and keep their correct draw order.
+Do not reorder overlays merely to chase cache hits.
+
+When relevant state changes rebuild a fan/marker/picture clip, an unchanged
+backdrop is reused without redrawing those root layers. Its key includes the
+working canvas/background, validated content/asset/font dependencies and effective
+ordered geometry/blends/filters, recursively including static group children.
+Changing a prefix root or moving the first animated root invalidates it. Changing
+only suffix artwork, timeline or output encoding does not intrinsically invalidate
+it, though complete/native/encoded reuse can skip backdrop lookup altogether.
+
+The cached RGBA array is **immutable**. Every suffix sample and dirty patch copies
+before drawing; no current/previous clip can modify it. It is a normal evictable
+entry in the existing 16 MiB / 128-entry reuse LRU, with **one backdrop slot per
+scene**, capped at **8 MiB and half the reuse budget**. Large backdrops render
+normally without retention; cache caps remain 32+16 MiB. Raw source validation,
+geometry checks and logical animation/output budgets still precede lookup. Force
+rebuilds it; reload/unload replaces/releases the worker. A failed encode retains
+the last-good published clip; valid cache entries may still have been warmed.
+
+`reuse_cache_hits.prefix` counts actual backdrop lookups that hit. `prefix_builds`
+and `prefix_pixels` count real nonempty-prefix construction and its working canvas
+area; `prefix_reused_pixels` counts area supplied by an actual hit. A zero build
+count alone does **not** prove reuse: a clip/native/encoding hit may need no
+backdrop, or there may be no static prefix. Unchanged whole-output hits retain
+last-successful metrics as usual.
+
 ### Additional reuse memory limits
 
 A separate demand-filled **16 MiB accounted / 128-entry LRU** holds native frames,
-animated-layer variants, animated-group samples and encoded payloads. Together with the original 32 MiB
+animated-layer variants, animated-group samples, a static backdrop and encoded payloads. Together with the original 32 MiB
 render LRU, the accounted persistent ceiling is **48 MiB per scene**, excluding
 the existing last-good payload/clip, temporary working memory and native/Python
 object overhead. This is not a process-RSS cap or an eager reservation.
@@ -159,6 +196,8 @@ object overhead. This is not a process-RSS cap or an eager reservation.
 - Native frames are admitted only when **all distinct samples** fit within half
   the reuse budget and at most **8 MiB**. Otherwise full-frame raster retention is
   skipped to avoid sequential-cache thrashing; encoded/group reuse still works.
+- At most one static backdrop is retained, at most **8 MiB** and **half the reuse
+  budget**. It competes with frames/encoded entries; it is not pinned or extra RAM.
 - An animated group sample or layer-transform variant larger than **2 MiB** is not retained. Other entries
   larger than the reuse budget are also skipped, not rejected as valid artwork.
 - Payloads already owned by the currently published frame can be borrowed directly
@@ -270,13 +309,16 @@ render duration and metrics. Failed builds retain previous successful metrics.
 | `cache_entries` | Integer | Retained entries at successful-build completion, including fonts. |
 | `cache_limit_bytes` | Bytes | Accounted per-scene limit: `33554432`. |
 | `cache_entry_limit` | Integer | Per-scene entry limit: `256`. |
-| `reuse_cache_hits` | Mapping of integers | `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base` reuse hits. Native-frame hits may also supply a dirty baseline. Encoded/clip hits include LRU, current-build and current-last-good-payload borrowing. |
-| `reuse_cache_misses` | Mapping of integers | Same six categories; encoded misses can include both semantic and pixel-key probes. Not a count of output samples or actual encodes. |
+| `reuse_cache_hits` | Mapping of integers | `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base`, `prefix` reuse hits. Native-frame hits may also supply a dirty baseline. Encoded/clip hits include LRU, current-build and current-last-good-payload borrowing. |
+| `reuse_cache_misses` | Mapping of integers | Same seven categories; encoded misses can include both semantic and pixel-key probes. Not a count of output samples or actual encodes. |
 | `reuse_cache_evictions` | Integer | Additional reuse-LRU evictions during the last successful build. |
 | `reuse_cache_bytes` | Bytes | Additional LRU accounting only, not last-good borrowed payloads, Python overhead, temporary rasters or the original 32 MiB render LRU. |
 | `reuse_cache_entries` | Integer | Additional LRU entries retained at success. |
 | `reuse_cache_limit_bytes` | Bytes | Fixed `16777216` (16 MiB) per scene. |
 | `reuse_cache_entry_limit` | Integer | Fixed `128`. |
+| `prefix_builds` | Integer | Actual nonempty static animation-backdrop builds; at most one per clip build. Static-only scenes and empty prefixes report zero. |
+| `prefix_pixels` | Pixels | Working-canvas area drawn for those backdrop builds, not per-layer pixel operations. |
+| `prefix_reused_pixels` | Pixels | Working-canvas area supplied by an actual `prefix` cache hit; excludes whole/native/encoded hits that need no backdrop. |
 | `dirty_frames` | Integer | Native samples produced by region updating, including zero-area updates. Not total clip sample count. |
 | `dirty_empty_frames` | Integer | Subset where changed roots affect no pixels; reuse the immutable baseline directly. |
 | `dirty_pixels` | Pixels | Sum of dirty bounding-union areas actually recomposed. Does not count whole-canvas memory copies, layer work, output resizing or encoding. |
@@ -299,6 +341,7 @@ PYTHONPATH=. .venv/bin/python scripts/benchmark_renderer.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_frame_reuse.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_dirty_regions.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_resolution.py --repeats 10
+PYTHONPATH=. .venv/bin/python scripts/benchmark_prefix_reuse.py --repeats 10
 ```
 
 The benchmark draws a deterministic noisy 1038×584 background and 17 grouped room
@@ -335,6 +378,16 @@ badges. It checks output dimensions and a fixed marker's scene-coordinate alignm
 0.1062 s native versus 0.0290 s direct (3.67×); the working area was exactly one
 quarter. These values describe this fixture/host, not a universal gain. Raster
 source decoding and encoder-dominated scenes may improve much less.
+
+The backdrop benchmark keeps all other caches, dirty rendering, native canvas
+(1038×584), eight samples and camera output (260×146) constant. A full-canvas
+multiply backdrop stays static while every update gets a distinct marker color,
+so no earlier complete clip/appearance can replay. It checks **every update's**
+JPEG-frame hashes for equivalence. A local ten-update run measured warm medians
+of 0.2009 s without prefix reuse and 0.1121 s with it (1.79×); the enabled
+mode built zero new backdrop pixels on the final update, reusing 606192 pixels.
+Initial rendering still builds the backdrop. Smaller/simpler backdrops, encoder
+cost, cache pressure and live HA hardware can change or eliminate the gain.
 
 Treat results as **synthetic local measurements**, not an HA/dashboard SLA.
 Encoding can become the dominant cost after drawing is accelerated; smaller

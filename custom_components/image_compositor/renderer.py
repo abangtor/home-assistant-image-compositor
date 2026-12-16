@@ -188,6 +188,7 @@ class SceneRenderer:
         reuse_cache_max_bytes=None,
         dirty_rendering=True,
         render_at_output_resolution=False,
+        prefix_reuse=True,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
@@ -210,6 +211,7 @@ class SceneRenderer:
         self._previous_packets = {}
         self._packets = {}
         self._allow_previous = False
+        self._prefix_enabled = bool(prefix_reuse)
         self._dirty_enabled = bool(dirty_rendering)
         self._dirty_anchor = None
         self._timings = {}
@@ -253,6 +255,9 @@ class SceneRenderer:
             0.0,
         )
         self._asset_bytes_read = 0
+        prefix_metrics = dict.fromkeys(
+            ("prefix_builds", "prefix_pixels", "prefix_reused_pixels"), 0
+        )
         scene_size = (scene["canvas"]["width"], scene["canvas"]["height"])
         if scene_size[0] * scene_size[1] > MAX_PIXELS:
             raise ValueError("Canvas exceeds 16 megapixels")
@@ -718,6 +723,20 @@ class SceneRenderer:
         )
         dirty_eligible = self._dirty_enabled and dirty_capacity
         prefix_ready = False
+        prefix_cacheable = (
+            self._prefix_enabled
+            and animation is not None
+            and split > 0
+            and self._reuse.max_entries > 0
+            and dirty_capacity
+        )
+        prefix_key = (
+            fingerprint(
+                ("prefix", canvas, [plans[0][layer["id"]] for layer in decoded[:split]])
+            )
+            if prefix_cacheable
+            else None
+        )
         current_native_key, current_native, current_state = None, None, None
         current_output_index, current_outputs = None, {}
         snapshots, bounds_memo = {}, {}
@@ -820,10 +839,23 @@ class SceneRenderer:
             nonlocal prefix_ready, pixels
             if prefix_ready:
                 return
-            pixels = np.empty((height, width, 4), dtype=np.uint8)
-            pixels[:] = background
-            for layer in decoded[:split]:
-                draw_node(pixels, layer, plans[0])
+            pixels = self._reuse.get("prefix", prefix_key) if prefix_cacheable else None
+            if pixels is None:
+                pixels = np.empty((height, width, 4), dtype=np.uint8)
+                pixels[:] = background
+                for layer in decoded[:split]:
+                    draw_node(pixels, layer, plans[0])
+                if animation and split > 0:
+                    prefix_metrics["prefix_builds"] += 1
+                    prefix_metrics["prefix_pixels"] += width * height
+                if prefix_cacheable:
+                    # Samples and patches copy before drawing. Keep at most one
+                    # immutable backdrop inside the existing accounted reuse LRU.
+                    pixels.flags.writeable = False
+                    self._reuse.discard_kind("prefix")
+                    self._reuse.put("prefix", prefix_key, pixels, pixels.nbytes)
+            else:
+                prefix_metrics["prefix_reused_pixels"] += width * height
             prefix_ready = True
             for prefix_layer, _ in walk_layers(decoded[:split]):
                 decoded_by_id.pop(prefix_layer["id"], None)
@@ -1087,6 +1119,7 @@ class SceneRenderer:
             render_metrics={
                 **self._timings,
                 **projection.metrics,
+                **prefix_metrics,
                 **self._dirty_metrics,
                 **self._cache.metrics(),
                 "asset_bytes_read": self._asset_bytes_read,
