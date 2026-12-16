@@ -2,7 +2,7 @@
 
 <img src="brand/icon.png" alt="Image Compositor icon" width="128">
 
-A HACS custom integration for **server-side, state-driven floorplan rendering**.
+A Marketplace custom integration for **server-side, state-driven floorplan rendering**.
 Stack local images and conditional light overlays, then use the resulting native
 Home Assistant `image` and/or `camera` entities in your dashboard.
 
@@ -41,14 +41,18 @@ Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on 
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-Minimum: **Home Assistant 2025.12.0**. This is a HACS **custom repository**, not
-listed/approved in the default HACS catalog or an official HA integration.
+Minimum: **Home Assistant 2025.12.0**. This is a **custom repository**, not
+listed/approved in the default Marketplace catalog or an official HA integration.
 
-1. HACS → ⋮ → Custom repositories.
+On **Home Assistant 2026.11+**, use **Settings → Marketplace**; it is built in.
+On **2026.10 or older**, use HACS instead (subject to this integration's minimum HA version). Do not install HACS on HA 2026.11+.
+
+1. Settings → Marketplace → menu → Custom repositories.
 2. Add `https://github.com/abangtor/home-assistant-image-compositor` as **Integration**.
-3. Download **Image Compositor**, then restart Home Assistant.
+3. Download **Image Compositor**. Restart if requested (required for updates).
 4. Create `/config/image_compositor/floorplan.yaml` (example below).
 5. Settings → Devices & services → Add integration → **Image Compositor**.
 6. Enter a name, e.g. `Floorplan`, tick **Image**, **Camera**, or both, and enter
@@ -59,6 +63,8 @@ listed/approved in the default HACS catalog or an official HA integration.
 
 Manual installation: copy `custom_components/image_compositor` into
 `/config/custom_components/`, restart and add the integration.
+
+<!-- ha-marketplace:exclude-end -->
 
 Place images under `/config/www/floorplan/` to use `/local/floorplan/...` sources,
 or use paths relative to the scene YAML. Local means **inside your HA server**,
@@ -342,3 +348,8 @@ See [all option tables](docs/configuration.md), [schema and architecture](docs/d
 [CONTRIBUTING.md](CONTRIBUTING.md)
 and [CHANGELOG.md](CHANGELOG.md). Licensed under [MIT](LICENSE); bundled icons retain their
 [upstream licenses](THIRD_PARTY_NOTICES.md).
+
+## Marketplace and legacy HACS
+
+See [Marketplace compatibility](docs/MARKETPLACE.md) for store migration,
+update behavior, and publishing references.

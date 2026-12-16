@@ -1,6 +1,9 @@
 {
   "domain": "image_compositor",
   "name": "Image Compositor",
+  "categories": [
+    "helpers"
+  ],
   "codeowners": [
     "@abangtor"
   ],

@@ -44,7 +44,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 | Scene YAML under `/config/` | Canvas, variables, conditions, layers, icon styling, timeline, tracks and sequences. | **Reload scene** button or `image_compositor.reload`. |
 | Source PNG/JPEG/WebP/SVG and font files | Artwork and picture-sequence inputs. | Periodic refresh, relevant state refresh, or **Render now**. No YAML reload is needed if paths are unchanged. |
 | Dashboard card | Entity reference, `camera_view`, visibility, tap/navigation overlays. | Save the dashboard. These are **not** scene fields. |
-| Integration Python code | Updates installed through HACS/manual installation. | Restart HA. Reload scene rereads YAML, not Python code. |
+| Integration Python code | Updates installed through Marketplace (HACS on older HA)/manual installation. | Restart HA. Reload scene rereads YAML, not Python code. |
 
 **Do not put UI settings such as `entity_types`, `quality`, `image_width` or
 `availability_template` in scene YAML.** Unknown scene fields are rejected.

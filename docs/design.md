@@ -141,7 +141,7 @@ when templates watch all states.
 ## Remaining work
 
 - Live HA install/dashboard smoke test (not performed automatically).
-- Newer HA version matrix and HACS default-catalog submission.
+- Newer HA version matrix and Marketplace default-catalog submission.
 - Richer diagnostics and advanced image transforms.
 
 ## Camera/frontend latency
