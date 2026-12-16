@@ -20,7 +20,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   rotation and independent glyph/background opacity.
 - Templated multiline text with local fonts; rectangles, rounded rectangles,
   circles, ellipses, lines, polylines, polygons and arcs for bars/rings.
-- Local static SVG rasterization and nested isolated groups with shared transforms.
+- Local SVG rasterization, ID-targeted element styling/animation, and nested isolated groups.
+  [SVG element controls and runnable example](docs/svg-elements.md).
 - CSS-compatible hue rotation (degrees) and saturation multiplier.
 - `normal`, `lighten`, `screen`, `multiply`, and `add` blend modes with proper alpha.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
@@ -44,7 +45,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.15.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.16.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

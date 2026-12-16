@@ -37,6 +37,7 @@ from .render_cache import (
 from .resolution import project_scene
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number, walk_layers
 from .svg import render_svg, svg_size
+from .svg_elements import render_elements
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,7 +271,10 @@ class SceneRenderer:
         scene, projection = project_scene(
             scene, sizes, self.render_at_output_resolution
         )
-        if any("animated_source" in layer for layer, _ in walk_layers(scene["layers"])):
+        if any(
+            "animated_source" in layer or "svg_elements" in layer
+            for layer, _ in walk_layers(scene["layers"])
+        ):
             scene = deepcopy(scene)  # Imported sequences never mutate HA's snapshot.
         prepared, stats = [], {}
         total_bytes = 0
@@ -364,9 +368,83 @@ class SceneRenderer:
                 )
         self._timings["metadata_time"] = perf_counter() - started
         asset_started = perf_counter()
-        imported, containers = {}, {}
+        imported, containers, svg_keys = {}, {}, {}
         total_pixels = actual_bytes = 0
-        for layer, paths, _ in prepared:
+        for layer, paths, parent in prepared:
+            if "svg_elements" in layer:
+                item = paths[0]
+                if item[0].suffix.lower() != ".svg":
+                    raise ValueError("svg_elements requires a .svg source file")
+                dynamic_svg = any(
+                    v.get("animate") for v in layer["svg_elements"].values()
+                )
+                phases = (
+                    tuple(
+                        i / (len(timing) if animation["loop"] else len(timing) - 1)
+                        for i in range(len(timing))
+                    )
+                    if dynamic_svg
+                    else (0,)
+                )
+                requested = layer["layout"]["width"]
+                width_track = layer.get("animate", {}).get("width")
+                target_width = (
+                    max(
+                        coordinate(width_track[k], parent["width"])
+                        for k in ("from", "to")
+                    )
+                    if width_track
+                    else None
+                    if requested == "auto"
+                    else coordinate(requested, parent["width"])
+                )
+                variant_key = fingerprint(
+                    ("svg_elements", item, layer["svg_elements"], phases, target_width)
+                )
+                try:
+                    cached = self._cache.get("asset", variant_key)
+                    if cached is None:
+                        with item[0].open("rb") as stream:
+                            raw = stream.read(
+                                min(2 * 1024 * 1024, 128 * 1024 * 1024 - actual_bytes)
+                                + 1
+                            )
+                        if len(raw) > min(
+                            2 * 1024 * 1024, 128 * 1024 * 1024 - actual_bytes
+                        ):
+                            raise ValueError("SVG exceeds byte budget")
+                        images = render_elements(
+                            raw,
+                            layer["svg_elements"],
+                            phases,
+                            target_width,
+                            128_000_000 - total_pixels,
+                        )
+                        cached = (images, len(raw))
+                        self._asset_bytes_read += len(raw)
+                        self._cache.put(
+                            "asset",
+                            variant_key,
+                            cached,
+                            sum(im.width * im.height * 4 for im in images),
+                        )
+                    images, byte_count = cached
+                    area = sum(im.width * im.height for im in images)
+                    if (
+                        area > 128_000_000 - total_pixels
+                        or byte_count > 128 * 1024 * 1024 - actual_bytes
+                    ):
+                        raise ValueError("SVG samples exceed scene budgets")
+                    actual_bytes += byte_count
+                    total_pixels += area
+                    imported[layer["id"]] = images
+                    svg_keys[layer["id"]] = variant_key
+                    if dynamic_svg:
+                        layer["frames"] = [layer["source"]] * len(images)
+                    del images, cached
+                except (OSError, ValueError) as err:
+                    raise ValueError(f"Layer '{layer['id']}': {err}") from err
+                continue
             if "animated_source" not in layer:
                 continue
             item = paths[0]
@@ -478,7 +556,9 @@ class SceneRenderer:
                         total_pixels += image.width * image.height
                     elif layer["id"] in imported:
                         image = imported[layer["id"]][index]
-                        content_key = fingerprint(("animated_source", item, index))
+                        content_key = fingerprint(
+                            ("animated_source", item, index, svg_keys.get(layer["id"]))
+                        )
                     else:
                         path = item[0]
                         svg_width = None
@@ -1169,9 +1249,13 @@ class SceneRenderer:
                 self._dirty_anchor = ("dirty_base", current_native_key, current_state)
         frame = replace(
             frame,
-            sequence_layers=len(selections),
+            sequence_layers=sum(
+                identifier not in svg_keys for identifier in selections
+            ),
             sequence_frames=sum(
-                len(layer.get("frames", [])) for layer, _ in all_layers
+                len(layer.get("frames", []))
+                for layer, _ in all_layers
+                if layer["id"] not in svg_keys
             ),
             output_sizes=sizes,
             render_time=perf_counter() - started,

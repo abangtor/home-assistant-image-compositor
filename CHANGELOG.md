@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.0 — SVG element styling and animation
+
+- Add svg_elements on source SVGs: target IDs with rotation, translation, scale,
+  opacity, fill/stroke color and dash-offset overrides or sampled animation tracks.
+- Preserve source transforms and SVG inheritance/order with typed outer wrappers;
+  support explicit parent-user-unit pivots, linear/ease-in-out and ping-pong.
+- Support static templated overrides without a timeline and dynamic endpoints on
+  the existing root timeline. Keep SVG safe-subset validation, unique target checks,
+  32-target limit, post-wrapper XML budgets and bounded hashed pose/cache keys.
+- Bound generated samples to 64 MP per layer and existing combined source/work/
+  output/cache budgets. Reuse normal image/camera output and force/reload/recovery;
+  generated poses do not count as picture-sequence inputs. No CSS/SMIL or morphing.
+- Add 27 regression cases, a real HA state/reload test, full option tables and a
+  self-contained spinning/color-changing fan SVG example. Not deployed to HA.
+
 ## 0.15.0 — Animated GIF/WebP/APNG imports
 
 - Add explicit animated_source layers with confined, templatable local paths.

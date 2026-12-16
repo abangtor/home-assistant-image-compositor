@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.15.0**.
+This reference describes **all integration-owned configuration fields in 0.16.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -20,6 +20,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 - [Text layers](#text-layers)
 - [Basic drawing](#basic-drawing)
 - [SVG sources](#svg-sources)
+- [SVG element controls](#svg-element-controls)
 - [Groups](#groups)
 - [Animation timeline](#animation-timeline)
 - [Animation tracks](#animation-tracks)
@@ -156,7 +157,7 @@ These fields belong in the scene YAML.
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
-| `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import, even if its condition is currently false. A timeline alone does not create animated image output. |
+| `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import / nonempty SVG element tracks, even if its condition is currently false. A timeline alone does not create animated image output. |
 | `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |
 | `layers` | Ordered list | **Required** | No | `0–128` total nodes including groups/children, drawn bottom to top. Empty is valid and renders only the background. IDs must be unique across the complete expanded scene, including inactive layers. |
 
@@ -227,6 +228,7 @@ A reusable component instance uses `template` instead; see the preceding tables.
 | `layers[].icon` | `mdi:` name | None | Yes | Bundled MDI 7.4.47 icon, e.g. `mdi:fan`. No remote/custom icon packs; unknown names fail rendering. |
 | `layers[].frames` | List of 2–120 local paths | None | Individual paths | Ordered static picture sequence. Same path rules as `source`; pictures must share EXIF-oriented dimensions. The list itself is not a Jinja expression. Requires a root timeline. |
 | `layers[].sequence` | Mapping | See sequence defaults | No | Valid with `frames` or `animated_source`; mode, reverse, per-picture holds and sampling guard. Imports default to embedded holds; explicit `durations` override them. |
+| `layers[].svg_elements` | ID-to-controls mapping | Absent | Control values/endpoints, not IDs | Only on a `source` SVG. 1–32 targets; static transforms/paint or animated tracks. See [complete element tables](#svg-element-controls). |
 | `layers[].icon_style` | Mapping | See icon defaults | Individual values | Valid **only** with `icon`; use actual style keys below, not arbitrary CSS. |
 | `layers[].text` | String | None | Yes | Multiline text content; native numeric template results are converted to text. See text limits below. |
 | `layers[].text_style` | Mapping | See text defaults | Selected values | Only with `text`. |
@@ -345,7 +347,7 @@ state-templated, **not additional animation-track names**.
 ## SVG sources
 
 SVG uses the existing `source` key, not an `svg` or `svg_style` mapping. Files must
-end in `.svg` and be UTF-8 XML with the standard SVG namespace. No new scene options.
+end in `.svg` and be UTF-8 XML with the standard SVG namespace. Optional `svg_elements` controls are described below.
 
 | Input / behavior | Requirement |
 | --- | --- |
@@ -357,11 +359,44 @@ end in `.svg` and be UTF-8 XML with the standard SVG namespace. No new scene opt
 | Rejected graphics/resources | Scripts/events, CSS/styles, filters, images, `<use>`, foreign objects, text/fonts, animation elements, external references, DTD/entities and processing instructions other than an initial XML declaration. Comments are allowed. |
 | Backend | Pinned `resvg-py` wheel; system-font loading disabled, no browser/Cairo requirement. |
 | Cache | Complete outputs reused for unchanged scene/source metadata; duplicate path+size rasterizes once per render. Render now forces rebuilding. |
-| Animation | Existing tracks animate the whole rasterized layer. No internal element-ID targeting, CSS/SMIL execution or path morphing. |
+| Animation | Ordinary tracks animate the whole rasterized layer; `svg_elements` targets IDs using typed controls. No CSS/SMIL execution or path morphing. |
 
 Export **plain SVG with presentation attributes**. Convert SVG text to paths or
 use a separate compositor text layer. See [SVG examples and restrictions](drawing.md#svg).
 MDI `icon` layers continue to use the bundled font.
+
+## SVG element controls
+
+Set `layers[].svg_elements.<id>` on a `.svg` source layer. IDs are literal,
+1–128 characters, letter/underscore then word/period/hyphen; exactly one drawable
+or `g` must match. 1–32 targets per layer. Missing/duplicate/non-drawable targets
+fail. Static values and track endpoints may be Jinja; parent user coordinates are
+SVG units, unaffected by scene/output resizing. Original SVG transforms remain.
+See [coordinate order, inheritance, safety and runnable example](svg-elements.md).
+
+| Field inside each target | Type / bounds | Default | Templated? |
+| --- | --- | --- | --- |
+| `origin` | Two coordinates, each finite ±1000000 parent SVG units; no percentages | `[0, 0]` | Individual coordinates |
+| `rotation` | Finite degrees ±1000000 | Extra `0` | Yes |
+| `translate_x`, `translate_y` | Finite SVG units ±1000000 | Extra `0` | Yes |
+| `scale_x`, `scale_y` | Finite `0–100`; negative unsupported | Extra `1` | Yes |
+| `opacity` | Finite `0–1` | Keep original/inherited attribute | Yes |
+| `fill`, `stroke` | Color name or hex RGB/RGBA; static `none` allowed | Keep original/inherited paint | Yes |
+| `stroke_dashoffset` | Finite SVG units ±1000000 | Keep original attribute | Yes |
+| `animate` | Mapping of tracks for those nine properties, excluding origin | `{}` | Endpoints only |
+| `animate.<property>.from`, `.to` | Required; numeric bounds above, or color strings (no `none`/URLs/currentColor) | Required | Yes |
+| `animate.<property>.easing` | `linear` or `ease_in_out` | `linear` | No |
+| `animate.<property>.ping_pong` | Boolean | `false` | No |
+
+Tracks require the root timeline; static controls do not. Tracks override a static
+value on the same property. Color tracks interpolate rounded sRGB/alpha bytes.
+Paint modifies only the selected element's own attributes; child-specific paint
+can override inherited group paint. Opacity multiplies through SVG ancestry.
+Transforms compose original → extra scale/rotation around origin → translation →
+ancestor transforms. Wrapper nodes count toward SVG XML/depth limits. Generated
+samples fit 64 MP per SVG layer and normal 128 MP combined prepared-source budgets;
+source file, frame/work/output/cache limits remain enforced. Generated poses do not
+increment picture-sequence input counts. No script/CSS/SMIL execution or path morphing.
 
 ## Groups
 
@@ -475,6 +510,7 @@ pictures. See the [sequence guide and ready-to-copy assets](picture-sequences.md
 | --- | --- |
 | Scene/layer `variables` | Scalar template values evaluate in declaration order. Literal dictionaries/lists remain data; nested template strings are not recursively evaluated. |
 | Layer `source`, `animated_source`, `icon`, each `frames` path | Render individually after layer conditions pass; automatic dependencies include the entities/attributes they read. |
+| SVG target control values / track endpoints | Scalar Jinja after layer conditions; IDs and track names remain literal. Root timeline required for nonempty element tracks. |
 | Layer `opacity`, `rotation`, `hue`, `saturation` | Scalar HA Jinja allowed; numeric bounds apply to the result. Booleans, NaN and infinity are rejected as numeric values. |
 | Every `icon_style` value | Individually templated, including colors and shape. Result must satisfy its style rule. |
 | Layout `left`, `top`, `width` | Individually templated; result is a number, percentage string, or `auto` for width. |
@@ -717,6 +753,7 @@ this option is not a source-decode memory reduction guarantee. Cache caps do not
 | Library-list nesting / visits | 16 / 4096 | Named-library mapping/list expansion. |
 | Component layer-list nesting / visited items | 16 / 4096 | All instance/group layer-list traversal; repeated empty aliases count too. |
 | Group nesting | 8 | Local group canvases each fit 4096 per axis and 16 MP. |
+| SVG element samples / targeted IDs | 64 MP per layer / 1–32 IDs per layer | Original/generated XML each fits normal SVG byte/node/depth limits. Samples count toward combined source/prepared budgets; repeated variants count conservatively. |
 | SVG XML | 2 MiB / 10000 elements / 32 levels | Static safe subset only; raster fits normal image budgets. |
 | Text length / font file | 4096 characters / 129 lines / 8 MiB font | Text box ≤4096 per axis and ≤16 MP. |
 | Layer ID length | 1–128 characters | IDs must be globally unique in the scene. |

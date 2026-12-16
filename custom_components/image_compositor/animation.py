@@ -106,6 +106,7 @@ def is_dynamic(layer):
         layer.get("animate")
         or layer.get("frames")
         or layer.get("animated_source")
+        or any(v.get("animate") for v in layer.get("svg_elements", {}).values())
         or any(is_dynamic(child) for child in layer.get("group", {}).get("layers", []))
     )
 

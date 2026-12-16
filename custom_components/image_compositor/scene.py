@@ -13,6 +13,7 @@ from .animation import (
     validate_animation,
 )
 from .numeric import number as number
+from .svg_elements import SVG_ELEMENTS
 from .template_library import expand_templates
 from .yaml_loader import SceneYamlReader
 
@@ -106,6 +107,7 @@ LAYER_FIELDS = vol.Schema(
         vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
         vol.Optional("source"): str,
         vol.Optional("animated_source"): str,
+        vol.Optional("svg_elements"): SVG_ELEMENTS,
         vol.Optional("frames"): vol.All([str], vol.Length(min=2, max=120)),
         vol.Optional("sequence"): SEQUENCE,
         vol.Optional("icon"): str,
@@ -195,6 +197,8 @@ def validate_layer(value, _depth=0, _active=None, _budget=None):
         group["layers"] = validate_layers(group["layers"], _depth + 1, _active, _budget)
         _active.remove(id(value))
         layer["group"] = group
+    if "svg_elements" in layer and "source" not in layer:
+        raise vol.Invalid("svg_elements requires a source SVG layer")
     native = any(key in layer for key in ("icon", "text", "shape", "group"))
     layer["layout"].setdefault("width", "auto" if native else "100%")
     return layer

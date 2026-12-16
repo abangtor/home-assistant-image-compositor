@@ -81,7 +81,8 @@ foreign objects, SVG text/fonts, animation elements and external resources are
 rejected. Convert SVG text to paths or add a compositor text layer instead.
 DTD/entities and non-declaration processing instructions are rejected too.
 Embedded CSS/SMIL animation does not run. Existing compositor tracks animate the
-**whole SVG layer**; they do not target SVG element IDs or morph paths. MDI icons
+**whole SVG layer**. For ID-targeted transforms/paint, use
+[`svg_elements`](svg-elements.md). Path morphing remains unsupported. MDI icons
 still use the bundled icon font, not this SVG path.
 
 ## Groups

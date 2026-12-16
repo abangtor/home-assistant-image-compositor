@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.15.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.16.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -25,6 +25,8 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
   including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
   `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
   helpers. Conditions are checked after layer variables and before image fields.
+- Optional `svg_elements` on a source SVG targets IDs with typed transforms/paint
+  or timeline tracks; static XML remains safe-subset only.
 - Each layer has exactly one content field: `source` (local static raster/SVG path), `animated_source` (GIF/WebP/APNG), `icon`
   (literal/Jinja `mdi:` name), `frames` (2–120 static picture paths), `text`,
   `shape`, or `group`. See [the drawing reference](configuration.md#text-layers). Sequence
@@ -469,3 +471,19 @@ original file metadata and per-picture index in content keys. Release temporary
 container ownership after preparation. Preserve timeline quantization, sequence
 skip guards, transforms/groups, output reuse and last-good failure semantics.
 See [import semantics and limits](animated-sources.md).
+
+
+## SVG element controls (0.16.0)
+
+Validate 1–32 ID bindings with nine typed properties and origin. Static controls
+do not create a timeline; recursive dynamic discovery includes element tracks.
+Prepare target-sized SVG variants on the worker using the same root sample clock,
+then feed generated rasters into ordinary sampled composition/output caching.
+Preserve base XML transforms inside outer delta wrappers; update only allowlisted
+paint/opacity/dash attributes. Require unique supported drawable/group targets.
+Revalidate original and generated XML limits/safety; hash pose lookup keys, charge
+all variant raster areas to 64 MP per layer /128 MP combined scene budgets and
+existing asset LRU costs. Release temporary owners after preparation. Count these
+as generated samples, not picture-sequence input references. Keep input snapshots
+private, metadata/binding/timeline/width keys complete, and last-good recovery.
+See [all controls and coordinate semantics](svg-elements.md).

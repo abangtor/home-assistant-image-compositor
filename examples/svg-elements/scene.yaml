@@ -1,0 +1,15 @@
+version: 1
+canvas: {width: 240, height: 160, background: '#17212b'}
+animation: {duration: 2, fps: 12, loop: true}
+layers:
+  - id: fan
+    source: fan.svg
+    layout: {width: 120}
+    svg_elements:
+      blades:
+        origin: [50, 50]
+        animate:
+          rotation: {from: 0, to: 360}
+      blade_color:
+        animate:
+          fill: {from: '#33bbff', to: '#66ff88', ping_pong: true}
