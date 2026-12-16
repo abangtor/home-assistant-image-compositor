@@ -25,6 +25,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
 - PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
 - Separate image/camera resolutions, render duration and optional availability template.
+- Optional reduced working-resolution rendering when all enabled outputs are smaller,
+  keeping YAML coordinates unchanged (off by default; pixels can differ).
 - Automatic dirty-region composition for eligible small changes, with safe full-render
   fallbacks and pixel-identical output.
 - Pose-based animation-frame/group reuse and pixel-verified encoding reuse for
@@ -40,7 +42,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.12.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.13.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -285,6 +287,12 @@ ones, must be ≤4096 per side and ≤16 megapixels. Upscaling is supported but 
 not add detail. Separate sizes add resizing/encoding work, not another layer
 composition. Both use the same format/quality; the live camera feed uses the
 camera resolution too. Defaults preserve existing scene output sizes.
+
+For smaller outputs, **Configure → Render at output resolution (experimental)**
+can avoid full native composition. It is **off by default** because raster rounding,
+text and thin strokes can look different. All selected outputs must be smaller;
+a native image plus a small camera still composes at native size. YAML stays in
+scene units. See [working-resolution rules and metrics](docs/performance.md#optional-output-resolution-rendering).
 
 ### Rendering time attribute
 

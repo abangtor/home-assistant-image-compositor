@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.12.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.13.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -406,3 +406,29 @@ capacity/large unions/order/canvas changes and intersecting root matrix filters.
 Always copy a baseline before patching, preserve source/geometry/work validation,
 and commit anchors only after successful encoding. Native or encoded hits need
 no dirty work. See [eligibility, metrics and benchmark](performance.md).
+
+
+## Opt-in working-resolution projection (0.13.0)
+
+Resolve final output sizes against the declared scene before projection. Select a
+reduced working grid only if the Configure checkbox is enabled and all selected
+outputs need less than native size in both axes. Keep native composition when any
+axis needs native or larger size. Project a private resolved snapshot in the
+worker: native-unit positions/widths/tracks, primitive geometry/strokes and
+text/icons scale into the new grid; groups recursively project their local spaces.
+Keep the HA-loaded scene and template coordinate system unchanged. Delay assigning
+projected source-auto widths until all sequence sources have been read so SVG
+pictures retain consistent intrinsic decode sizes.
+
+Use working dimensions for frame keys, dirty snapshots, composition, group/transform
+caches and animation-work budgets. Continue checking declared canvas/numeric bounds,
+native raster source limits, final output sizes and encoded caps. Do not claim
+pixel equivalence: text hinting, thin strokes, integer geometry and antialiasing
+can differ. Default-off keeps the native composition path. Report both scene and
+working dimensions/scales plus the selection reason in render_metrics.
+
+After WebP encoding, inspect the container mode before publishing. If opaque
+rectangular crops cause libwebp to drop the alpha flag despite transparent input
+pixels, retry with full keyframes; keep normal delta compression for other clips.
+This fallback fixes transparent borders, but can increase encoding time/bytes.
+See [working-resolution behavior and benchmark](performance.md#optional-output-resolution-rendering).

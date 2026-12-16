@@ -124,7 +124,8 @@ require Reload scene. Initial rendering can take longer than a static scene.
 - Duration: **0.1–10 seconds**; FPS: **1–30**, integer.
 - Frame count: `ceil(duration × fps)`, **2–120 frames**. Frame durations round to
   milliseconds while preserving total rounded clip duration.
-- Canvas × frame count: **64 megapixels** maximum.
+- Working canvas × frame count: **64 megapixels** maximum (native by default;
+  reduced only with the opt-in output-resolution mode and all outputs smaller).
 - Sum of distinct output-size pixels × frame count: **64 megapixels** maximum.
 - Repeated suffix-layer work: **256 megapixels** maximum, including the largest
   animated width; static prefix is excluded because it is only rendered once.
@@ -137,12 +138,19 @@ example, a two-second clip uses 48 frames at 24 FPS or 60 at 30 FPS.
 Start around 10–12 FPS and 640×360 or 1038×584 if CPU or memory is limited. A two-second 12-FPS 1920×1080
 clip has nearly 50 million canvas pixels across its frames and can consume
 substantial memory/CPU. Smaller output resolution alone does not reduce native
-canvas composition cost. One pre-rendered clip is shared by all viewers, but
+canvas composition cost by default. Enable **Render at output resolution
+(experimental)** only when all selected outputs are smaller; this keeps scene-unit
+YAML but changes the working raster and can change antialiasing. See the
+[working-resolution guide](performance.md#optional-output-resolution-rendering).
+One pre-rendered clip is shared by all viewers, but
 network traffic and copying cached packets scale with connected viewers.
 
 Outputs expose `animated`, `animation_frames` (sampled count),
 `animation_duration` (seconds) and `animation_fps` (effective sampled rate).
 WebP may combine identical consecutive frames without changing playback duration.
+If delta encoding would omit transparency for cropped opaque pictures on a clear
+canvas, the renderer detects the missing alpha flag and re-encodes full keyframes.
+That rare fallback can cost more bytes/time; normal clips retain delta compression.
 `render_time` is the duration of building the **whole clip**, not one frame.
 Cached refreshes preserve that value and the timestamp. Metadata is also included
 in diagnostics without frame bytes or template values.

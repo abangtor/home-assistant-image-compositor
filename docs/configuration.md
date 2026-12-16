@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.12.0**.
+This reference describes **all integration-owned configuration fields in 0.13.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -88,6 +88,7 @@ Set these in **Configure → Output and rendering settings**.
 | `image_height` — Image height | Whole pixels | `0` | `0–4096`; independent of camera size. Resolved size must fit 16 MP and 4096 per side. |
 | `camera_width` — Camera width | Whole pixels | `0` | `0–4096`. Applies to cached camera snapshots **and** animation stream frames. |
 | `camera_height` — Camera height | Whole pixels | `0` | `0–4096`; independent of image size. Resolved size must fit 16 MP and 4096 per side. |
+| `render_at_output_resolution` — Render at output resolution (experimental) | Boolean checkbox | `false` | When all selected outputs are smaller, compose on one reduced grid large enough for every output; preserve scene-unit YAML coordinates. Any native/larger output keeps native composition. Can change antialiasing, text and thin strokes; see [working-resolution rules](performance.md#optional-output-resolution-rendering). UI only, not a YAML field. |
 | `debounce_ms` — Burst coalescing delay | Number, milliseconds; UI step 50 | `250` | `0–5000`. The first relevant state change renders immediately. This cooldown batches follow-up bursts; changes arriving during rendering are drained afterwards. `0` removes the cooldown. It is **not** animation FPS or a delay before every update. |
 | `refresh_interval` — Periodic refresh interval | Number, seconds; UI step 1 | `60` | `5–3600`. Rechecks time-based templates/conditions and source files. Does not reread YAML. There is no `0`/disabled-periodic setting. |
 | `availability_template` — Availability template | Optional HA template text | Blank | Blank adds no gate. Otherwise HA boolean conversion decides availability: false **or a runtime error** makes both outputs unavailable, stops serving bytes and pauses composition/encoding. Last-good data stays cached. Uses HA globals, **not** scene/layer variables. Referenced entities remain watched while unavailable. |
@@ -108,7 +109,10 @@ again; the entity's `output_width`/`output_height` describe **cached** dimension
 
 Example settings for a 1920×1080 canvas: image `0`/`0`, camera `960`/`0` gives
 1920×1080 image output and 960×540 camera output. For animation, smaller output
-sizes do **not** bypass the separate native-canvas frame budget.
+sizes do **not** bypass the separate native-canvas frame budget with the default
+rendering mode. If **all** selected outputs are smaller, opt into **Render at output
+resolution (experimental)** to apply composition/animation-work budgets to the
+reduced grid instead. A native image output still prevents that reduction.
 
 Example availability text, pasted into the **UI field**, not scene YAML:
 
@@ -263,7 +267,8 @@ content; use conditions to skip a layer entirely.
 
 Pixels are plain numbers (`120`), percentages are strings (`'25%'`). Do not use
 `120px`, `vw`, `height`, CSS transforms or a `style` mapping. Output resizing
-happens after composition; a 50%-width layer is still 50% of the **native canvas**.
+normally happens after native composition; a 50%-width layer is always 50% of the
+**declared scene canvas**, even when opt-in working-resolution projection is enabled.
 
 ## Icon style
 
@@ -397,9 +402,11 @@ Set a root `animation` mapping when using tracks or picture sequences.
 Each output frame gets a rounded-millisecond hold; total holds equal rounded
 clip duration. Effective `animation_fps` can differ slightly from nominal FPS.
 At 30 FPS, four seconds reaches the 120-frame cap; at 24 FPS, five seconds does.
-A two-second 1920×1080 clip at 24 FPS exceeds the **native 64 MP** frame budget,
-even though 48 frames is below the count cap. Lowering only output dimensions
-does not fix that native-canvas limit.
+A two-second 1920×1080 clip at 24 FPS exceeds the **64 MP working-canvas** frame
+budget in the default native mode, even though 48 frames is below the count cap.
+Lowering only output dimensions does not fix that limit unless you also enable
+**Render at output resolution (experimental)** and all selected outputs are
+smaller. Output-frame, source, frame-count and encoded-cache limits still apply.
 
 All tracks and sequences share this scene clock. Clips rebuild when relevant
 state/template/file inputs change; HTTP requests and playback ticks never invoke
@@ -613,6 +620,11 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 
 | Field | Type / units | Meaning |
 | --- | --- | --- |
+| `scene_width`, `scene_height` | Pixels | Declared scene canvas dimensions, unchanged by output sizing. |
+| `render_width`, `render_height` | Pixels | Actual shared working canvas used for composition/caches and frame-area budgets. |
+| `render_scale_x`, `render_scale_y` | Ratios | Working / scene size per axis; integer grid rounding can make them slightly different. |
+| `render_resolution_optimized` | Boolean | True only when this successful build used a reduced working grid. |
+| `render_resolution_reason` | Text | `disabled`, `output_resolution`, `native_output_required`, `upscale_required`, or `rounding_to_native`. See the working-resolution guide. |
 | `metadata_time` | Seconds | File/path/metadata checks, key and output/timeline/canvas preparation. |
 | `asset_time` | Seconds | Reads, cache lookups, decode/rasterization/fonts, prepared layer sizing and group keys. |
 | `composition_time` | Seconds | Prefix/clip composition, group lookup/build and transforms. |
@@ -620,7 +632,7 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 | `encode_time` | Seconds | Actual output/container/sample encoding; reused encodings add no encoder work. |
 | `reuse_time` | Seconds | Output pixel hashing and encoded-payload key lookup; sampled native/group lookup is in composition time. |
 | `cache_hits` | Mapping of integer counters | LRU hits under `asset`, `layer`, `group`, `transform`, `font`, `bounds`, including reuse within this build. |
-| `cache_misses` | Mapping of integer counters | Same five categories; oversized values can miss without being retained. |
+| `cache_misses` | Mapping of integer counters | Same six categories; oversized values can miss without being retained. |
 | `cache_evictions` | Integer | Budget/count-driven evictions during this build; explicit clearing excluded. |
 | `cache_bytes` | Bytes | Accounted persistent unencoded caches at successful completion; not encoded payload size or process RSS. |
 | `cache_entries` | Integer | Retained unencoded entries/fonts at successful completion. |
@@ -637,8 +649,8 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 | `dirty_frames` | Integer | Samples actually updated by dirty region, including empty regions. |
 | `dirty_empty_frames` | Integer | Dirty updates with no affected pixels; borrow the baseline. |
 | `dirty_pixels` | Pixels | Sum of recomposed dirty-union areas; excludes full-canvas copies/encoding. |
-| `full_frames` | Integer | Actual full native sample builds, excluding native/encoded cache hits. |
-| `full_pixels` | Pixels | Sum of full native sample areas rebuilt, not per-layer work. |
+| `full_frames` | Integer | Actual full working-canvas sample builds, excluding native/encoded cache hits. |
+| `full_pixels` | Pixels | Sum of full working-canvas sample areas rebuilt, not per-layer work. |
 | `dirty_fallbacks` | Mapping of counters | Full-render reasons: `baseline_missing`, `canvas`, `order`, `large_region`, `root_filter`, `budget`, `disabled`. |
 
 Timings cover a successful entire build/clip, not HA template evaluation or client
@@ -682,6 +694,11 @@ no YAML, source paths, frame bytes or availability-template text is exported.
 
 These are implementation safety limits, **not user-adjustable configuration**.
 Individual values can be valid while their combined scene exceeds a budget.
+With output-resolution rendering enabled, composition, prepared generated/group
+rasters and animation-layer work use projected dimensions. Declared canvas/group
+limits, original numeric style bounds, raw raster file/decode budgets and final
+output limits remain enforced. Source PNG/JPEG/WebP still decode at native size;
+this option is not a source-decode memory reduction guarantee. Cache caps do not change.
 
 | Resource | Limit | Applies to |
 | --- | --- | --- |
@@ -704,8 +721,8 @@ Individual values can be valid while their combined scene exceeds a budget.
 | Combined source/resized pixel budget | 128 MP | Counts decoded unique sources and prepared resized layers; conservative pixel/work budget, not a promise about process RAM. |
 | Clip duration / nominal FPS | 0.1–10 s / integer 1–30 FPS | Root timeline values; the frame-count condition must also pass. |
 | Output samples per clip | 2–120 | `ceil(duration × fps)`. |
-| Native canvas × output sample count | 64 MP | Independent of output downscaling. |
-| Sum of distinct output-size areas × sample count | 64 MP | Equal image/camera sizes count once here. Still separate from native-canvas budget. |
+| Working canvas × output sample count | 64 MP | Native by default; reduced only when output-resolution rendering is enabled and all selected outputs are smaller. |
+| Sum of distinct output-size areas × sample count | 64 MP | Equal image/camera sizes count once here. Still separate from working-canvas budget. |
 | Animation layer work | 256 MP | Conservative sum of suffix-layer/group/child areas × samples after the first dynamic root layer, using largest animated widths. Includes local group canvases. Static prefix and static group contents are still composited once. |
 | Persistent render cache | 32 MiB accounted / 256 entries / 16 text fonts per scene | Demand-filled unencoded LRU caches. Separate from encoded frames, temporary buffers and native/Python overhead; see [accounting](performance.md#memory-bounds-and-eviction). |
 | Frame/encoding reuse cache | 16 MiB accounted / 128 entries per scene | Additional to the 32 MiB render LRU. Native sample admission ≤8 MiB and half this budget across distinct frames; animated-group/layer-variant entries ≤2 MiB each. |

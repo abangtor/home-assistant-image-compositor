@@ -101,8 +101,10 @@ animated WebP even if Configure's static format is PNG/JPEG. Verify your card an
 browser preserve animation; backend support alone is not a live dashboard test.
 Only active layers with nonempty tracks create clips; check their conditions.
 A timeline requires 2–120 frames and must fit cumulative pixel/cache limits; lower
-the native canvas size, FPS or duration. Lower camera resolution alone cannot fix
-a native canvas budget overflow. Old animated WebP/GIF source files are not yet
+the working canvas size, FPS or duration. Lower camera resolution alone cannot fix
+a native canvas budget overflow in the default mode. Opt into **Render at output
+resolution (experimental)** with every selected output smaller to reduce the
+working grid; a native-size image output prevents this optimization. Old animated WebP/GIF source files are not yet
 supported—this version generates animation from static layers and icon tracks.
 
 
@@ -206,3 +208,17 @@ old baseline. Ordinary source validation and pixel/work budgets still apply.
 `dirty_pixels` counts recomposed area, not full-canvas memory copies or encoded
 payload size. Outputs remain complete images/frames, not network patches.
 See [dirty composition and fallbacks](performance.md#dirty-region-composition).
+
+
+## Smaller outputs still render at native size, or look different
+
+Default behavior composes the native scene before resizing. Enable **Configure →
+Render at output resolution (experimental)** to opt in. Check `render_metrics`:
+`render_resolution_reason` explains the grid choice. A selected output left at
+`0/0`, an output with a native-size axis, or an upscale prevents reduction. Disabled
+output settings are ignored. Exact stretched output dimensions are still honored.
+
+YAML coordinates remain scene units; do not shrink them manually. The new grid
+can change font hinting, antialiasing and tiny geometry/strokes. Turn the checkbox
+off to restore native rendering. Raw source decode cost and cache caps do not
+shrink automatically. See [full rules and limits](performance.md#optional-output-resolution-rendering).

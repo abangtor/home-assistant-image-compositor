@@ -25,6 +25,7 @@ from .const import (
     CONF_PNG_COMPRESSION,
     CONF_QUALITY,
     CONF_REFRESH_INTERVAL,
+    CONF_RENDER_AT_OUTPUT_RESOLUTION,
     CONF_SCENE_FILE,
     CONF_WEBP_LOSSLESS,
     DEFAULT_DEBOUNCE_MS,
@@ -253,6 +254,9 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             quality=self.entry.options.get(CONF_QUALITY, DEFAULT_QUALITY),
             jpeg_background=self.entry.options.get(CONF_JPEG_BACKGROUND, "#000000"),
             webp_lossless=self.entry.options.get(CONF_WEBP_LOSSLESS, True),
+            render_at_output_resolution=self.entry.options.get(
+                CONF_RENDER_AT_OUTPUT_RESOLUTION, False
+            ),
             output_sizes={
                 domain: tuple(
                     int(self.entry.options.get(f"{domain}_{axis}", 0))

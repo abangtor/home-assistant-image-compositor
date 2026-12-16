@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.0 — Opt-in output-resolution rendering
+
+- Add an experimental Configure checkbox (off by default) to compose on a reduced
+  shared working canvas when every selected output is smaller than the scene.
+  Native/larger outputs keep native composition; final output sizes remain exact.
+- Keep YAML positions, percentage/pixel widths, animation endpoints, text/icons,
+  primitives and nested groups in scene units; project a private worker copy.
+  Rounding, antialiasing, font hinting and tiny geometry can differ from native
+  composition followed by resizing. The default native composition path stays unchanged.
+- Apply composition/animation work and dirty/frame caches to working pixels while
+  retaining declared canvas/style, raw source, output and encoded-cache limits.
+- Expose declared/working dimensions, per-axis scales and grid-selection reasons
+  in render_metrics. Document all UI/metric fields, fallback rules and trade-offs.
+- Detect WebP delta encoding that loses the transparency flag around cropped opaque
+  pictures and retry with full keyframes; retain delta compression normally.
+- Add 30 regression cases, a real HA options-flow test and a deterministic
+  reduced-resolution benchmark (no pixel-equality or timing guarantee).
+
 ## 0.12.0 — Conservative dirty-region rendering
 
 - Recompose changed native-canvas regions from the background upward, clearing

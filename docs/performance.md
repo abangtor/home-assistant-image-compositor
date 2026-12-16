@@ -1,8 +1,9 @@
 # Rendering performance and caches
 
 Core caches arrived in **0.10.0**, animation/output reuse in **0.11.0**,
-and dirty-region composition in **0.12.0**.
-No YAML or Configure changes are required. Image and
+and dirty-region composition in **0.12.0**. **0.13.0** adds opt-in reduced working
+resolution. Existing cache/dirty optimizations require no YAML or Configure changes;
+the new resolution checkbox defaults to off. Image and
 camera outputs share one worker/cache per scene entry.
 
 ## What is reused
@@ -54,14 +55,65 @@ Large animated transforms remain transient rather than flooding the original
 asset LRU with large variants. Small animated variants use the separate reuse
 budget instead. Native samples, small animated-group canvases and encoded samples can be
 reused across different state builds; details and bounds follow below. Eligible
-changes now use dirty-region composition. Composing directly at reduced output
-resolution is still not implemented; geometry remains in native scene pixels.
+changes use dirty-region composition. Opt-in reduced-resolution composition is
+available; see below. YAML geometry always remains in declared scene pixels.
 
 **Render now** clears these per-scene persistent caches before a forced build,
 then rereads/rebuilds artwork. Duplicate content can still share work *within*
 that fresh build, so a forced render can report cache hits. **Reload scene**
 creates a new renderer/cache and rereads YAML/includes/components. Integration
 unload releases its renderer; cache ownership is not process-global.
+
+## Optional output-resolution rendering
+
+In **Configure → Output and rendering settings**, enable **Render at output
+resolution (experimental)**. This is a UI option (`render_at_output_resolution`),
+not a scene YAML key. It is **off by default** to preserve existing pixels.
+
+1. Resolve each **selected** output size from the original scene dimensions,
+   using the existing zero-axis/aspect rules. Unselected output settings do not count.
+2. Take the largest required ratio of output/native width and height. If it is
+   below 1, compose once on a proportionally reduced working grid, rounded to
+   integers and never smaller in either axis than any selected output.
+3. Project resolved pixel/percentage positions, widths, animation endpoints,
+   primitive geometry/strokes, text/icons and group-local coordinates into this
+   grid. YAML/includes/components and HA templates continue using scene units.
+4. Share that composition between outputs, then resize/encode each exact requested
+   output size. Explicitly stretched output sizes still stretch the result.
+
+For a 1038×584 scene with image 519×292 and camera 260×146, the working canvas is
+519×292. If the image is instead `0/0`, native 1038×584 is still required. If an
+output is larger than native in either axis, compose at native size then upscale;
+this option does not create extra detail.
+
+**Not pixel-equivalent to native composition followed by resizing.** Integer
+rounding, font hinting, thin strokes, very small shapes and antialiasing can differ.
+Tiny shapes/strokes can disappear; glyphs have a minimum size of one working pixel.
+Circles/glyphs use the smaller axis scale to retain their proportions; rounded grid
+axes may differ slightly. Turn the checkbox off if those changes are undesirable.
+No scene-YAML edits are needed to switch it on or off.
+
+Composition/frame/group/transform caches and dirty-region bounds use working
+pixels. The 64 MP canvas×samples animation budget now uses that working grid;
+final output areas×samples and encoded-cache limits are still independent. Original
+canvas/group and numeric style limits stay validated. Raw PNG/JPEG/WebP source
+files still decode at native size with existing file/source budgets. Explicit SVG
+widths rasterize at projected target size; `auto` SVG uses intrinsic raster size
+before resizing. There is no cache-cap increase or promise of lower process RSS.
+
+| `render_resolution_reason` | Why this working grid was selected |
+| --- | --- |
+| `disabled` | Checkbox off; native rendering. |
+| `output_resolution` | Reduced grid selected for all enabled outputs. |
+| `native_output_required` | At least one resolved output axis needs native size. |
+| `upscale_required` | At least one resolved output axis is larger than native. |
+| `rounding_to_native` | Requested ratio is smaller, but integer rounding still needs native dimensions. |
+
+Inspect `scene_width/height`, `render_width/height`, `render_scale_x/y` and
+`render_resolution_optimized` under `render_metrics` to see the actual decision.
+Descriptions below that refer to native samples/baselines mean **working-canvas**
+samples/baselines when this mode is active. Normal unchanged-output hits retain
+last-successful metrics; saving Configure reloads the renderer with the new mode.
 
 ## Animation and encoded-output reuse
 
@@ -200,6 +252,11 @@ render duration and metrics. Failed builds retain previous successful metrics.
 
 | Field inside `render_metrics` | Units / type | Meaning |
 | --- | --- | --- |
+| `scene_width`, `scene_height` | Pixels | Declared scene canvas dimensions, unchanged by output sizing. |
+| `render_width`, `render_height` | Pixels | Actual shared working canvas used for composition/caches and frame-area budgets. |
+| `render_scale_x`, `render_scale_y` | Ratios | Working / scene size per axis; integer grid rounding can make them slightly different. |
+| `render_resolution_optimized` | Boolean | True only when this successful build used a reduced working grid. |
+| `render_resolution_reason` | Text | `disabled`, `output_resolution`, `native_output_required`, `upscale_required`, or `rounding_to_native`. See the working-resolution guide. |
 | `metadata_time` | Seconds | Input/path/stat checks, output/timeline preparation, complete-output key and canvas definition validation. |
 | `asset_time` | Seconds | Asset/font lookup/read/decode, primitive rasterization, prepared layer resizing and group dependency keys. |
 | `composition_time` | Seconds | Sample planning/geometry checks, actual prefix/sample composition, group cache lookup/build, transforms and needed canvas allocation. |
@@ -241,6 +298,7 @@ From a development checkout with its dependencies installed:
 PYTHONPATH=. .venv/bin/python scripts/benchmark_renderer.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_frame_reuse.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_dirty_regions.py --repeats 10
+PYTHONPATH=. .venv/bin/python scripts/benchmark_resolution.py --repeats 10
 ```
 
 The benchmark draws a deterministic noisy 1038×584 background and 17 grouped room
@@ -268,6 +326,15 @@ two warm-up updates and verifies identical encoded output hashes. It reports
 actual recomposed area and timings; there are no timing thresholds in unit tests.
 This fixture deliberately exercises a costly blend backdrop; simpler opaque-only
 scenes or encoder-dominated workloads can show much smaller gains.
+
+The resolution benchmark keeps output size (519×292), caches and PNG settings
+identical while changing a full-canvas blend on every update. It compares native
+1038×584 composition with direct 519×292 composition, with 17 grouped icon/text
+badges. It checks output dimensions and a fixed marker's scene-coordinate alignment,
+**not pixel/hash equality**. One local ten-update run measured warm medians of
+0.1062 s native versus 0.0290 s direct (3.67×); the working area was exactly one
+quarter. These values describe this fixture/host, not a universal gain. Raster
+source decoding and encoder-dominated scenes may improve much less.
 
 Treat results as **synthetic local measurements**, not an HA/dashboard SLA.
 Encoding can become the dominant cost after drawing is accelerated; smaller

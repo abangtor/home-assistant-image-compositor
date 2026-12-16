@@ -26,6 +26,7 @@ from .const import (
     CONF_PNG_COMPRESSION,
     CONF_QUALITY,
     CONF_REFRESH_INTERVAL,
+    CONF_RENDER_AT_OUTPUT_RESOLUTION,
     CONF_SCENE_FILE,
     CONF_WEBP_LOSSLESS,
     DEFAULT_DEBOUNCE_MS,
@@ -308,6 +309,10 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                             CONF_CAMERA_HEIGHT,
                         )
                     },
+                    vol.Required(
+                        CONF_RENDER_AT_OUTPUT_RESOLUTION,
+                        default=options.get(CONF_RENDER_AT_OUTPUT_RESOLUTION, False),
+                    ): selector.BooleanSelector(),
                     vol.Optional(
                         CONF_AVAILABILITY_TEMPLATE,
                         default=options.get(CONF_AVAILABILITY_TEMPLATE, ""),

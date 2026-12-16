@@ -32,6 +32,7 @@ from .render_cache import (
     fingerprint,
     pixel_fingerprint,
 )
+from .resolution import project_scene
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number, walk_layers
 from .svg import render_svg, svg_size
 
@@ -186,6 +187,7 @@ class SceneRenderer:
         cache_max_entries=DEFAULT_CACHE_ENTRIES,
         reuse_cache_max_bytes=None,
         dirty_rendering=True,
+        render_at_output_resolution=False,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
@@ -193,6 +195,7 @@ class SceneRenderer:
         self.jpeg_background = jpeg_background
         self.webp_lossless = webp_lossless
         self.output_sizes = dict(output_sizes or {})
+        self.render_at_output_resolution = bool(render_at_output_resolution)
         self.root = root
         self.directory = directory
         self._key = None
@@ -250,6 +253,16 @@ class SceneRenderer:
             0.0,
         )
         self._asset_bytes_read = 0
+        scene_size = (scene["canvas"]["width"], scene["canvas"]["height"])
+        if scene_size[0] * scene_size[1] > MAX_PIXELS:
+            raise ValueError("Canvas exceeds 16 megapixels")
+        sizes = {
+            domain: output_size(requested, scene_size)
+            for domain, requested in (self.output_sizes or {"image": (0, 0)}).items()
+        }
+        scene, projection = project_scene(
+            scene, sizes, self.render_at_output_resolution
+        )
         prepared, stats = [], {}
         total_bytes = 0
         references = 0
@@ -303,6 +316,8 @@ class SceneRenderer:
                 self.jpeg_background,
                 self.webp_lossless,
                 self.output_sizes,
+                self.render_at_output_resolution,
+                scene_size,
             )
         )
         if not force and key == self._key and self._frame is not None:
@@ -322,10 +337,6 @@ class SceneRenderer:
             else None
         )
         timing = durations(animation) if animation else ()
-        sizes = {
-            domain: output_size(requested, (width, height))
-            for domain, requested in (self.output_sizes or {"image": (0, 0)}).items()
-        }
         if animation:
             count = len(timing)
             if (
@@ -351,6 +362,7 @@ class SceneRenderer:
         for layer, paths, parent_canvas in prepared:
             parent_width = parent_canvas["width"]
             images = []
+            auto_width = None
             native_size = None
             keys = []
             for index, item in enumerate(paths or [None]):
@@ -457,6 +469,15 @@ class SceneRenderer:
                             "pad them to a common canvas"
                         )
                     native_size = image.size
+                    auto_scale = projection.source_auto.get(layer["id"])
+                    if auto_scale is not None and not layer.get("animate", {}).get(
+                        "width"
+                    ):
+                        if image.width > 4096 or image.height > 4096:
+                            raise ValueError(
+                                "Native auto-sized source exceeds 4096 pixels per side"
+                            )
+                        auto_width = max(1, round(image.width * auto_scale))
                     width_track = layer.get("animate", {}).get("width")
                     requested_width = (
                         max(
@@ -464,6 +485,8 @@ class SceneRenderer:
                             for key in ("from", "to")
                         )
                         if width_track
+                        else auto_width
+                        if auto_width is not None
                         else layer["layout"]["width"]
                     )
                     new_width = (
@@ -496,6 +519,8 @@ class SceneRenderer:
                     raise ValueError(
                         f"Layer '{layer['id']}', picture {index + 1}: {err}"
                     ) from err
+            if auto_width is not None:
+                layer["layout"]["width"] = auto_width
             decoded.append((layer, tuple(images)))
             decoded_keys[layer["id"]] = tuple(keys)
         image_cache.clear()  # Release originals already replaced by resized rasters.
@@ -1061,6 +1086,7 @@ class SceneRenderer:
             render_time=perf_counter() - started,
             render_metrics={
                 **self._timings,
+                **projection.metrics,
                 **self._dirty_metrics,
                 **self._cache.metrics(),
                 "asset_bytes_read": self._asset_bytes_read,
@@ -1172,8 +1198,7 @@ class SceneRenderer:
         started = perf_counter()
         try:
             output = BytesIO()
-            images[0].save(
-                output,
+            settings = dict(
                 format="WEBP",
                 save_all=True,
                 append_images=images[1:],
@@ -1184,7 +1209,21 @@ class SceneRenderer:
                 method=4,
                 minimize_size=False,
             )
-            return output.getvalue()
+            images[0].save(output, **settings)
+            packet = output.getvalue()
+            # libwebp can crop every frame to an opaque rectangle and omit the
+            # container alpha flag, turning the untouched transparent border black.
+            # Keep delta compression normally; force full keyframes only on this
+            # detected failure (header inspection does not decode the clip).
+            with Image.open(BytesIO(packet)) as encoded:
+                lost_alpha = encoded.mode != "RGBA" and any(
+                    image.getchannel("A").getextrema()[0] < 255 for image in images
+                )
+            if lost_alpha:
+                output = BytesIO()
+                images[0].save(output, **settings, kmin=1, kmax=1)
+                packet = output.getvalue()
+            return packet
         finally:
             self._timings["encode_time"] += perf_counter() - started
 
