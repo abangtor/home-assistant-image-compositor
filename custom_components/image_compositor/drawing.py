@@ -12,7 +12,7 @@ def extent(value):
     return round(number(value, 0, 4096))
 
 
-def render_text(text, style, root, directory):
+def render_text(text, style, root, directory, *, font_loader=None):
     """Draw explicit newlines with a bundled Pillow font or confined TTF/OTF."""
     text = str(text)
     if len(text) > 4096 or text.count("\n") > 128:
@@ -21,6 +21,7 @@ def render_text(text, style, root, directory):
     padding = round(number(style["padding"], 0, 256))
     spacing = round(number(style["spacing"], 0, 256))
     stroke = round(number(style["stroke_width"], 0, 32))
+    path = None
     if "font" in style:
         path = asset_path(root, directory, style["font"])
         if (
@@ -28,6 +29,9 @@ def render_text(text, style, root, directory):
             or path.stat().st_size > 8 * 1024 * 1024
         ):
             raise ValueError("Text font must be a local TTF/OTF no larger than 8 MiB")
+    if font_loader is not None:
+        font = font_loader(path, size)
+    elif path is not None:
         font = ImageFont.truetype(str(path), size)
     else:
         font = ImageFont.load_default(size=size)

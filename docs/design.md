@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.9.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.10.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -355,3 +355,20 @@ rather than disabling template guards. Bound value/depth/instance/list-visit bud
 and cycle detection prevent recursive/alias expansion from escaping normal scene
 limits. Each reload rebuilds the entire expansion from a fresh reader.
 See [all fields](configuration.md#reusable-component-templates) and [the guide](components.md).
+
+
+## Persistent worker caches and profiling (0.10.0)
+
+A renderer-owned, demand-filled LRU retains assets/primitives/static groups/static
+geometry/fonts across successful snapshots. Hash keys bound retained metadata
+size; metadata/path confinement and logical source/pixel budgets precede reuse.
+Group dependency keys propagate child and font/asset metadata changes bottom-up
+without depending on the parent background or parent placement/filter. Dynamic
+transform variants are excluded to avoid frame-sized LRU churn and stale timeline
+results. Reference counts remain borrowed safely during eviction. A lightweight
+group footprint replaces unused blank rasters during preflight. Complete-output
+keys include encoding/output settings and hash the scene once rather than storing
+repeated parent trees. Force builds clear caches, reload replaces the renderer,
+and failed builds retain previous successful bytes/timings. Normal opaque blend
+shortcuts retain reference pixel rounding; all other paths use general composition.
+See [limits, profile fields and benchmark methodology](performance.md).

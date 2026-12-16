@@ -32,6 +32,7 @@ def animation_attributes(frame, domain=None):
         "sequence_layers": frame.sequence_layers if frame else 0,
         "sequence_frames": frame.sequence_frames if frame else 0,
         "animated": bool(timing),
+        "render_metrics": frame.render_metrics if frame else {},
         "animation_frames": len(timing) if timing else 1,
         "animation_duration": duration,
         "animation_fps": len(timing) / duration if timing else 0,

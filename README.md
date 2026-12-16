@@ -25,6 +25,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Centered or top-left positioning, pixel/percentage coordinates and width.
 - PNG compression 0–9, JPEG quality/background, and lossless or lossy WebP output.
 - Separate image/camera resolutions, render duration and optional availability template.
+- Bounded persistent asset/layer/group/font caches, normal-blend fast paths and
+  detailed read-only rendering/cache metrics. [Performance guide](docs/performance.md).
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
@@ -34,7 +36,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.9.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.10.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -78,6 +80,7 @@ Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not suppor
 | Text, drawing, SVG and groups | [Guide and runnable demo](docs/drawing.md) · [Option tables](docs/configuration.md#text-layers) |
 | Animation and PNG picture sequences | [Timeline](docs/configuration.md#animation-timeline) · [Tracks](docs/configuration.md#animation-tracks) · [Sequence controls](docs/configuration.md#picture-sequence-settings) |
 | Templates, conditions and file composition | [Template scope](docs/configuration.md#variables-conditions-and-template-scope) · [Includes/merges](docs/configuration.md#includes-and-merge-rules) |
+| Performance and bounded caches | [Caching, timings and benchmark](docs/performance.md) · [Metric fields](docs/configuration.md#render-performance-metrics) |
 | Management and troubleshooting | [Buttons/actions](docs/configuration.md#buttons-and-actions) · [Attributes](docs/configuration.md#read-only-entity-attributes) · [Diagnostics](docs/configuration.md#diagnostics) · [Resource limits](docs/configuration.md#resource-limits) |
 
 UI settings belong in **Configure**, scene fields belong in the **YAML file**, and

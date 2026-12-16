@@ -9,7 +9,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from PIL import Image, ImageColor, ImageOps
+from PIL import Image, ImageColor, ImageFont, ImageOps
 
 from .animation import (
     MAX_ANIMATION_BYTES,
@@ -22,6 +22,12 @@ from .animation import (
 from .const import CONTENT_TYPES
 from .drawing import render_shape, render_text
 from .icons import render_icon
+from .render_cache import (
+    DEFAULT_CACHE_BYTES,
+    DEFAULT_CACHE_ENTRIES,
+    RenderCache,
+    fingerprint,
+)
 from .scene import MAX_FILE_BYTES, MAX_PIXELS, asset_path, number, walk_layers
 from .svg import render_svg, svg_size
 
@@ -42,6 +48,7 @@ class RenderedFrame:
     sequence_layers: int = 0
     sequence_frames: int = 0
     output_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
+    render_metrics: dict = field(default_factory=dict)
 
     @property
     def cache_bytes(self):
@@ -94,9 +101,11 @@ def color_matrix(hue, saturation):
     return rotate, sat
 
 
-def composite(destination, source, opacity, hue, saturation, mode):
+def composite_reference(destination, source, opacity, hue, saturation, mode):
     """Compose matching uint8 RGBA regions in row chunks to bound scratch memory."""
-    rotate, sat = color_matrix(hue, saturation)
+    rotate, sat = (
+        color_matrix(hue, saturation) if hue % 360 or saturation != 1 else (None, None)
+    )
     for row in range(0, len(destination), 128):
         target = destination[row : row + 128]
         bottom = target.astype(np.float32) / 255
@@ -125,6 +134,36 @@ def composite(destination, source, opacity, hue, saturation, mode):
         ).astype(np.uint8)
 
 
+def composite(destination, source, opacity, hue, saturation, mode):
+    """Exact normal source-over shortcuts; retain the reference for other cases."""
+    if mode != "normal" or hue % 360 or saturation != 1:
+        return composite_reference(destination, source, opacity, hue, saturation, mode)
+    for row in range(0, len(destination), 128):
+        target, overlay = destination[row : row + 128], source[row : row + 128]
+        if opacity == 1 and np.all(overlay[..., 3] == 255):
+            target[:] = overlay
+        elif np.all(target[..., 3] == 255):
+            alpha = overlay[..., 3:4].astype(np.float32) / 255 * opacity
+            rgb = alpha * (overlay[..., :3].astype(np.float32) / 255)
+            rgb += (1 - alpha) * (target[..., :3].astype(np.float32) / 255)
+            target[..., :3] = np.rint(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+            # Opaque destination remains opaque, including fractional source alpha.
+        else:
+            composite_reference(target, overlay, opacity, hue, saturation, mode)
+
+
+@dataclass(frozen=True, slots=True)
+class LayerFootprint:
+    """Validate group budgets without allocating an unused blank RGBA raster."""
+
+    width: int
+    height: int
+
+    @property
+    def size(self):
+        return self.width, self.height
+
+
 class SceneRenderer:
     """One worker-owned cache per scene; reuse output for unchanged inputs."""
 
@@ -139,6 +178,8 @@ class SceneRenderer:
         jpeg_background="#000000",
         webp_lossless=True,
         output_sizes=None,
+        cache_max_bytes=DEFAULT_CACHE_BYTES,
+        cache_max_entries=DEFAULT_CACHE_ENTRIES,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
@@ -150,10 +191,27 @@ class SceneRenderer:
         self.directory = directory
         self._key = None
         self._frame = None
+        self._cache = RenderCache(cache_max_bytes, cache_max_entries)
+        self._timings = {}
+        self._asset_bytes_read = 0
 
     def render(self, scene: dict, force: bool = False) -> RenderedFrame:
         """Resolve assets, skip unchanged snapshots, then composite visible layers."""
         started = perf_counter()
+        self._cache.reset_counters()
+        if force:
+            self._cache.clear()
+        self._timings = dict.fromkeys(
+            (
+                "metadata_time",
+                "asset_time",
+                "composition_time",
+                "resize_time",
+                "encode_time",
+            ),
+            0.0,
+        )
+        self._asset_bytes_read = 0
         prepared, stats = [], {}
         total_bytes = 0
         references = 0
@@ -197,7 +255,18 @@ class SceneRenderer:
             prepared.append((layer, paths, parent_canvas))
         if total_bytes > 128 * 1024 * 1024:
             raise ValueError("Scene asset byte budget exceeded")
-        key = repr((scene["canvas"], scene.get("animation"), prepared, stats))
+        key = fingerprint(
+            (
+                scene,
+                stats,
+                self.output_format,
+                self.png_compression,
+                self.quality,
+                self.jpeg_background,
+                self.webp_lossless,
+                self.output_sizes,
+            )
+        )
         if not force and key == self._key and self._frame is not None:
             return self._frame
         canvas = scene["canvas"]
@@ -237,29 +306,66 @@ class SceneRenderer:
             for layer, _ in all_layers
             if "frames" in layer
         }
-        decoded, image_cache = [], {}
+        self._timings["metadata_time"] = perf_counter() - started
+        asset_started = perf_counter()
+        decoded, image_cache, decoded_keys = [], {}, {}
         total_pixels = actual_bytes = 0
         for layer, paths, parent_canvas in prepared:
             parent_width = parent_canvas["width"]
             images = []
             native_size = None
+            keys = []
             for index, item in enumerate(paths or [None]):
                 try:
                     if item is None:
-                        if "icon" in layer:
-                            image = render_icon(layer["icon"], layer["icon_style"])
-                        elif "text" in layer:
-                            image = render_text(
-                                layer["text"],
-                                layer["text_style"],
-                                self.root,
-                                self.directory,
-                            )
-                        elif "shape" in layer:
-                            image = render_shape(layer["shape"], layer["shape_style"])
-                        else:
+                        if "group" in layer:
                             group = layer["group"]
-                            image = Image.new("RGBA", (group["width"], group["height"]))
+                            image = LayerFootprint(group["width"], group["height"])
+                            content_key = None
+                        else:
+                            style = next(
+                                layer[k]
+                                for k in ("icon_style", "text_style", "shape_style")
+                                if k in layer
+                            )
+                            font = style.get("font") if "text" in layer else None
+                            font_path = (
+                                asset_path(self.root, self.directory, font)
+                                if font
+                                else None
+                            )
+                            content_key = fingerprint(
+                                (
+                                    [
+                                        (k, layer[k])
+                                        for k in ("icon", "text", "shape")
+                                        if k in layer
+                                    ],
+                                    style,
+                                    font_path,
+                                    stats.get(font_path),
+                                )
+                            )
+                            image = self._cache.get("layer", content_key)
+                            if image is None:
+                                if "icon" in layer:
+                                    image = render_icon(layer["icon"], style)
+                                elif "text" in layer:
+                                    image = render_text(
+                                        layer["text"],
+                                        style,
+                                        self.root,
+                                        self.directory,
+                                        font_loader=self._text_font,
+                                    )
+                                else:
+                                    image = render_shape(layer["shape"], style)
+                                self._cache.put(
+                                    "layer",
+                                    content_key,
+                                    image,
+                                    image.width * image.height * 4,
+                                )
                         total_pixels += image.width * image.height
                     else:
                         path = item[0]
@@ -275,13 +381,34 @@ class SceneRenderer:
                             elif requested != "auto":
                                 svg_width = coordinate(requested, parent_width)
                         cache_key = (path, svg_width)
+                        content_key = fingerprint((item, svg_width))
                         if cache_key not in image_cache:
-                            image, read_bytes = self._load_raster(
-                                path,
-                                128 * 1024 * 1024 - actual_bytes,
-                                128_000_000 - total_pixels,
-                                svg_width,
-                            )
+                            cached = self._cache.get("asset", content_key)
+                            if cached is None:
+                                cached = self._load_raster(
+                                    path,
+                                    128 * 1024 * 1024 - actual_bytes,
+                                    128_000_000 - total_pixels,
+                                    svg_width,
+                                )
+                                self._asset_bytes_read += cached[1]
+                                self._cache.put(
+                                    "asset",
+                                    content_key,
+                                    cached,
+                                    cached[0].width * cached[0].height * 4,
+                                )
+                            image, read_bytes = cached
+                            if read_bytes > 128 * 1024 * 1024 - actual_bytes:
+                                raise ValueError(
+                                    "Cached source exceeds scene byte budget"
+                                )
+                            if image.width * image.height > min(
+                                MAX_PIXELS, 128_000_000 - total_pixels
+                            ):
+                                raise ValueError(
+                                    "Cached source exceeds scene pixel budget"
+                                )
                             image_cache[cache_key] = image
                             total_pixels += image.width * image.height
                             actual_bytes += read_bytes
@@ -319,24 +446,52 @@ class SceneRenderer:
                             "Source and resized layers exceed 128 megapixels"
                         )
                     if not width_track and image.size != (new_width, new_height):
-                        image = image.resize(
-                            (new_width, new_height), Image.Resampling.LANCZOS
-                        )
+                        if "group" in layer:
+                            image = LayerFootprint(new_width, new_height)
+                        else:
+                            image, content_key = self._transform(
+                                image, content_key, (new_width, new_height)
+                            )
                     images.append(image)
+                    keys.append(content_key)
                 except (OSError, ValueError) as err:
                     raise ValueError(
                         f"Layer '{layer['id']}', picture {index + 1}: {err}"
                     ) from err
             decoded.append((layer, tuple(images)))
+            decoded_keys[layer["id"]] = tuple(keys)
         image_cache.clear()  # Release originals already replaced by resized rasters.
         decoded_by_id = {layer["id"]: images for layer, images in decoded}
         static_groups = {}
+        group_keys, node_keys = {}, {}
+        for layer, parent in reversed(all_layers):
+            group = layer.get("group")
+            if group is not None:
+                group_keys[layer["id"]] = fingerprint(
+                    (
+                        group["width"],
+                        group["height"],
+                        [node_keys[c["id"]] for c in group["layers"]],
+                    )
+                )
+            node_keys[layer["id"]] = fingerprint(
+                (
+                    {k: v for k, v in layer.items() if k not in ("id", "group")},
+                    decoded_keys[layer["id"]],
+                    group_keys.get(layer["id"]),
+                )
+            )
+        self._timings["asset_time"] = perf_counter() - asset_started
 
         def draw_node(target, layer, progress=0, frame_index=0):
             local_canvas = {"width": target.shape[1], "height": target.shape[0]}
             if "group" in layer:
                 group = layer["group"]
-                image = static_groups.get(layer["id"])
+                image_key = group_keys[layer["id"]]
+                cacheable = not any(is_dynamic(child) for child in group["layers"])
+                image = static_groups.get(layer["id"]) if cacheable else None
+                if image is None and cacheable:
+                    image = self._cache.get("group", image_key)
                 if image is None:
                     group_pixels = np.zeros(
                         (group["height"], group["width"], 4), dtype=np.uint8
@@ -344,19 +499,32 @@ class SceneRenderer:
                     for child in group["layers"]:
                         draw_node(group_pixels, child, progress, frame_index)
                     image = Image.fromarray(group_pixels)
-                    if not any(is_dynamic(child) for child in group["layers"]):
-                        static_groups[layer["id"]] = image
+                    if cacheable:
+                        self._cache.put(
+                            "group", image_key, image, image.width * image.height * 4
+                        )
+                if cacheable:
+                    static_groups[layer["id"]] = image
+                else:
+                    # A timeline edit can change this frame without changing children.
+                    # Do not retain transformed dynamic groups across builds.
+                    image_key = None
             else:
                 selected = (
                     selections[layer["id"]][frame_index] if "frames" in layer else 0
                 )
                 image = decoded_by_id[layer["id"]][selected]
+                image_key = decoded_keys[layer["id"]][selected]
             sampled = (
                 sample_layer(layer, progress, local_canvas)
                 if layer.get("animate")
                 else layer
             )
-            self._compose(target, sampled, image)
+            # Animated transforms would flood the LRU with one variant per frame.
+            # Keep persistent storage for reusable assets and static geometry.
+            self._compose(
+                target, sampled, image, None if layer.get("animate") else image_key
+            )
 
         flat_decoded = decoded
         decoded = scene["layers"]
@@ -399,8 +567,10 @@ class SceneRenderer:
         for layer, _ in all_layers:
             if "group" in layer:
                 decoded_by_id.pop(layer["id"], None)  # Blank preflight footprint only.
+        compose_started = perf_counter()
         for layer in decoded[:split]:
             draw_node(pixels, layer)
+        self._timings["composition_time"] += perf_counter() - compose_started
         for layer, _ in walk_layers(decoded[:split]):
             decoded_by_id.pop(layer["id"], None)
             static_groups.pop(layer["id"], None)
@@ -420,9 +590,7 @@ class SceneRenderer:
                 key_size = (size, format_name)
                 if key_size not in encoded:
                     encoded[key_size] = self._encode(
-                        image
-                        if size == image.size
-                        else image.resize(size, Image.Resampling.LANCZOS),
+                        self._resize_output(image, size),
                         format_name,
                     )
                 outputs[domain] = encoded[key_size]
@@ -440,14 +608,14 @@ class SceneRenderer:
             encoded_bytes = 0
             for i in range(len(timing)):
                 progress = i / (len(timing) if animation["loop"] else len(timing) - 1)
+                compose_started = perf_counter()
                 frame_pixels = pixels.copy()
                 for layer in decoded[split:]:
                     draw_node(frame_pixels, layer, progress, i)
                 image = Image.fromarray(frame_pixels)
+                self._timings["composition_time"] += perf_counter() - compose_started
                 resized = {
-                    size: image
-                    if size == image.size
-                    else image.resize(size, Image.Resampling.LANCZOS)
+                    size: self._resize_output(image, size)
                     for size in set(sizes.values())
                 }
                 if "image" in sizes:
@@ -461,6 +629,7 @@ class SceneRenderer:
             outputs, types = {}, {}
             if image_frames:
                 output = BytesIO()
+                encode_started = perf_counter()
                 image_frames[0].save(
                     output,
                     format="WEBP",
@@ -473,6 +642,7 @@ class SceneRenderer:
                     method=4,
                     minimize_size=False,
                 )
+                self._timings["encode_time"] += perf_counter() - encode_started
                 outputs["image"], types["image"] = output.getvalue(), "image/webp"
                 encoded_bytes += len(outputs["image"])
             if camera_frames:
@@ -497,11 +667,17 @@ class SceneRenderer:
                 len(layer.get("frames", [])) for layer, _ in all_layers
             ),
             output_sizes=sizes,
+            render_time=perf_counter() - started,
+            render_metrics={
+                **self._timings,
+                **self._cache.metrics(),
+                "asset_bytes_read": self._asset_bytes_read,
+            },
         )
         self._key, self._frame = key, frame
         return frame
 
-    def _compose(self, pixels, layer, image):
+    def _compose(self, pixels, layer, image, content_key=None):
         height, width = pixels.shape[:2]
         opacity = number(layer["opacity"], 0, 1)
         hue = number(layer["hue"])
@@ -518,12 +694,10 @@ class SceneRenderer:
             or new_width * new_height > MAX_PIXELS
         ):
             raise ValueError("Animated layer exceeds resized image limits")
-        if image.size != (new_width, new_height):
-            image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
         rotation = number(layer.get("rotation", 0)) % 360
-        if rotation:
-            # Fixed footprint: corners may clip. Use transparent padded art.
-            image = image.rotate(-rotation, resample=Image.Resampling.BICUBIC)
+        image, _ = self._transform(
+            image, content_key, (new_width, new_height), rotation
+        )
         x = coordinate(layout["left"], width)
         y = coordinate(layout["top"], height)
         if layout["anchor"] == "center":
@@ -543,6 +717,62 @@ class SceneRenderer:
             saturation,
             layer["blend_mode"],
         )
+
+    def _transform(self, image, content_key, size, rotation=0):
+        if image.size == size and not rotation:
+            return image, content_key
+        key = (
+            fingerprint((content_key, size, rotation))
+            if content_key is not None
+            else None
+        )
+        cached = self._cache.get("transform", key) if key is not None else None
+        if cached is None:
+            cached = (
+                image
+                if image.size == size
+                else image.resize(size, Image.Resampling.LANCZOS)
+            )
+            if rotation:
+                cached = cached.rotate(-rotation, resample=Image.Resampling.BICUBIC)
+            if key is not None:
+                self._cache.put(
+                    "transform", key, cached, cached.width * cached.height * 4
+                )
+        return cached, key
+
+    def _text_font(self, path, size):
+        stat = path.stat() if path is not None else None
+        key = fingerprint(
+            (
+                path,
+                size,
+                (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size) if stat else None,
+            )
+        )
+        font = self._cache.get("font", key)
+        if font is None:
+            if path is not None:
+                with path.open("rb") as stream:
+                    raw = stream.read(8 * 1024 * 1024 + 1)
+                if len(raw) > 8 * 1024 * 1024:
+                    raise ValueError("Text font exceeds 8 MiB")
+                self._asset_bytes_read += len(raw)
+                font = ImageFont.truetype(BytesIO(raw), size)
+                cost = len(raw)
+            else:
+                font = ImageFont.load_default(size=size)
+                cost = font.path.getbuffer().nbytes
+            self._cache.put("font", key, font, cost + 64 * 1024)
+        return font
+
+    def _resize_output(self, image, size):
+        if image.size == size:
+            return image
+        started = perf_counter()
+        result = image.resize(size, Image.Resampling.LANCZOS)
+        self._timings["resize_time"] += perf_counter() - started
+        return result
 
     def _load_raster(self, path, remaining_bytes, remaining_pixels, svg_width=None):
         """Read each unique static source once, enforcing budgets before decode."""
@@ -577,6 +807,13 @@ class SceneRenderer:
         return image, len(raw)
 
     def _encode(self, image: Image.Image, output_format=None) -> bytes:
+        started = perf_counter()
+        try:
+            return self._encode_image(image, output_format)
+        finally:
+            self._timings["encode_time"] += perf_counter() - started
+
+    def _encode_image(self, image: Image.Image, output_format=None) -> bytes:
         """Encode each distinct output size once, without repeating composition."""
         output = BytesIO()
         output_format = output_format or self.output_format

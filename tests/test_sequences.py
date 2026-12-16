@@ -66,11 +66,11 @@ def test_sequence_alpha_cache_mime_and_changed_middle_picture(tmp_path):
     clip = Image.open(BytesIO(changed.content_for("image")))
     clip.seek(1)
     assert clip.convert("RGBA").getpixel((1, 1)) == (255, 255, 0, 128)
-    # Repeated paths decode once, but explicit list positions remain distinct.
+    # Repeated paths reuse the persistent decode, but list positions stay distinct.
     scene["layers"][0]["frames"] = ["0.png"] * 4
     with patch.object(renderer, "_load_raster", wraps=renderer._load_raster) as decode:
         renderer.render(scene)
-        assert decode.call_count == 1
+        assert decode.call_count == 0
     good = renderer._frame
     scene["layers"][0]["frames"] = ["0.png", "1.png", "2.png", "3.png"]
     Image.new("RGBA", (3, 2)).save(tmp_path / "1.png")

@@ -166,3 +166,16 @@ to avoid clipping rotated corners. Groups count toward the 128-node limit.
 - After editing included definitions or defaults, use Reload scene, not Render now.
 
 See [component parameter and include examples](components.md).
+
+
+## Rendering still feels slow with caching
+
+Inspect `render_metrics` on either output entity. High `encode_time` usually means
+compression/output size dominates, not SVG or template work. High `asset_time`
+with repeated misses can mean changing artwork, oversized entries or eviction;
+`cache_bytes` in this mapping is unencoded accounted storage, separate from the
+older encoded `cache_bytes` diagnostic. Unchanged complete-output hits preserve
+the last build's metrics; they do not report a fictitious new zero-second render.
+Render now intentionally clears caches first. Reload scene rereads YAML and starts
+a fresh renderer/cache. No cache-size YAML/Configure keys were added.
+See [performance metrics and the reproducible benchmark](performance.md).

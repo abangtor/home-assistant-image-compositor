@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0 — Bounded rendering caches and performance metrics
+
+- Reuse decoded local raster/SVG assets, generated text/icons/shapes, text fonts,
+  static isolated group contents and static resize/rotation variants across builds.
+- Bound retained cache accounting to 32 MiB and 256 entries per scene, with at most
+  16 text fonts; evict LRU entries, skip oversized values and preserve borrowers.
+- Keep file/path checks and logical scene budgets active on reuse; invalidate
+  dependent groups for file/font/content/style/order/geometry changes. Force builds
+  clear caches; reload creates fresh renderer state. Do not retain animated
+  transform variants or stale transformed dynamic groups across timelines.
+- Add pixel-exact normal-blending shortcuts for opaque sources/destinations while
+  preserving general alpha/filter/special-blend behavior and last-good frames.
+- Avoid unused group raster allocations and oversized retained frame-key strings;
+  include output/encoding settings in complete-output invalidation.
+- Expose per-stage seconds, cache hits/misses/evictions/occupancy and bytes actually
+  read via `render_metrics` on image/camera entities and sanitized diagnostics.
+- Add a deterministic synthetic reference/optimized benchmark and correctness,
+  invalidation, cache-pressure, animation, metrics and HA state-update regressions.
+
 ## 0.9.0 — Reusable component libraries
 
 - Add named scene `templates` with required/default parameters and optional
