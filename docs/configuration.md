@@ -179,7 +179,7 @@ HA condition/Jinja validation. See the [guide and full multi-file demo](componen
 | `templates.<name>.parameters.<parameter>` | Mapping | **Required** for each declared input | Name matches `[A-Za-z_][A-Za-z0-9_]{0,63}`. `{}` or a description-only mapping means required. Allowed keys: `default`, `description`. |
 | `templates.<name>.parameters.<parameter>.default` | Any safe YAML value | Absent = required | Optional default; `null`, `false`, `0`, empty lists/maps remain explicit defaults. Literal mappings/lists keep types; may use typed `!param` references. Scalar Jinja expressions evaluate as local variables at runtime. |
 | `templates.<name>.parameters.<parameter>.description` | String | Absent | Documentation metadata only; does not add a Configure UI field. |
-| `templates.<name>.layer` | Layer mapping | **Required** | One concrete `source`/`icon`/`frames`/`text`/`shape`/`group` body. Omit `id`, `template`, `parameters` on this root. Use group children for nested component instances. All normal concrete layer/style fields apply after substitution. |
+| `templates.<name>.layer` | Layer mapping | **Required** | One concrete `source`/`animated_source`/`icon`/`frames`/`text`/`shape`/`group` body. Omit `id`, `template`, `parameters` on this root. Use group children for nested component instances. All normal concrete layer/style fields apply after substitution. |
 | `!param parameter` | YAML value tag | None | Insert a declared parameter value while preserving its YAML type. Supports scalars, lists/maps, booleans and null. Valid in definitions and parameter bindings; not in unrelated scene fields/mapping keys or as a YAML `<<:` source. Forward parameter references work; cycles/unknown names fail. |
 
 | Instance option | Type | Default | Meaning / restrictions |
@@ -263,7 +263,7 @@ content; use conditions to skip a layer entirely.
 | --- | --- | --- | --- | --- |
 | `layers[].layout.left` | Pixels or percentage string | `50%` | Yes | Horizontal anchor position; percentages use parent canvas width. Negative/out-of-canvas coordinates are allowed and clipped. |
 | `layers[].layout.top` | Pixels or percentage string | `50%` | Yes | Vertical anchor position; percentages use parent canvas height. |
-| `layers[].layout.width` | Pixels, percentage string or `auto` | Images/SVG/sequences: `100%`; icons/text/shapes/groups: `auto` | Yes | Percentages use **parent canvas width** (the group canvas for a child), not source width. Height follows source aspect ratio. `auto` preserves native raster/badge size. Resolved width must round to ≥1 and be ≤4096; resized height ≤4096 and area ≤16 MP. |
+| `layers[].layout.width` | Pixels, percentage string or `auto` | Images/SVG/sequences/imports: `100%`; icons/text/shapes/groups: `auto` | Yes | Percentages use **parent canvas width** (the group canvas for a child), not source width. Height follows source aspect ratio. `auto` preserves native raster/badge size. Resolved width must round to ≥1 and be ≤4096; resized height ≤4096 and area ≤16 MP. |
 | `layers[].layout.anchor` | Enum | `center` | No | `center`: `left`/`top` locate the layer's center. `top_left`: they locate its upper-left corner. |
 
 Pixels are plain numbers (`120`), percentages are strings (`'25%'`). Do not use
