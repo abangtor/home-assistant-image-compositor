@@ -159,7 +159,7 @@ Cached refreshes preserve that value and the timestamp. Metadata is also include
 in diagnostics without frame bytes or template values.
 
 Supported content includes generated transform/opacity/color tracks over static
-PNG/JPEG/WebP artwork, safe static SVGs, text, shapes, groups and MDI icons, plus [multi-picture sequences](picture-sequences.md). It does **not** decode animated source files,
+PNG/JPEG/WebP artwork, safe static SVGs, text, shapes, groups and MDI icons, plus [multi-picture sequences](picture-sequences.md). It also imports [animated GIF/WebP/APNG files](animated-sources.md). It does **not**
 export GIF/APNG, provide arbitrary keyframes, run per-frame Jinja, or provide a
 real-time physics/particle engine. SVG loading uses `resvg-py`; no frontend resources are needed.
 

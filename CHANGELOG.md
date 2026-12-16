@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0 — Animated GIF/WebP/APNG imports
+
+- Add explicit animated_source layers with confined, templatable local paths.
+  Preserve ordinary static source and separate picture-sequence behavior.
+- Decode full displayed RGBA frames using embedded holds and container disposal /
+  blend operations; exclude APNG posters, normalize missing/zero holds to 100 ms.
+- Reuse existing root timeline, sequence loop/once/ping-pong/reverse/hold overrides
+  and strict frame-skipping guard, plus transforms, groups, components/includes,
+  separate image/camera sizes, animated WebP output and live JPEG frames.
+- Bound imports to 2–120 playable frames / 64 MP per container, retain scene
+  bytes/pixel/work/expanded-reference limits, metadata invalidation, bounded asset
+  caches and force/reload/last-good semantics. No animated GIF/APNG export.
+- Add 20 regression tests, an animated-import guide, full reference-table updates
+  and a self-contained synthetic WebP example. No live HA deployment/browser test.
+
 ## 0.14.0 — Reuse static animation backdrops
 
 - Reuse unchanged static root-layer prefixes across state-driven clip rebuilds,

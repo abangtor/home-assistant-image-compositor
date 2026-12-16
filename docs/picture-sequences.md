@@ -142,7 +142,8 @@ works when that included file contains a list of paths.
   Output-specific resizing happens after composition.
 - Paths follow the normal confinement rules: `/local/...` maps to `/config/www`,
   other paths are relative to the **main** scene YAML. No remote URLs, globbing,
-  directory scans for PNGs, external symlinks or animated input containers.
+  directory scans for PNGs or external symlinks. For one animated input container,
+  use [`animated_source`](animated-sources.md), not `frames` or `source`.
 - Asset byte/pixel limits include **all** sequence pictures, even skipped ones.
   Every unique source decodes once, and every listed picture is validated before
   a clip is published. Missing/corrupt/mismatched pictures reject the whole render

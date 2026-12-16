@@ -12,6 +12,7 @@ camera outputs share one worker/cache per scene entry.
 | Cache | Reused when | Invalidated by |
 | --- | --- | --- |
 | Decoded PNG/JPEG/WebP and rasterized SVG | Resolved file, metadata and SVG target width match. | File metadata/path/target size changes; missing/out-of-root files still fail before lookup. |
+| Decoded animated GIF/WebP/APNG containers | Same confined file metadata; charged for every displayed RGBA frame, not just sampled pictures. | Path/metadata changes or eviction; byte/pixel/ref limits remain validated. |
 | Generated icon, text and shape layers | Resolved content and styling match. | Text/glyph/color/geometry/style changes, or custom font metadata changes. Parent placement/opacity does not require redrawing the artwork. |
 | Text fonts | Same local font file metadata and size, or same built-in font size. | Font file changes, size changes or eviction. At most 16 retained text font objects per scene. |
 | Isolated group contents | Dimensions, ordered child content, styling and local placement match; descendants have no animation. | Any child's resolved content/geometry/order/dependency changes. Parent group placement/opacity/filter/rotation can change without rebuilding children. |

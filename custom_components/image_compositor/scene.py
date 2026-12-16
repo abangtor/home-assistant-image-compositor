@@ -105,6 +105,7 @@ LAYER_FIELDS = vol.Schema(
     {
         vol.Required("id"): vol.All(str, vol.Length(min=1, max=128)),
         vol.Optional("source"): str,
+        vol.Optional("animated_source"): str,
         vol.Optional("frames"): vol.All([str], vol.Length(min=2, max=120)),
         vol.Optional("sequence"): SEQUENCE,
         vol.Optional("icon"): str,
@@ -141,19 +142,34 @@ def validate_layer(value, _depth=0, _active=None, _budget=None):
     if (
         sum(
             key in layer
-            for key in ("source", "icon", "frames", "text", "shape", "group")
+            for key in (
+                "source",
+                "animated_source",
+                "icon",
+                "frames",
+                "text",
+                "shape",
+                "group",
+            )
         )
         != 1
     ):
         raise vol.Invalid(
-            "Each layer needs exactly one of source, icon, frames, text, shape or group"
+            "Each layer needs exactly one of source, animated_source, icon, frames, "
+            "text, shape or group"
         )
-    if "sequence" in layer and "frames" not in layer:
-        raise vol.Invalid("sequence settings require a frames layer")
-    if "frames" in layer:
+    if "sequence" in layer and not any(
+        k in layer for k in ("frames", "animated_source")
+    ):
+        raise vol.Invalid("sequence settings require frames or animated_source")
+    if "frames" in layer or "animated_source" in layer:
         layer.setdefault("sequence", SEQUENCE({}))
         holds = layer["sequence"].get("durations")
-        if holds is not None and len(holds) != len(layer["frames"]):
+        if (
+            "frames" in layer
+            and holds is not None
+            and len(holds) != len(layer["frames"])
+        ):
             raise vol.Invalid("sequence durations must have one value per frame")
     if "icon" not in layer and "icon_style" in layer:
         raise vol.Invalid("icon_style can only be used with an icon layer")
@@ -267,7 +283,8 @@ def load_scene(root: Path, name: str) -> dict:
         )
     if (
         sum(
-            len(layer.get("frames", [])) or int("source" in layer)
+            len(layer.get("frames", []))
+            or int("source" in layer or "animated_source" in layer)
             for layer in all_layers
         )
         > 256

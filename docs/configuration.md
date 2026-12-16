@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.14.0**.
+This reference describes **all integration-owned configuration fields in 0.15.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -156,7 +156,7 @@ These fields belong in the scene YAML.
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
-| `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence, even if its condition is currently false. A timeline alone does not create animated image output. |
+| `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import, even if its condition is currently false. A timeline alone does not create animated image output. |
 | `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |
 | `layers` | Ordered list | **Required** | No | `0–128` total nodes including groups/children, drawn bottom to top. Empty is valid and renders only the background. IDs must be unique across the complete expanded scene, including inactive layers. |
 
@@ -216,16 +216,17 @@ includes and defaults; Render now does not reload YAML.
 ## Layers
 
 Each row below is a field inside one **concrete** `layers` item. **Exactly one**
-of `source`, `icon`, `frames`, `text`, `shape`, or `group` must be present.
+of `source`, `animated_source`, `icon`, `frames`, `text`, `shape`, or `group` must be present.
 A reusable component instance uses `template` instead; see the preceding tables.
 
 | Option | Type | Default | Templated? | Meaning / restrictions |
 | --- | --- | --- | --- | --- |
 | `layers[].id` | String | **Required** | No | Unique, nonempty identifier, 1–128 characters. It is a layer identifier, not an HA entity ID. |
 | `layers[].source` | Local path | None | Yes | One static PNG/JPEG/WebP or safe-subset SVG file. `/local/a.png` means `/config/www/a.png`; other relative paths start at the **main scene file's** directory. No remote URLs, absolute paths other than `/local/`, queries or fragments. Animated containers are rejected. |
+| `layers[].animated_source` | Local path | None | Yes | One animated GIF/WebP/APNG, 2–120 playable frames, ≤16 MP canvas / 64 MP decoded picture areas per file. Requires root `animation`; embedded holds feed sequence playback. Same confined path rules as `source`. APNG posters are excluded. See [import timing, limits and example](animated-sources.md). |
 | `layers[].icon` | `mdi:` name | None | Yes | Bundled MDI 7.4.47 icon, e.g. `mdi:fan`. No remote/custom icon packs; unknown names fail rendering. |
 | `layers[].frames` | List of 2–120 local paths | None | Individual paths | Ordered static picture sequence. Same path rules as `source`; pictures must share EXIF-oriented dimensions. The list itself is not a Jinja expression. Requires a root timeline. |
-| `layers[].sequence` | Mapping | See sequence defaults | No | Valid **only** with `frames`; mode, reverse, per-picture holds and sampling guard. |
+| `layers[].sequence` | Mapping | See sequence defaults | No | Valid with `frames` or `animated_source`; mode, reverse, per-picture holds and sampling guard. Imports default to embedded holds; explicit `durations` override them. |
 | `layers[].icon_style` | Mapping | See icon defaults | Individual values | Valid **only** with `icon`; use actual style keys below, not arbitrary CSS. |
 | `layers[].text` | String | None | Yes | Multiline text content; native numeric template results are converted to text. See text limits below. |
 | `layers[].text_style` | Mapping | See text defaults | Selected values | Only with `text`. |
@@ -445,6 +446,8 @@ frame-start selection instead. Arbitrary keyframes, per-layer timeline offsets,
 ## Picture sequence settings
 
 Use `frames` for **2–120 static PNG/JPEG/WebP paths** and optionally add `sequence`.
+The same controls apply to `animated_source`; its default holds come from the
+file rather than fitting a uniform cycle. See [import rules](animated-sources.md).
 All pictures in a sequence must share width/height after EXIF orientation. Lists
 are explicit, not globs; individual paths can be templated. Matching dimensions
 prevent frame-to-frame jumps; pad/crop artwork to a common canvas if necessary.
@@ -453,7 +456,7 @@ prevent frame-to-frame jumps; pad/crop artwork to a common canvas if necessary.
 | --- | --- | --- | --- | --- |
 | `layers[].sequence.mode` | Enum | `loop` | No | `loop`, `once`, `ping_pong`. Without custom holds, one source cycle fills the scene duration. With custom holds, loop repeats the source cycle; once clamps to its final picture. Ping-pong reflects order without duplicated turning points. |
 | `layers[].sequence.reverse` | Boolean | `false` | No | Reverse the initial picture order; works with every mode. Holds stay attached to original picture positions. |
-| `layers[].sequence.durations` | List of numbers, milliseconds | Unset: uniform cycle | No | One `1–10000` ms value per original picture; list length must equal `frames` length. Defines a source cycle, **not** root clip duration. Timed cycles are resampled at root FPS. |
+| `layers[].sequence.durations` | List of numbers, milliseconds | Unset: uniform cycle (`frames`) / embedded holds (`animated_source`) | No | One `1–10000` ms value per original picture; list length must equal the explicit or imported playable-frame count. Defines a source cycle, **not** root clip duration. Timed cycles are resampled at root FPS. |
 | `layers[].sequence.allow_frame_skip` | Boolean | `false` | No | By default, reject a timeline that never samples one or more source-list positions. `true` explicitly permits dropping them. All listed files are still validated/decoded and count toward source limits. |
 
 `sequence.mode: once` does **not** disable root clip repetition. Set root
@@ -471,7 +474,7 @@ pictures. See the [sequence guide and ready-to-copy assets](picture-sequences.md
 | Field category | Template behavior |
 | --- | --- |
 | Scene/layer `variables` | Scalar template values evaluate in declaration order. Literal dictionaries/lists remain data; nested template strings are not recursively evaluated. |
-| Layer `source`, `icon`, each `frames` path | Render individually after layer conditions pass; automatic dependencies include the entities/attributes they read. |
+| Layer `source`, `animated_source`, `icon`, each `frames` path | Render individually after layer conditions pass; automatic dependencies include the entities/attributes they read. |
 | Layer `opacity`, `rotation`, `hue`, `saturation` | Scalar HA Jinja allowed; numeric bounds apply to the result. Booleans, NaN and infinity are rejected as numeric values. |
 | Every `icon_style` value | Individually templated, including colors and shape. Result must satisfy its style rule. |
 | Layout `left`, `top`, `width` | Individually templated; result is a number, percentage string, or `auto` for width. |
@@ -605,8 +608,8 @@ entity is unavailable.
 | `animation_frames` | Both | Integer | Output sample count, `1` for static. WebP's physical frame count may be smaller after identical-frame optimization. |
 | `animation_duration` | Both | Seconds | Sum of rounded frame holds; `0` for static. |
 | `animation_fps` | Both | Samples/second | Effective sample count / duration; `0` for static. |
-| `sequence_layers` | Both | Integer | Number of **active** picture-sequence layers in the published snapshot. |
-| `sequence_frames` | Both | Integer | Sum of input references across active picture sequences, including duplicate paths. Not output sample count or unique-file count. |
+| `sequence_layers` | Both | Integer | Number of **active** picture-sequence / animated-import layers in the published snapshot. |
+| `sequence_frames` | Both | Integer | Sum of input references across active picture sequences/imports, including duplicate paths. Not output sample count or unique-file count. |
 | `last_rendered` | Camera | ISO timestamp or `null` | Timestamp of the last successful frame/clip build. The image entity exposes its successful timestamp as its native image state instead of this custom attribute. |
 
 Entity-picture URLs include the successful frame revision for cache invalidation.
@@ -691,7 +694,7 @@ no YAML, source paths, frame bytes or availability-template text is exported.
 | `layer_count` | Number of configured layers, including inactive ones, or `null`. |
 | `render_time` | Same successful-build duration as entity attribute. |
 | `animated`, `animation_frames`, `animation_duration`, `animation_fps` | Same published-clip metadata as the entity attributes. |
-| `sequence_layers`, `sequence_frames` | Same active input-sequence counts as the entity attributes. |
+| `sequence_layers`, `sequence_frames` | Same active input-sequence/import counts as the entity attributes. |
 
 ## Resource limits
 
@@ -718,7 +721,8 @@ this option is not a source-decode memory reduction guarantee. Cache caps do not
 | Text length / font file | 4096 characters / 129 lines / 8 MiB font | Text box ≤4096 per axis and ≤16 MP. |
 | Layer ID length | 1–128 characters | IDs must be globally unique in the scene. |
 | Picture references per sequence | 2–120 | Ordered list positions, not unique paths. |
-| Source references per scene | 256 | Configured `source` items + all configured `frames` positions. Icons do not count; duplicate paths still count structurally. |
+| Imported container pictures / decoded areas | 2–120 playable frames / 64 MP per file | Before resizing; source canvas ≤16 MP, APNG poster excluded. Active expanded references still fit 256 and combined source/resized pixels fit 128 MP. |
+| Source references per scene | 256 | Configured `source` items + all configured `frames` positions + declared imports. At runtime every active imported picture counts toward the same expanded 256-reference cap. Icons do not count; duplicate paths still count structurally. |
 | Bytes per source file | 32 MiB | Actual raster bytes, including every active sequence picture. |
 | Source bytes per render | 128 MiB | Unique active canonical paths; actual reads are checked in addition to file metadata. |
 | Combined source/resized pixel budget | 128 MP | Counts decoded unique sources and prepared resized layers; conservative pixel/work budget, not a promise about process RAM. |
@@ -755,14 +759,14 @@ but stream traffic scales with the number of connected clients.
 | `filter`, `mix-blend-mode`, `hue-rotate(...)`, `${...}` | `hue`, `saturation`, `opacity`, `blend_mode` and HA Jinja. No CSS/JS interpreter or C++ Inja engine. |
 | Layer `height`, `scale`, arbitrary CSS `transform` | Aspect-preserving `layout.width`, whole-layer `rotation`, and final output width/height settings. |
 | `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` names, or a local `.svg` source. |
-| Animated GIF/APNG/WebP as one `source` | List static files under `frames`, or use transform tracks. Decoding animated containers and exporting GIF/APNG are not implemented. |
+| Animated GIF/APNG/WebP as one `source` | Use `animated_source` and a root timeline. `source` remains static-only; GIF/APNG export is unsupported. |
 | Arbitrary keyframes, custom easing, per-frame Jinja, automatic crossfades | Only documented from/to tracks and discrete picture sequences are supported. |
 | Scene tap actions/navigation/visibility | Dashboard overlays/card visibility. Rendered pixels do not become interactive buttons. |
 | `render_time`, `render_error`, `cache_bytes` in YAML | Read-only attributes/diagnostics, not settings. |
 
 ## Complete scene example
 
-All six content types can coexist; this example demonstrates the original three.
+All seven content types can coexist; this example demonstrates the original three.
 For text/shapes/SVG/groups, use the [drawing demo](../examples/drawing-and-groups.yaml). This example requires the referenced local
 artwork; it is schema/template-valid, not a promise those files exist on your HA.
 For a demo with provided PNG assets, copy the [picture-sequence example](../examples/picture-sequence/).

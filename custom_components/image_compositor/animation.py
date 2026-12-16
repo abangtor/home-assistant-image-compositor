@@ -101,10 +101,11 @@ SEQUENCE = vol.Schema(
 
 
 def is_dynamic(layer):
-    """Both transforms and multi-picture layers require a scene timeline."""
+    """Transforms, picture sequences and animated imports require a scene timeline."""
     return bool(
         layer.get("animate")
         or layer.get("frames")
+        or layer.get("animated_source")
         or any(is_dynamic(child) for child in layer.get("group", {}).get("layers", []))
     )
 

@@ -2,6 +2,7 @@
 
 import math
 import warnings
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from io import BytesIO
@@ -11,6 +12,7 @@ from time import perf_counter
 import numpy as np
 from PIL import Image, ImageColor, ImageFont, ImageOps
 
+from .animated_source import load_animation
 from .animation import (
     MAX_ANIMATION_BYTES,
     MAX_ANIMATION_PIXELS,
@@ -268,6 +270,8 @@ class SceneRenderer:
         scene, projection = project_scene(
             scene, sizes, self.render_at_output_resolution
         )
+        if any("animated_source" in layer for layer, _ in walk_layers(scene["layers"])):
+            scene = deepcopy(scene)  # Imported sequences never mutate HA's snapshot.
         prepared, stats = [], {}
         total_bytes = 0
         references = 0
@@ -288,7 +292,12 @@ class SceneRenderer:
                         stat.st_size,
                     )
             for index, source in enumerate(
-                layer.get("frames", [layer["source"]] if "source" in layer else [])
+                layer.get(
+                    "frames",
+                    [layer.get("source", layer.get("animated_source"))]
+                    if "source" in layer or "animated_source" in layer
+                    else [],
+                )
             ):
                 references += 1
                 if references > 256:
@@ -353,6 +362,52 @@ class SceneRenderer:
                     "Animation exceeds 64 megapixels across frames; "
                     "reduce canvas, output size, fps or duration"
                 )
+        self._timings["metadata_time"] = perf_counter() - started
+        asset_started = perf_counter()
+        imported, containers = {}, {}
+        total_pixels = actual_bytes = 0
+        for layer, paths, _ in prepared:
+            if "animated_source" not in layer:
+                continue
+            item = paths[0]
+            import_key = fingerprint(("animated_source", item))
+            if import_key not in containers:
+                try:
+                    cached = self._cache.get("asset", import_key)
+                    if cached is None:
+                        cached = load_animation(
+                            item[0],
+                            128 * 1024 * 1024 - actual_bytes,
+                            128_000_000 - total_pixels,
+                        )
+                        self._asset_bytes_read += cached[2]
+                        self._cache.put(
+                            "asset",
+                            import_key,
+                            cached,
+                            sum(im.width * im.height * 4 for im in cached[0]),
+                        )
+                    frames, holds, byte_count = cached
+                    area = sum(im.width * im.height for im in frames)
+                    if (
+                        area > 128_000_000 - total_pixels
+                        or byte_count > 128 * 1024 * 1024 - actual_bytes
+                    ):
+                        raise ValueError("Cached animated source exceeds scene budgets")
+                    total_pixels += area
+                    actual_bytes += byte_count
+                    containers[import_key] = cached
+                    cached = None
+                except (OSError, ValueError) as err:
+                    raise ValueError(f"Layer '{layer['id']}': {err}") from err
+            frames, holds, _ = containers[import_key]
+            references += len(frames) - 1
+            if references > 256:
+                raise ValueError("Scene exceeds 256 expanded source references")
+            imported[layer["id"]] = frames
+            layer["frames"] = [layer["animated_source"]] * len(frames)
+            layer.setdefault("sequence", {}).setdefault("durations", list(holds))
+            del frames, holds
         background = ImageColor.getcolor(canvas["background"], "RGBA")
         pixels = None  # Allocate only when a sample actually needs composition.
         selections = {
@@ -360,16 +415,15 @@ class SceneRenderer:
             for layer, _ in all_layers
             if "frames" in layer
         }
-        self._timings["metadata_time"] = perf_counter() - started
-        asset_started = perf_counter()
         decoded, image_cache, decoded_keys = [], {}, {}
-        total_pixels = actual_bytes = 0
         for layer, paths, parent_canvas in prepared:
             parent_width = parent_canvas["width"]
             images = []
             auto_width = None
             native_size = None
             keys = []
+            if layer["id"] in imported:
+                paths = paths * len(imported[layer["id"]])
             for index, item in enumerate(paths or [None]):
                 try:
                     if item is None:
@@ -422,6 +476,9 @@ class SceneRenderer:
                                     image.width * image.height * 4,
                                 )
                         total_pixels += image.width * image.height
+                    elif layer["id"] in imported:
+                        image = imported[layer["id"]][index]
+                        content_key = fingerprint(("animated_source", item, index))
                     else:
                         path = item[0]
                         svg_width = None
@@ -528,6 +585,8 @@ class SceneRenderer:
                 layer["layout"]["width"] = auto_width
             decoded.append((layer, tuple(images)))
             decoded_keys[layer["id"]] = tuple(keys)
+        imported.clear()
+        containers.clear()
         image_cache.clear()  # Release originals already replaced by resized rasters.
         decoded_by_id = {layer["id"]: images for layer, images in decoded}
         static_groups = {}
@@ -1339,7 +1398,8 @@ class SceneRenderer:
                 ):
                     raise ValueError(
                         "Use static PNG, JPEG or WebP files; "
-                        "use frames for a picture sequence"
+                        "use animated_source for containers or "
+                        "frames for a picture sequence"
                     )
                 pixels = opened.width * opened.height
                 if pixels > MAX_PIXELS or pixels > remaining_pixels:

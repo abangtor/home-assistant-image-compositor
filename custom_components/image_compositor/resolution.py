@@ -77,7 +77,7 @@ def project_scene(scene, sizes, enabled):
                         "Scene-space layer width must round to 1–4096 pixels"
                     )
                 layout["width"] = max(1, width * sx)
-            elif "source" in layer or "frames" in layer:
+            elif any(k in layer for k in ("source", "frames", "animated_source")):
                 result.source_auto[layer["id"]] = sx
             for prop, track in layer.get("animate", {}).items():
                 if prop not in ("left", "top", "width"):

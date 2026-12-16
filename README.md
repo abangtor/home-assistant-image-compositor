@@ -12,6 +12,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Reusable component templates with required/default parameters, typed `!param`
   substitution, nested groups/slots, instance overrides and multi-file libraries.
 - Ordered PNG/JPEG/WebP layers, original per-pixel alpha and layer opacity (0–1).
+- Animated GIF/WebP/APNG imports with embedded timing, disposal and transparency.
 - Ordered PNG/JPEG/WebP picture sequences with per-picture holds, reverse and ping-pong.
 - Cached animation tracks: spinning, pulsing, movement, width and color effects;
   animated WebP image output and looping camera frames, without per-viewer rendering.
@@ -43,7 +44,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.14.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.15.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -76,7 +77,8 @@ Manual installation: copy `custom_components/image_compositor` into
 Place images under `/config/www/floorplan/` to use `/local/floorplan/...` sources,
 or use paths relative to the scene YAML. Local means **inside your HA server**,
 not the browser's filesystem. Local static SVGs use a restricted safe subset;
-no external URLs, animated source containers, JS or CSS. Generated animation tracks are supported (see below).
+no external URLs, JS or CSS. Animated GIF/WebP/APNG imports use
+[`animated_source`](docs/animated-sources.md); ordinary `source` remains static-only. Generated animation tracks are supported (see below).
 Jinja2 is HA's native template language; C++ Inja and `${...}` JS are not supported.
 
 ## Configuration reference
@@ -145,6 +147,7 @@ Do not use these room entities blindly; replace them with your own.
 - [Split scenes and compose multiple includes](docs/scenes.md#splitting-scenes-with-yaml-includes)
 - [Render MDI icons, backgrounds and opacity](docs/scenes.md#icon-layers-with-backgrounds)
 - [Turn PNG pictures into an animation](docs/picture-sequences.md) · [Ready-to-copy PNG demo](examples/picture-sequence/scene.yaml)
+- [Import animated GIF/WebP/APNG files](docs/animated-sources.md) · [Runnable import demo](examples/animated-import/scene.yaml)
 - [Animate icons/images: rotation, pulsing and movement](docs/animation.md) · [Runnable demo](examples/animated-badges.yaml)
 - [Full YAML schema and rendering behavior](docs/design.md)
 - [Examples](examples/) · [Troubleshooting](docs/troubleshooting.md)

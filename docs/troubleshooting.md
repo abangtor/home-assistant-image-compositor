@@ -104,8 +104,9 @@ A timeline requires 2–120 frames and must fit cumulative pixel/cache limits; l
 the working canvas size, FPS or duration. Lower camera resolution alone cannot fix
 a native canvas budget overflow in the default mode. Opt into **Render at output
 resolution (experimental)** with every selected output smaller to reduce the
-working grid; a native-size image output prevents this optimization. Old animated WebP/GIF source files are not yet
-supported—this version generates animation from static layers and icon tracks.
+working grid; a native-size image output prevents this optimization. For animated GIF/WebP/APNG files use
+[`animated_source`](animated-sources.md) with a root timeline. Ordinary `source`
+stays static-only; check the import guide for frame-skipping and duration rules.
 
 
 ## Picture sequence errors

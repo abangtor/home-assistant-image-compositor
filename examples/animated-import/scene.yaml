@@ -1,0 +1,7 @@
+version: 1
+canvas: {width: 320, height: 180, background: '#20252e'}
+animation: {duration: 0.4, fps: 10, loop: true}
+layers:
+  - id: status
+    animated_source: status.webp
+    layout: {left: '50%', top: '50%', width: auto}

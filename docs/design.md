@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.14.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.15.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -25,7 +25,7 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
   including state, numeric state, template, and/or/not, sun, time, etc. Uses HA's
   `entity_id`, not frontend `entity`. Conditions are validated/compiled via HA
   helpers. Conditions are checked after layer variables and before image fields.
-- Each layer has exactly one content field: `source` (local raster/SVG path), `icon`
+- Each layer has exactly one content field: `source` (local static raster/SVG path), `animated_source` (GIF/WebP/APNG), `icon`
   (literal/Jinja `mdi:` name), `frames` (2–120 static picture paths), `text`,
   `shape`, or `group`. See [the drawing reference](configuration.md#text-layers). Sequence
   settings include mode/reverse/holds/skip opt-in. `icon_style` is only valid on icon layers.
@@ -107,7 +107,7 @@ Scene paths resolve canonically inside `/config`. Relative assets resolve from
 the canonical scene directory and must remain inside `/config`. `/local/foo.png`
 maps to `/config/www/foo.png` and must remain inside `/config/www`, including
 symlink resolution. Absolute asset paths, URL schemes, queries, fragments, NULs
-and backslashes are rejected. No external HTTP, animated source containers or execution. Static SVG files use
+and backslashes are rejected. No external HTTP or execution. Explicit `animated_source` supports bounded GIF/WebP/APNG imports. Static SVG files use
 a restricted, bounded subset with no resource loading.
 Use plain local filenames without old browser `?version=` cache busters.
 
@@ -453,3 +453,19 @@ frame/clip. Report actual prefix builds/working area and reused area, plus the
 ordinary LRU hit/miss counters. The `prefix_reuse` renderer argument is internal
 for tests/benchmarks, not a scene or Configure field.
 See [behavior and memory bounds](performance.md#static-animation-backdrop-reuse).
+
+
+## Animated container imports (0.15.0)
+
+Validate `animated_source` as an exclusive content type requiring a scene timeline.
+Resolve/validate all file metadata before whole-output reuse. Copy import snapshots
+privately, decode each canonical container once, and expand its playable frames
+into the existing sampled sequence path with embedded holds unless overridden.
+Pillow applies frame blend/disposal; exclude APNG default posters. Charge all
+imported RGBA canvases to source pixel budgets and retained asset-LRU costs, not
+just the selected samples. Bound decoding to 120 frames / 64 MP per container,
+128 MP combined scene source/resized work and 256 expanded references. Retain
+original file metadata and per-picture index in content keys. Release temporary
+container ownership after preparation. Preserve timeline quantization, sequence
+skip guards, transforms/groups, output reuse and last-good failure semantics.
+See [import semantics and limits](animated-sources.md).
