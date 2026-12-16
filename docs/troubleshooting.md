@@ -191,3 +191,18 @@ encoded reuse can still help. `reuse_time` is hashing/lookup work, not encoding.
 The original `cache_bytes` and new `reuse_cache_bytes` are separate accounting
 budgets, neither a process-RSS measure. Render now intentionally bypasses previous
 outputs. See [reuse limits and timing details](performance.md).
+
+
+## Why did a small change still fully render?
+
+Check `dirty_fallbacks` under `render_metrics`. There may be no retained baseline,
+its native canvas may exceed the baseline budget, common roots may be reordered,
+or the bounding union may cover at least 60% of the canvas. Group footprints are
+conservative: one full-floorplan group hides child-level sparsity. Intersecting
+root hue/saturation filters redrawn inside a patch use full rendering to preserve
+reference rounding; child filters and already-prepared animation prefixes remain eligible. A force/reload starts without an
+old baseline. Ordinary source validation and pixel/work budgets still apply.
+
+`dirty_pixels` counts recomposed area, not full-canvas memory copies or encoded
+payload size. Outputs remain complete images/frames, not network patches.
+See [dirty composition and fallbacks](performance.md#dirty-region-composition).

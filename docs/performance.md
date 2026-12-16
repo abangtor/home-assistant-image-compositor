@@ -1,6 +1,7 @@
 # Rendering performance and caches
 
-Core caches arrived in **0.10.0**; animation/output reuse in **0.11.0**.
+Core caches arrived in **0.10.0**, animation/output reuse in **0.11.0**,
+and dirty-region composition in **0.12.0**.
 No YAML or Configure changes are required. Image and
 camera outputs share one worker/cache per scene entry.
 
@@ -35,7 +36,7 @@ inside the worker, never exported as HA attributes.
 ## Memory bounds and eviction
 
 Each scene has a demand-filled **32 MiB accounted LRU budget**, **256 entries** and
-a **16-text-font** sublimit, shared across asset/layer/group/transform/font caches.
+a **16-text-font** and **64-alpha-bounds** sublimit, shared across asset/layer/group/transform/font/bounds caches.
 Entries larger than the budget render normally but are not retained. Least-
 recently-used entries are discarded as needed. Eviction drops the cache's
 reference without closing images still borrowed by an active build.
@@ -52,9 +53,9 @@ have independent budgets; 32 MiB is a ceiling, not an eager reservation.
 Large animated transforms remain transient rather than flooding the original
 asset LRU with large variants. Small animated variants use the separate reuse
 budget instead. Native samples, small animated-group canvases and encoded samples can be
-reused across different state builds; details and bounds follow below. Dirty-
-rectangle updates and composing directly at reduced output resolution are not
-implemented. Changed work still uses the native scene canvas.
+reused across different state builds; details and bounds follow below. Eligible
+changes now use dirty-region composition. Composing directly at reduced output
+resolution is still not implemented; geometry remains in native scene pixels.
 
 **Render now** clears these per-scene persistent caches before a forced build,
 then rereads/rebuilds artwork. Duplicate content can still share work *within*
@@ -123,6 +124,62 @@ Capacity pressure can reduce speedups but cannot change pixels, output dimension
 container timing or the last-good-frame/error behavior. Failed builds never commit
 new published payload aliases or metrics.
 
+## Dirty-region composition
+
+Since 0.12.0, eligible state changes and consecutive animation poses can start
+from an immutable cached native canvas and recompose only the union of changed
+old/new root-layer footprints. The old canvas is copied, never modified in place;
+old positions are cleared so moving, shrinking, hiding and removing elements do
+not leave trails. Every intersecting current layer is redrawn in order, including
+unchanged translucent/blended layers above and below the changed object.
+
+For static scenes the patch starts from `canvas.background`. Animation builds
+retain the existing static-prefix optimization: prepare the current prefix at
+most once when needed, restore its patch, then redraw intersecting suffix layers.
+Groups are isolated and drawn at their full local size before their root bitmap
+is cropped into the patch. Resize/rotation happens **before** cropping, preserving
+resampling edges. Final outputs are still complete native/resized images and JPEG
+samples/WebP containers; this is not partial HTTP delivery or WebP chunk splicing.
+
+### Coverage and automatic full-render fallbacks
+
+- Unchanged nodes are compared by sampled content/geometry signatures and stable
+  root IDs. Layer insertion/removal can stay partial if common IDs keep their order.
+- Leaf coverage uses transformed alpha bounds where safe; opacity-zero and fully
+  off-canvas roots have no footprint. Bounds include antialiased pixels and clip
+  to the native canvas. Alpha metadata has a 64-entry sublimit to avoid evicting
+  expensive artwork with many tiny bound records.
+- Groups use their full transformed rectangular footprint. Changing one child in
+  a whole-floorplan-sized group can therefore trigger a full fallback; room-sized
+  groups are more granular. Large (>2 MiB) resize/rotation variants use conservative
+  footprints instead of building an uncached transform just for alpha inspection.
+- Transparent canvases with nonzero hidden RGB (e.g. `#12345600`), or uncertain
+  fractional-alpha layers that can round alpha to zero while leaving RGB nonzero,
+  use conservative downstream source coverage. Transparent source pixels can
+  normalize those hidden bits. A proven full-canvas opaque leaf restores tight
+  downstream coverage; positive-alpha canvas backgrounds are safe throughout.
+- A missing/evicted baseline, changed native canvas/background, reordered common
+  roots, or dirty union covering **60% or more** of the native canvas triggers a
+  full rebuild. A changed encoding/output resolution can still reuse native pixels.
+- A **root** hue/saturation filter that would be redrawn inside the patch also
+  triggers a full rebuild, conservatively preserving matrix row-width/rounding.
+  Filters already baked into the current animation prefix are safe to crop, as
+  are child filters rendered in an isolated group's full local coordinates.
+  All five blend modes support dirty composition.
+- Baseline eligibility requires a native RGBA canvas ≤**8 MiB** and ≤half the reuse
+  budget. This is separate from the ordinary scene/output pixel limits. Oversized
+  valid scenes still work with full rendering and other caches.
+
+There is at most one persistent dirty anchor. Its bitmap is owned by the existing
+16 MiB reuse LRU (or an existing native `frame` entry), not an extra unaccounted
+renderer buffer. Its private metadata describes at most 128 roots. Temporary
+sample plans/bounds and the required native-canvas copy remain working memory;
+the original 32+16 MiB accounted limits are unchanged, not process-RSS caps.
+Eviction safely loses the optimization. Failed builds do not commit a new anchor;
+force clears old anchors/bypasses old baselines but may still share fresh work
+between samples within that forced build. Reload creates fresh renderer state.
+No YAML/Configure switches or scene syntax changes are required.
+
 ## Fast normal blending
 
 For unfiltered `normal` blending, fully opaque source rows copy directly.
@@ -149,20 +206,26 @@ render duration and metrics. Failed builds retain previous successful metrics.
 | `resize_time` | Seconds | Final output resizing only; layer/group geometry is counted in asset/composition time. |
 | `encode_time` | Seconds | PNG/JPEG/static WebP and animated WebP encoding across both outputs and all samples. |
 | `reuse_time` | Seconds | Output pixel hashing and encoded-payload lookups; native/group/layer sample lookup is counted in composition time. |
-| `cache_hits` | Mapping of integers | LRU hit counts by `asset`, `layer`, `group`, `transform`, `font`. Includes sharing within a build, not just reuse from an earlier build. |
+| `cache_hits` | Mapping of integers | LRU hit counts by `asset`, `layer`, `group`, `transform`, `font`, `bounds`. Includes sharing within a build, not just reuse from an earlier build. |
 | `cache_misses` | Mapping of integers | Same categories; a miss may be too large to retain. Local per-clip static-group reuse and complete-output hits do not increment these counters. |
 | `cache_evictions` | Integer | LRU/entry/font-limit evictions during this build; explicit cache clearing is not an eviction. |
 | `cache_bytes` | Bytes | Accounted persistent unencoded entries retained at successful-build completion. **Not** the older top-level diagnostic `cache_bytes`, which measures encoded frame/clip payloads. |
 | `cache_entries` | Integer | Retained entries at successful-build completion, including fonts. |
 | `cache_limit_bytes` | Bytes | Accounted per-scene limit: `33554432`. |
 | `cache_entry_limit` | Integer | Per-scene entry limit: `256`. |
-| `reuse_cache_hits` | Mapping of integers | `frame`, `group_frame`, `layer_frame`, `encoded`, `clip` reuse hits. Encoded/clip hits include LRU, current-build and current-last-good-payload borrowing. |
-| `reuse_cache_misses` | Mapping of integers | Same five categories; encoded misses can include both semantic and pixel-key probes. Not a count of output samples or actual encodes. |
+| `reuse_cache_hits` | Mapping of integers | `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base` reuse hits. Native-frame hits may also supply a dirty baseline. Encoded/clip hits include LRU, current-build and current-last-good-payload borrowing. |
+| `reuse_cache_misses` | Mapping of integers | Same six categories; encoded misses can include both semantic and pixel-key probes. Not a count of output samples or actual encodes. |
 | `reuse_cache_evictions` | Integer | Additional reuse-LRU evictions during the last successful build. |
 | `reuse_cache_bytes` | Bytes | Additional LRU accounting only, not last-good borrowed payloads, Python overhead, temporary rasters or the original 32 MiB render LRU. |
 | `reuse_cache_entries` | Integer | Additional LRU entries retained at success. |
 | `reuse_cache_limit_bytes` | Bytes | Fixed `16777216` (16 MiB) per scene. |
 | `reuse_cache_entry_limit` | Integer | Fixed `128`. |
+| `dirty_frames` | Integer | Native samples produced by region updating, including zero-area updates. Not total clip sample count. |
+| `dirty_empty_frames` | Integer | Subset where changed roots affect no pixels; reuse the immutable baseline directly. |
+| `dirty_pixels` | Pixels | Sum of dirty bounding-union areas actually recomposed. Does not count whole-canvas memory copies, layer work, output resizing or encoding. |
+| `full_frames` | Integer | Native samples actually fully rebuilt, excluding cached native/encoded samples. |
+| `full_pixels` | Pixels | Sum of full native-canvas areas rebuilt; not cumulative layer pixel operations. |
+| `dirty_fallbacks` | Mapping of integer counters | Actual full-rebuild reasons: `baseline_missing`, `canvas`, `order`, `large_region`, `root_filter`, `budget`, `disabled`. No paths/IDs. |
 | `asset_bytes_read` | Bytes | Compressed source file and custom-font bytes actually read during this build; cache reuse contributes zero. Not source pixel size, total source metadata bytes, or browser traffic. |
 
 Timings exclude HA Jinja/condition evaluation, queue wait and network/browser
@@ -177,6 +240,7 @@ From a development checkout with its dependencies installed:
 ```sh
 PYTHONPATH=. .venv/bin/python scripts/benchmark_renderer.py --repeats 10
 PYTHONPATH=. .venv/bin/python scripts/benchmark_frame_reuse.py --repeats 10
+PYTHONPATH=. .venv/bin/python scripts/benchmark_dirty_regions.py --repeats 10
 ```
 
 The benchmark draws a deterministic noisy 1038×584 background and 17 grouped room
@@ -196,6 +260,14 @@ within-build pose deduplication stay enabled in both modes. Only cross-build reu
 changes. It verifies identical JPEG sequences and reports actual JPEG encode calls
 as well as warm medians (excluding the first two updates). No prior complete clip
 is replayed in this workload.
+
+The dirty-region benchmark holds caching/encoding settings constant and moves a
+marker to a new position every update over a 1038×584 background and full-canvas
+multiply layer. It compares dirty composition against full composition, excludes
+two warm-up updates and verifies identical encoded output hashes. It reports
+actual recomposed area and timings; there are no timing thresholds in unit tests.
+This fixture deliberately exercises a costly blend backdrop; simpler opaque-only
+scenes or encoder-dominated workloads can show much smaller gains.
 
 Treat results as **synthetic local measurements**, not an HA/dashboard SLA.
 Encoding can become the dominant cost after drawing is accelerated; smaller

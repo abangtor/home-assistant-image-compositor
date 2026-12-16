@@ -6,8 +6,8 @@ from hashlib import sha256
 DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
 DEFAULT_CACHE_ENTRIES = 256
 DEFAULT_REUSE_CACHE_BYTES = 16 * 1024 * 1024
-REUSE_KINDS = ("frame", "group_frame", "layer_frame", "encoded", "clip")
-KINDS = ("asset", "layer", "group", "transform", "font")
+REUSE_KINDS = ("frame", "group_frame", "layer_frame", "encoded", "clip", "dirty_base")
+KINDS = ("asset", "layer", "group", "transform", "font", "bounds")
 
 
 def fingerprint(value):
@@ -63,16 +63,23 @@ class RenderCache:
         if entry_key in self.entries:
             _, previous = self.entries.pop(entry_key)
             self.bytes -= previous
-        if kind == "font":
-            fonts = [k for k in self.entries if k[0] == "font"]
-            if len(fonts) >= 16:
-                self._remove(fonts[0])
+        if kind in {"font", "bounds"}:
+            siblings = [k for k in self.entries if k[0] == kind]
+            if len(siblings) >= (16 if kind == "font" else 64):
+                self._remove(siblings[0])
         while self.entries and (
             self.bytes + cost > self.max_bytes or len(self.entries) >= self.max_entries
         ):
             self._remove(next(iter(self.entries)))
         self.entries[entry_key] = (value, cost)
         self.bytes += cost
+
+    def discard_kind(self, kind):
+        """Drop explicit replacement slots without treating it as LRU pressure."""
+        for key in list(self.entries):
+            if key[0] == kind:
+                _, cost = self.entries.pop(key)
+                self.bytes -= cost
 
     def metrics(self):
         return {

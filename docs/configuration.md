@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.11.0**.
+This reference describes **all integration-owned configuration fields in 0.12.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -619,7 +619,7 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 | `resize_time` | Seconds | Final output resizing, not layer geometry. |
 | `encode_time` | Seconds | Actual output/container/sample encoding; reused encodings add no encoder work. |
 | `reuse_time` | Seconds | Output pixel hashing and encoded-payload key lookup; sampled native/group lookup is in composition time. |
-| `cache_hits` | Mapping of integer counters | LRU hits under `asset`, `layer`, `group`, `transform`, `font`, including reuse within this build. |
+| `cache_hits` | Mapping of integer counters | LRU hits under `asset`, `layer`, `group`, `transform`, `font`, `bounds`, including reuse within this build. |
 | `cache_misses` | Mapping of integer counters | Same five categories; oversized values can miss without being retained. |
 | `cache_evictions` | Integer | Budget/count-driven evictions during this build; explicit clearing excluded. |
 | `cache_bytes` | Bytes | Accounted persistent unencoded caches at successful completion; not encoded payload size or process RSS. |
@@ -627,16 +627,24 @@ with no YAML/UI options. For complete field descriptions and cache behavior, see
 | `cache_limit_bytes` | Bytes | Fixed `33554432` (32 MiB), shared by all persistent categories per scene. |
 | `cache_entry_limit` | Integer | Fixed `256`; at most 16 text font objects within it. |
 | `asset_bytes_read` | Bytes | Actual source/custom-font reads; cache hits contribute zero. |
-| `reuse_cache_hits` | Mapping of integers | Additional `frame`, `group_frame`, `layer_frame`, `encoded`, `clip` hits, including in-build and last-good payload borrowing. |
+| `reuse_cache_hits` | Mapping of integers | Additional `frame`, `group_frame`, `layer_frame`, `encoded`, `clip`, `dirty_base` hits, including in-build and last-good payload borrowing. |
 | `reuse_cache_misses` | Mapping of integers | Same categories; semantic and pixel probes are separate misses, not necessarily separate samples/encodes. |
 | `reuse_cache_evictions` | Integer | Evictions from the additional reuse LRU. |
 | `reuse_cache_bytes` | Bytes | Additional accounted frame/group/encoded LRU occupancy; excludes last-good borrowed bytes and the original render LRU. |
 | `reuse_cache_entries` | Integer | Additional retained LRU entries. |
 | `reuse_cache_limit_bytes` | Bytes | Fixed `16777216` (16 MiB) per scene, additional to the 32 MiB render LRU. |
 | `reuse_cache_entry_limit` | Integer | Fixed `128`. |
+| `dirty_frames` | Integer | Samples actually updated by dirty region, including empty regions. |
+| `dirty_empty_frames` | Integer | Dirty updates with no affected pixels; borrow the baseline. |
+| `dirty_pixels` | Pixels | Sum of recomposed dirty-union areas; excludes full-canvas copies/encoding. |
+| `full_frames` | Integer | Actual full native sample builds, excluding native/encoded cache hits. |
+| `full_pixels` | Pixels | Sum of full native sample areas rebuilt, not per-layer work. |
+| `dirty_fallbacks` | Mapping of counters | Full-render reasons: `baseline_missing`, `canvas`, `order`, `large_region`, `root_filter`, `budget`, `disabled`. |
 
 Timings cover a successful entire build/clip, not HA template evaluation or client
 latency. Whole-output hits and failures preserve the last successful metrics.
+Dirty decisions are automatic, not YAML/Configure fields; see [eligibility and
+falling back safely](performance.md#coverage-and-automatic-full-render-fallbacks).
 Counters never include paths/IDs/text/image data. See [memory accounting, forced
 builds and the benchmark](performance.md) before interpreting these values.
 
@@ -702,6 +710,7 @@ Individual values can be valid while their combined scene exceeds a budget.
 | Persistent render cache | 32 MiB accounted / 256 entries / 16 text fonts per scene | Demand-filled unencoded LRU caches. Separate from encoded frames, temporary buffers and native/Python overhead; see [accounting](performance.md#memory-bounds-and-eviction). |
 | Frame/encoding reuse cache | 16 MiB accounted / 128 entries per scene | Additional to the 32 MiB render LRU. Native sample admission ≤8 MiB and half this budget across distinct frames; animated-group/layer-variant entries ≤2 MiB each. |
 | Last-good payload alias metadata | 512 tags | References only the currently published bytes; not additional retained old payloads. Cleared/rebuilt on reload, bypassed by forced builds. |
+| Dirty baseline / alpha metadata | One LRU-owned native bitmap ≤8 MiB and half reuse budget / 128 root records / 64 alpha-bound entries | No extra cache budget; dirty union ≥60% or unsupported context falls back. Groups use conservative footprints. |
 | Encoded animation cache | 64 MiB | Animated WebP + camera JPEG frames; snapshot does not require a second copy. Encoding/decoded working memory can be much larger. |
 | Native icon glyph / padding | 1–512 px / 0–256 px | Badge side ≤1024 before later layout scaling. Anti-alias buffers are larger internally. |
 | YAML bytes | 1 MiB per document, 4 MiB per load | Main file plus includes. |

@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.11.0. No custom JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.12.0. No custom JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -390,3 +390,19 @@ Reuse borrows last-published payloads through bounded metadata aliases rather th
 retaining unbounded prior clips. Commit aliases only after success; clear staging
 on every exit. Force bypasses borrowing and clears both LRUs. Keep all logical
 pixel/work/encoded limits on hits. See [memory, metrics and benchmarks](performance.md).
+
+
+## Conservative dirty composition (0.12.0)
+
+Snapshot root IDs/signatures and clipped footprints against an immutable native
+canvas; keep at most one private anchor backed by the existing reuse LRU. Compare
+common-root order and native canvas/background before unioning changed old/new
+bounds. Repaint from background upward (or the current static prefix for animated
+samples), preserving all intersecting current roots and compositing them with
+origin-shifted geometry; group internals still draw at full local dimensions.
+Use safe transformed alpha coverage for leaves, conservative group/large-variant
+coverage, and a bounded alpha-metadata subcache. Full fallback covers evictions,
+capacity/large unions/order/canvas changes and intersecting root matrix filters.
+Always copy a baseline before patching, preserve source/geometry/work validation,
+and commit anchors only after successful encoding. Native or encoded hits need
+no dirty work. See [eligibility, metrics and benchmark](performance.md).

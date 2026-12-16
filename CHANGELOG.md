@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.12.0 — Conservative dirty-region rendering
+
+- Recompose changed native-canvas regions from the background upward, clearing
+  old/new footprints and preserving layer order, alpha, clipping and all blends.
+- Support static state changes and animation samples; compare stable root IDs,
+  ordered signatures and clipped geometry. Add/remove layers without stale pixels;
+  conservatively rebuild for reordered common layers and large/canvas changes.
+- Use tight transformed-alpha bounds for eligible leaf layers and conservative
+  group/large-variant footprints; preserve hidden RGB after fractional-alpha
+  quantization. Bound alpha metadata to 64 entries; avoid
+  creating large transient transforms twice merely to find their coverage.
+- Borrow immutable native baselines from the existing reuse LRU, retaining at most
+  one dedicated anchor when needed; no increase to the 48 MiB accounted cache caps.
+- Fall back for missing/evicted/oversized baselines and root hue/saturation filters
+  where cropped matrix kernels could change reference rounding. Child-group
+  filters continue rendering in their full local coordinate space.
+- Add actual full/partial frame/area counts and fallback reasons to render_metrics;
+  keep full output encoding, validation, force semantics and last-good recovery.
+- Add cold-render equivalence, randomized edits, transparency/all-blend, animation,
+  visibility, bounds-pressure/failure/force/HA tests and a deterministic benchmark.
+
 ## 0.11.0 — Animation-frame and encoded-output reuse
 
 - Plan animation reuse from validated sampled geometry, ordered content and selected

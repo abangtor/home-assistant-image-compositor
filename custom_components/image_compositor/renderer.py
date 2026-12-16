@@ -20,6 +20,7 @@ from .animation import (
     sequence_indices,
 )
 from .const import CONTENT_TYPES
+from .dirty_regions import CanvasState, RootState, dirty_region, intersects
 from .drawing import render_shape, render_text
 from .icons import render_icon
 from .render_cache import (
@@ -184,6 +185,7 @@ class SceneRenderer:
         cache_max_bytes=DEFAULT_CACHE_BYTES,
         cache_max_entries=DEFAULT_CACHE_ENTRIES,
         reuse_cache_max_bytes=None,
+        dirty_rendering=True,
     ):
         self.output_format = output_format
         self.png_compression = int(png_compression)
@@ -205,6 +207,8 @@ class SceneRenderer:
         self._previous_packets = {}
         self._packets = {}
         self._allow_previous = False
+        self._dirty_enabled = bool(dirty_rendering)
+        self._dirty_anchor = None
         self._timings = {}
         self._asset_bytes_read = 0
 
@@ -222,9 +226,18 @@ class SceneRenderer:
         self._reuse.reset_counters()
         self._packets = {}
         self._allow_previous = not force and self._reuse.max_bytes > 0
+        self._dirty_metrics = {
+            "dirty_frames": 0,
+            "dirty_empty_frames": 0,
+            "dirty_pixels": 0,
+            "full_frames": 0,
+            "full_pixels": 0,
+            "dirty_fallbacks": {},
+        }
         if force:
             self._cache.clear()
             self._reuse.clear()
+            self._dirty_anchor = None
         self._timings = dict.fromkeys(
             (
                 "metadata_time",
@@ -567,7 +580,7 @@ class SceneRenderer:
             root_keys = [node(layer, (width, height)) for layer in scene["layers"]]
             return plan, fingerprint((canvas, root_keys))
 
-        def draw_node(target, layer, plan):
+        def draw_node(target, layer, plan, origin=(0, 0)):
             geometry, selected, image_key = plan[layer["id"]]
             if "group" in layer:
                 group = layer["group"]
@@ -608,6 +621,13 @@ class SceneRenderer:
                     image_key = None
             else:
                 image = decoded_by_id[layer["id"]][selected]
+            if origin != (0, 0):
+                geometry = (
+                    *geometry[:3],
+                    geometry[3] - origin[0],
+                    geometry[4] - origin[1],
+                    *geometry[5:],
+                )
             self._compose(target, layer, image, image_key, geometry)
 
         flat_decoded = decoded
@@ -668,12 +688,124 @@ class SceneRenderer:
         keep_frames = width * height * 4 * len(set(frame_keys)) <= min(
             8 * 1024 * 1024, self._reuse.max_bytes // 2
         )
+        dirty_capacity = self._reuse.max_bytes > 0 and width * height * 4 <= min(
+            8 * 1024 * 1024, self._reuse.max_bytes // 2
+        )
+        dirty_eligible = self._dirty_enabled and dirty_capacity
         prefix_ready = False
-        current_native_key, current_native = None, None
+        current_native_key, current_native, current_state = None, None, None
         current_output_index, current_outputs = None, {}
+        snapshots, bounds_memo = {}, {}
+
+        def root_state(index):
+            if index not in snapshots:
+                roots = []
+                positive_alpha = background[3] > 0
+                safe_target = positive_alpha or background[:3] == (0, 0, 0)
+                for layer in decoded:
+                    geometry, selected, content = plans[index][layer["id"]]
+                    memo_key = (
+                        layer["id"],
+                        geometry,
+                        selected,
+                        safe_target,
+                        positive_alpha,
+                    )
+                    if memo_key not in bounds_memo:
+                        w, h, angle, x, y, opacity, *_ = geometry
+                        box, proves_opaque = None, False
+                        if (
+                            opacity
+                            and x < width
+                            and y < height
+                            and x + w > 0
+                            and y + h > 0
+                        ):
+                            visible = (0, 0, w, h)
+                            candidate = (
+                                not positive_alpha
+                                and opacity == 1
+                                and x <= 0
+                                and y <= 0
+                                and x + w >= width
+                                and y + h >= height
+                            )
+                            measure = "group" not in layer and (
+                                safe_target or candidate
+                            )
+                            if measure:
+                                image = decoded_by_id[layer["id"]][selected]
+                                # Large uncached variants use conservative coverage.
+                                measure = not (
+                                    w * h * 4 > 2 * 1024 * 1024
+                                    and (angle or image.size != (w, h))
+                                )
+                            if measure:
+                                bound_key = fingerprint(
+                                    ("bounds", content, w, h, angle)
+                                )
+                                alpha_info = self._cache.get("bounds", bound_key)
+                                if alpha_info is None:
+                                    image, _ = self._transform(
+                                        image,
+                                        content,
+                                        (w, h),
+                                        angle,
+                                        animated=bool(layer.get("animate")),
+                                    )
+                                    alpha = image.getchannel("A")
+                                    alpha_info = (
+                                        alpha.getbbox() or (0, 0, 0, 0),
+                                        alpha.getextrema()[0] == 255,
+                                    )
+                                    self._cache.put("bounds", bound_key, alpha_info, 32)
+                                proves_opaque = candidate and alpha_info[1]
+                                if safe_target or proves_opaque:
+                                    visible = alpha_info[0]
+                            if visible[2] > visible[0] and visible[3] > visible[1]:
+                                clipped = (
+                                    max(0, x + visible[0]),
+                                    max(0, y + visible[1]),
+                                    min(width, x + visible[2]),
+                                    min(height, y + visible[3]),
+                                )
+                                if clipped[2] > clipped[0] and clipped[3] > clipped[1]:
+                                    box = clipped
+                        bounds_memo[memo_key] = (box, proves_opaque)
+                    box, proves_opaque = bounds_memo[memo_key]
+                    roots.append(
+                        RootState(layer["id"], fingerprint((content, geometry)), box)
+                    )
+                    if proves_opaque:
+                        positive_alpha = safe_target = True
+                    elif (
+                        not positive_alpha
+                        and box is not None
+                        and 0 < geometry[5] <= 0.5
+                    ):
+                        # Fractional alpha may round to zero while RGB remains
+                        # nonzero. Later transparent pixels can clear that RGB.
+                        safe_target = False
+                snapshots[index] = CanvasState(
+                    (width, height), background, tuple(roots)
+                )
+            return snapshots[index]
+
+        def ensure_prefix():
+            nonlocal prefix_ready, pixels
+            if prefix_ready:
+                return
+            pixels = np.empty((height, width, 4), dtype=np.uint8)
+            pixels[:] = background
+            for layer in decoded[:split]:
+                draw_node(pixels, layer, plans[0])
+            prefix_ready = True
+            for prefix_layer, _ in walk_layers(decoded[:split]):
+                decoded_by_id.pop(prefix_layer["id"], None)
+                static_groups.pop(prefix_layer["id"], None)
 
         def frame_image(index):
-            nonlocal prefix_ready, current_native_key, current_native, pixels
+            nonlocal current_native_key, current_native, current_state
             started = perf_counter()
             try:
                 if (
@@ -681,30 +813,97 @@ class SceneRenderer:
                     and current_native is not None
                 ):
                     return current_native
+                state = root_state(index) if dirty_eligible else None
                 image = (
                     self._reuse.get("frame", frame_keys[index]) if keep_frames else None
                 )
-                if image is not None:
-                    current_native_key, current_native = frame_keys[index], image
-                    return image
-                if not prefix_ready:
-                    pixels = np.empty((height, width, 4), dtype=np.uint8)
-                    pixels[:] = background
-                    for layer in decoded[:split]:
-                        draw_node(pixels, layer, plans[0])
-                    prefix_ready = True
-                    for prefix_layer, _ in walk_layers(decoded[:split]):
-                        decoded_by_id.pop(prefix_layer["id"], None)
-                        static_groups.pop(prefix_layer["id"], None)
-                frame_pixels = pixels.copy() if animation else pixels
-                for layer in decoded[split:]:
-                    draw_node(frame_pixels, layer, plans[index])
-                image = Image.fromarray(frame_pixels)
-                if keep_frames:
-                    self._reuse.put(
-                        "frame", frame_keys[index], image, width * height * 4
+                if image is None:
+                    base, previous = current_native, current_state
+                    if (
+                        base is None
+                        and state is not None
+                        and self._dirty_anchor is not None
+                    ):
+                        kind, anchor_key, previous = self._dirty_anchor
+                        base = self._reuse.get(kind, anchor_key)
+                    reason, region = (
+                        (
+                            "disabled"
+                            if not self._dirty_enabled
+                            else "budget"
+                            if not dirty_capacity
+                            else "baseline_missing"
+                        ),
+                        None,
                     )
-                current_native_key, current_native = frame_keys[index], image
+                    if state is not None and base is not None and previous is not None:
+                        region, reason = dirty_region(previous, state)
+                        if region is not None and region[2] > region[0]:
+                            # NumPy matrix kernels may round differently at a new
+                            # row width. Retain full-root filtering for exact pixels.
+                            patch_start = split if animation else 0
+                            for layer, root in zip(
+                                decoded[patch_start:],
+                                state.layers[patch_start:],
+                                strict=True,
+                            ):
+                                geo = plans[index][layer["id"]][0]
+                                if intersects(root.bounds, region) and (
+                                    geo[6] % 360 or geo[7] != 1
+                                ):
+                                    region, reason = None, "root_filter"
+                                    break
+                    if region is not None:
+                        left, top, right, bottom = region
+                        area = (right - left) * (bottom - top)
+                        if area == 0:
+                            image = base
+                            self._dirty_metrics["dirty_empty_frames"] += 1
+                        else:
+                            if animation:
+                                ensure_prefix()
+                                patch = pixels[top:bottom, left:right].copy()
+                                layers = list(
+                                    zip(
+                                        decoded[split:],
+                                        state.layers[split:],
+                                        strict=True,
+                                    )
+                                )
+                            else:
+                                patch = np.empty(
+                                    (bottom - top, right - left, 4), dtype=np.uint8
+                                )
+                                patch[:] = background
+                                layers = list(zip(decoded, state.layers, strict=True))
+                            for layer, root in layers:
+                                if intersects(root.bounds, region):
+                                    draw_node(patch, layer, plans[index], (left, top))
+                            image = base.copy()
+                            # Replacement, not alpha blending: patch already holds
+                            # the complete recomposed RGBA result for this region.
+                            image.paste(Image.fromarray(patch), (left, top))
+                        self._dirty_metrics["dirty_frames"] += 1
+                        self._dirty_metrics["dirty_pixels"] += area
+                    else:
+                        fallbacks = self._dirty_metrics["dirty_fallbacks"]
+                        fallbacks[reason] = fallbacks.get(reason, 0) + 1
+                        ensure_prefix()
+                        frame_pixels = pixels.copy() if animation else pixels
+                        for layer in decoded[split:]:
+                            draw_node(frame_pixels, layer, plans[index])
+                        image = Image.fromarray(frame_pixels)
+                        self._dirty_metrics["full_frames"] += 1
+                        self._dirty_metrics["full_pixels"] += width * height
+                    if keep_frames:
+                        self._reuse.put(
+                            "frame", frame_keys[index], image, width * height * 4
+                        )
+                current_native_key, current_native, current_state = (
+                    frame_keys[index],
+                    image,
+                    state,
+                )
                 return image
             finally:
                 self._timings["composition_time"] += perf_counter() - started
@@ -841,6 +1040,17 @@ class SceneRenderer:
                 frame_durations_ms=timing,
                 loop=animation["loop"],
             )
+        # Commit only metadata and an LRU-owned bitmap after encoding succeeds.
+        # Never retain an unaccounted full-canvas baseline on the renderer itself.
+        if dirty_eligible and current_native is not None and current_state is not None:
+            self._reuse.discard_kind("dirty_base")
+            if ("frame", current_native_key) in self._reuse.entries:
+                self._dirty_anchor = ("frame", current_native_key, current_state)
+            else:
+                self._reuse.put(
+                    "dirty_base", current_native_key, current_native, width * height * 4
+                )
+                self._dirty_anchor = ("dirty_base", current_native_key, current_state)
         frame = replace(
             frame,
             sequence_layers=len(selections),
@@ -851,6 +1061,7 @@ class SceneRenderer:
             render_time=perf_counter() - started,
             render_metrics={
                 **self._timings,
+                **self._dirty_metrics,
                 **self._cache.metrics(),
                 "asset_bytes_read": self._asset_bytes_read,
                 **{f"reuse_{k}": v for k, v in self._reuse.metrics().items()},
