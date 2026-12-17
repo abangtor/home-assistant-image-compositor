@@ -289,7 +289,7 @@ test("search grid markers zoom alignment and nudge", async () => {
   const { p } = await panel();
   p.el("search").value = "dynamic";
   p.el("search").dispatchEvent(new Event("input"));
-  assert.equal(p.el("layers").options.length, 1);
+  assert.equal(p.el("layers").querySelectorAll('[role="treeitem"]').length, 1);
   assert.match(p.el("layers").textContent, /read-only/);
   p.el("grid").checked = true;
   p.el("grid").dispatchEvent(new Event("change"));
@@ -555,4 +555,174 @@ test("inspector restore sends only an explicit confirmed reset", async () => {
   const msg = calls.find((x) => x.action === "save_properties");
   assert.equal(msg.layer_id, "dynamic");
   assert.equal(msg.reset_properties, true);
+});
+
+function treeModel() {
+  const m = inspectorModel();
+  m.object_tree = [
+    {
+      id: "root",
+      kind: "group",
+      root_id: "root",
+      children: [
+        {
+          id: "root.child",
+          kind: "group",
+          root_id: "root",
+          nested: true,
+          properties: {
+            left: "{{ local_x }}%",
+            top: "20%",
+            variables: { local_x: 10 },
+          },
+          children: [
+            {
+              id: "root.child.leaf",
+              kind: "icon",
+              root_id: "root",
+              nested: true,
+              properties: { left: 0, top: 0, variables: {} },
+              children: [],
+            },
+          ],
+        },
+      ],
+    },
+    { id: "dynamic", kind: "icon", root_id: "dynamic", children: [] },
+  ];
+  return m;
+}
+const treeRow = (p, id) =>
+  Array.from(p.el("layers").querySelectorAll('[role="treeitem"]')).find(
+    (row) => row.nodeId === id,
+  );
+
+test("object tree preserves hierarchy and nested selection stays read-only", async () => {
+  const { p, calls } = await panel(treeModel());
+  assert.equal(p.el("layers").getAttribute("role"), "tree");
+  assert.equal(treeRow(p, "root.child.leaf").getAttribute("aria-level"), "3");
+  assert.equal(treeRow(p, "root").getAttribute("aria-expanded"), "true");
+  treeRow(p, "root.child").click();
+  assert.equal(p.selected, "root.child");
+  assert.equal(p.el("property-left").value, "{{ local_x }}%");
+  assert.equal(p.el("property-left").disabled, true);
+  assert.equal(p.el("save-properties").disabled, true);
+  assert.equal(p.el("left").disabled, true);
+  assert.match(p.el("property-context").textContent, /Child of root/);
+  await p.propertyAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  p.toggleTree("root");
+  assert.equal(treeRow(p, "root.child"), undefined);
+  assert.equal(p.selected, "root.child");
+  p.el("search").value = "LEAF";
+  p.layerOptions();
+  assert.equal(p.treeItems.length, 3);
+  assert.ok(treeRow(p, "root") && treeRow(p, "root.child"));
+  p.el("search").value = "";
+  p.layerOptions();
+  assert.equal(p.treeItems.length, 2);
+  p.el("expand-tree").click();
+  assert.equal(p.treeItems.length, 4);
+  p.el("collapse-tree").click();
+  assert.equal(p.treeItems.length, 2);
+});
+
+test("tree keyboard navigation, safe labels and unsaved property guard", async () => {
+  const m = treeModel();
+  m.object_tree[0].children[0].children.push({
+    id: "<img src=x onerror=alert(1)>",
+    kind: "text",
+    root_id: "root",
+    nested: true,
+    properties: { left: 0, top: 0, variables: {} },
+    children: [],
+  });
+  const { p } = await panel(m);
+  assert.equal(p.el("layers").querySelector("img"), null);
+  treeRow(p, "root").dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+  );
+  assert.equal(p.shadowRoot.activeElement.nodeId, "root.child");
+  treeRow(p, "root.child").dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  assert.equal(p.selected, "root.child");
+  treeRow(p, "root.child").dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+  );
+  assert.equal(treeRow(p, "root.child").getAttribute("aria-expanded"), "false");
+  p.selectLayer("dynamic");
+  p.el("property-left").value = "{{ custom }}";
+  p.el("property-left").dispatchEvent(new Event("input"));
+  globalThis.confirm = () => false;
+  treeRow(p, "root").click();
+  assert.equal(p.selected, "dynamic");
+  assert.ok(p.propertyDirty);
+  assert.equal(treeRow(p, "dynamic").getAttribute("aria-selected"), "true");
+});
+
+test("pane resizing clamps widths, cancels safely and persists only in browser", async () => {
+  window.localStorage.removeItem("image-compositor-editor-pane-sizes-v1");
+  const { p, calls } = await panel();
+  p.getBoundingClientRect = () => ({ width: 1366 });
+  p.applyPaneSizes();
+  const initialCalls = calls.length;
+  p.keyPaneResize(
+    { key: "ArrowLeft", preventDefault() {}, shiftKey: true },
+    "properties",
+  );
+  assert.equal(p.paneWidths.properties, 390);
+  p.keyPaneResize(
+    { key: "ArrowRight", preventDefault() {}, shiftKey: false },
+    "tree",
+  );
+  assert.equal(p.paneWidths.tree, 230);
+  p.setPaneSize("tree", 99999);
+  let g = p.paneGeometry();
+  assert.ok(g.available - g.tree - g.properties >= 320);
+  assert.ok(g.tree <= 560);
+  p.el("reset-panes").click();
+  assert.deepEqual(p.paneWidths, { tree: 220, properties: 340 });
+  const divider = p.el("tree-divider");
+  p.beginPaneResize(
+    { pointerId: 1, clientX: 220, button: 0, preventDefault() {} },
+    "tree",
+    divider,
+  );
+  p.movePaneResize({ pointerId: 1, clientX: 280 });
+  assert.equal(p.paneWidths.tree, 280);
+  p.finishPaneResize({ pointerId: 2 });
+  assert.ok(p.paneDrag);
+  p.finishPaneResize({ pointerId: 1 }, true);
+  assert.equal(p.paneWidths.tree, 220);
+  p.beginPaneResize(
+    { pointerId: 3, clientX: 220, button: 2, preventDefault() {} },
+    "tree",
+    divider,
+  );
+  assert.equal(p.paneDrag, null);
+  p.setPaneSize("height", 240);
+  p.storePaneSizes();
+  assert.equal(calls.length, initialCalls);
+  const saved = JSON.parse(
+    window.localStorage.getItem("image-compositor-editor-pane-sizes-v1"),
+  );
+  assert.equal(saved.height, 240);
+  const next = await panel();
+  assert.equal(next.p.treeHeight, 240);
+  assert.equal(next.p.paneWidths.tree, 220);
+  window.localStorage.removeItem("image-compositor-editor-pane-sizes-v1");
+});
+
+test("narrow pane geometry stacks without losing preferred widths", async () => {
+  const { p } = await panel();
+  p.paneWidths = { tree: 300, properties: 400 };
+  p.getBoundingClientRect = () => ({ width: 500 });
+  p.applyPaneSizes();
+  assert.equal(p.el("workspace").dataset.stacked, "true");
+  p.getBoundingClientRect = () => ({ width: 1600 });
+  p.applyPaneSizes();
+  assert.equal(p.el("workspace").dataset.stacked, "false");
+  assert.equal(p.style.getPropertyValue("--property-width"), "400px");
+  assert.equal(p.style.getPropertyValue("--tree-width"), "300px");
 });

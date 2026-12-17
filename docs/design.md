@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.20.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.21.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -560,3 +560,18 @@ live output caches are shared with the temporary resolver. Saves update config-e
 options, not YAML files. Root `animate.left`/`top` stays source-edited. Diagnostics
 redact inspector values. Drafts and numeric/source modes cannot silently overwrite
 each other; original YAML remains visible for recovery.
+
+
+### Resizable object workspace (0.21.0)
+
+The admin get response adds a limited `object_tree` containing ordered IDs, kinds,
+root membership, local expressions/variables and recursive children, not compiled
+condition objects. The UI never infers parenthood from ID punctuation. Root APIs
+retain their validation scope; selecting a child only inspects it.
+
+Desktop tree/preview/property columns have keyboard-accessible, pointer-captured
+resize separators. Bounded numeric pane dimensions alone are persisted to browser
+localStorage; no drafts or scene data are stored there. Narrow viewport/container
+layouts stack, with independent tree-height adjustment. Search retains ancestor
+paths without overwriting expansion state; labels are text nodes. Disconnect and
+pointer cancellation release resize state, observers and window listeners.

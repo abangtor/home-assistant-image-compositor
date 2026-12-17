@@ -18,13 +18,42 @@ WebSocket API are admin-only. HA's normal Configure screen remains available;
 the sidebar does not replace it. Headless installations retain all normal helper
 features but cannot display this panel. No custom Lovelace resource is needed.
 
+## Resizable workspace and object tree
+
+Wide screens use **Objects → preview → Properties**. Drag the divider beside
+either sidebar to resize it. The tree has its own scroll area; drag its bottom
+handle to resize its height. **Reset pane sizes** restores the defaults. These
+preferences are local to this browser/origin, shared across scenes, and never
+change HA options, source files or scene coordinates. Storage-blocked/private
+browsers still work; persistence is best-effort.
+
+| Workspace control | Default / limits / behavior |
+| --- | --- |
+| Left object-tree width | **220 px**, minimum **160 px**, maximum **560 px**, further constrained to leave room for the other pane and the center. |
+| Right property-sidebar width | **340 px**, minimum **240 px**, maximum **560 px**, constrained by available workspace width. The center retains at least **320 px** before internal padding on wide screens. |
+| Tree scroll-area height | **360 px**, minimum **120 px**, stored maximum **900 px**; displayed height capped at **65vh** on wide screens or **45vh** when stacked. |
+| Vertical divider keyboard | Focus with Tab; Left/Right move the divider **10 px**, Shift moves **50 px**. Moving the right divider left makes Properties wider. Home restores that pane's default, subject to space limits. |
+| Tree-height handle keyboard | Up/Down change height **10 px**, Shift **50 px**; Home restores the height default, subject to viewport limits. Touch dragging also works. |
+| Responsive layout | At viewport or panel widths **1000 px or less**, panes stack: tree, preview, properties. Horizontal dividers disappear; width preferences return when the panel grows. Tree height remains adjustable. |
+| Pane size storage | Browser-local key `image-compositor-editor-pane-sizes-v1`; numeric `tree`, `properties`, `height` values only. No scene IDs, YAML, expressions or HA credentials stored. Reset writes defaults; it never resets scene edits. |
+| Expand all / Collapse all | Expand or collapse group branches for this panel session. Collapsing never discards edits or changes the selected object. |
+| Search objects | Case-insensitive ID search, including nested children. Matching children retain their ancestor path; search temporarily reveals matching branches without changing saved collapse choices. |
+| Object selection | Click a row; root selection synchronizes with preview markers and property controls. Nested selection shows local expressions/variables read-only; it cannot save root overrides. Source edits still use **Edit all YAML**. |
+| Tree keyboard | Up/Down, Home/End move focus. Right expands or enters a group; Left collapses or focuses its parent. Enter/Space selects, including unsaved-draft confirmation where required. |
+
+The tree uses the actual group structure, not separators in IDs. Its ordering
+matches scene draw order. Child IDs remain unchanged; repeated template components
+keep their normal expanded IDs. Object labels are DOM text, never executable HTML.
+Read-only nesting is deliberate: sidebar/root saves do not silently change a parent
+when a child is selected. Narrow trees scroll horizontally for long IDs.
+
 ## Position controls
 
 | Control | Behavior |
 | --- | --- |
 | Scene | Choose an editor-enabled loaded scene; confirm before discarding unsaved edits. |
 | Numbered anchor | Drag an editable root anchor; `center` or `top_left` keeps its normal YAML meaning. A group moves as one object. The marker follows immediately; an isolated **draft image** updates after the gesture and a short pause, without saving. |
-| Search layers / Root layer | Filter IDs case-insensitively; select from the scrollable list. Read-only roots remain listed but do not get draggable markers. Includes/component-expanded root IDs are supported. |
+| Search objects / Objects tree | Filter the hierarchy by ID, retaining matching ancestors; select a root or nested child. Groups expand/collapse. Nested properties are read-only and edited in YAML. Includes/component-expanded IDs are supported. |
 | Left / Top (%) | Set each coordinate from `0–100%` of the **declared canvas**, independent of image/camera output sizes. Editing one axis preserves the other coordinate's precision. |
 | Drag snap (%) | Temporary browser setting, default `0.5`; `0` means free dragging, positive values through `10` snap to that percent grid. Not stored in YAML or HA options. |
 | Arrow keys | On a focused marker: move 1%; Shift+arrow: 0.1%. Independent of the nudge-step input. |
@@ -197,9 +226,10 @@ connect to a live HA instance. They are not a production installation smoke test
 ## Position & Jinja inspector
 
 The selected root has a **Position & Jinja** inspector in the right column on
-wide screens, below the preview on narrow/mobile screens. Unlike numeric dragging,
+wide screens, below the preview on narrow/mobile screens. The object tree is
+on the left on wide screens and above the preview on narrow screens. Unlike numeric dragging,
 it supports templated coordinates. A root marked “Dragging disabled” can still be
-edited here. Select it from **Root layer**; no numeric drag handle is required.
+edited here. Select it from the **Objects** tree; no numeric drag handle is required.
 
 For the original floorplan overlay, retain these expressions:
 

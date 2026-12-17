@@ -151,6 +151,47 @@ def render_preview(root, name, snapshot, definitions, layouts):
     }
 
 
+def scene_object_tree(layers, root_id=None):
+    """Explicit hierarchy, independent of dots/namespaces in arbitrary layer IDs."""
+    nodes = []
+    for layer in layers:
+        identifier = layer["id"]
+        kind = next(
+            (
+                key
+                for key in (
+                    "group",
+                    "text",
+                    "shape",
+                    "icon",
+                    "animated_source",
+                    "frames",
+                    "source",
+                )
+                if key in layer
+            ),
+            "layer",
+        )
+        node = {
+            "id": identifier,
+            "kind": kind,
+            "root_id": root_id or identifier,
+            "nested": root_id is not None,
+            "properties": {
+                "left": layer["layout"]["left"],
+                "top": layer["layout"]["top"],
+                "variables": deepcopy(layer["variables"]),
+            },
+            "children": scene_object_tree(
+                layer["group"]["layers"], root_id or identifier
+            )
+            if "group" in layer
+            else [],
+        }
+        nodes.append(node)
+    return nodes
+
+
 async def handle_scene(hass, entry, c, msg):
     async with c._lock:
         if not c.scene:
@@ -317,6 +358,7 @@ async def handle_scene(hass, entry, c, msg):
             "stale": stale,
             "entity_id": entity_id,
             "layers": roots,
+            "object_tree": scene_object_tree(c.scene["layers"]),
             "overrides": {
                 k: v
                 for k, v in overrides(entry).items()
@@ -496,7 +538,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.20.0",
+            module_url="/image_compositor/editor.js?v=0.21.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

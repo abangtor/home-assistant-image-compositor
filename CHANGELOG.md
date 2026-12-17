@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0 — Resizable object tree and property sidebar
+
+- Replace the root dropdown with a searchable left-hand object tree using actual
+  group hierarchy, expanded component IDs, preserved draw order and safe labels.
+- Expand/collapse groups, navigate by keyboard, and inspect nested local
+  positions/variables read-only; keep root save guards and unsaved Jinja drafts.
+- Add pointer/touch and keyboard-resizable left/right dividers plus a tree-height
+  handle, bounded browser-local size preferences and Reset pane sizes.
+- Preserve a usable center pane, independently scroll properties, stack at narrow
+  viewport/panel widths and restore preferred widths when space returns.
+- No HA/source changes from navigation or resizing; nested edits remain source-based.
+
 ## 0.20.0 — Jinja-capable selected-layer inspector
 
 - Add a right-hand Position & Jinja inspector (stacked below the preview on mobile).

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.20.0**.
+This reference describes **all integration-owned configuration fields in 0.21.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -162,7 +162,12 @@ scene-bound helper overrides; it does not write YAML.
 | Validate YAML | Read-only validation | Complete draft scene schema, conditions and Jinja syntax; no runtime asset/template guarantees. |
 | Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
-| Search layers | Empty filter | Case-insensitive root-ID filter; no source changes. |
+| Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Children are inspected read-only, not silently redirected to root saves. |
+| Left tree / Right sidebar widths | Browser defaults `220 px` / `340 px` | Draggable and keyboard-resizable dividers, min `160` / `240`, max `560` each, further constrained by workspace space. No HA or YAML settings changed. |
+| Tree height | Browser default `360 px` | Bottom drag/keyboard handle; min `120`, max `900`, capped by `65vh` wide / `45vh` stacked. |
+| Pane keyboard / Reset | Arrow `10 px`; Shift `50 px`; Home default | Vertical divider arrows move the divider; bottom handle uses Up/Down. Reset pane sizes restores all defaults without discarding drafts. |
+| Pane preferences | Optional browser-local storage | `image-compositor-editor-pane-sizes-v1`: numeric `tree`, `properties`, `height`; no scene data. At viewport/panel `≤1000 px`, stack tree/preview/properties and hide horizontal dividers. |
+| Tree expand/collapse/navigation | Panel-session state | Expand all/Collapse all; arrows/Home/End focus rows; Enter/Space select with draft guards. Search temporarily exposes matches. |
 | Keyboard controls | Arrow `1%`; Shift+arrow `0.1%` | Focus an editable anchor; Ctrl/Cmd+S opens Save confirmation. |
 | Nudge step | Default `1%`; `0.01–100%` | Four directional buttons; clamps positions to `0–100%`. Temporary browser setting. |
 | Center X / Center Y | Fixed `50%` | Center the selected anchor on one axis without changing the other. |

@@ -889,3 +889,23 @@ async def test_inspector_with_compiled_jinja_conditions_and_group(hass, tmp_path
     hass.states.async_set("light.visible", "off")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert "inspector" not in e.runtime_data.editor_positions
+
+
+async def test_object_tree_contains_real_groups_and_readonly_child_properties(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    tree = {node["id"]: node for node in data["object_tree"]}
+    assert list(tree) == [layer["id"] for layer in data["layers"]]
+    group = tree["group"]
+    assert group["kind"] == "group" and not group["nested"]
+    assert len(group["children"]) == 1
+    child = group["children"][0]
+    assert child["id"] == "child"
+    assert child["nested"] and child["root_id"] == "group"
+    assert child["kind"] == "shape" and child["children"] == []
+    assert "conditions" not in str(child)
+    assert set(child["properties"]) == {"left", "top", "variables"}
+    with pytest.raises(HomeAssistantError):
+        await property_action(hass, e, "save_properties", child["id"], {"left": "20%"})

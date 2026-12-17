@@ -13,6 +13,9 @@ export class ImageCompositorEditor extends HTMLElement {
     this.savedLayouts = {};
     this.previewId = 0;
     this.zoom = 1;
+    this.collapsedNodes = new Set();
+    this.paneWidths = { tree: 220, properties: 340 };
+    this.treeHeight = 360;
     this.beforeUnload = (e) => {
       if (this.unsaved()) {
         e.preventDefault();
@@ -22,11 +25,15 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   connectedCallback() {
     if (!this.built) this.build();
+    this.observePanes();
     window.addEventListener("beforeunload", this.beforeUnload);
     if (this._hass && !this.started) this.ready = this.start();
   }
   disconnectedCallback() {
     if (this.drag) this.cancelDrag();
+    this.finishPaneResize(null, true);
+    this.paneObserver?.disconnect();
+    window.removeEventListener("resize", this.paneWindowResize);
     window.removeEventListener("beforeunload", this.beforeUnload);
     clearTimeout(this.previewTimer);
     this.previewId++;
@@ -62,10 +69,14 @@ export class ImageCompositorEditor extends HTMLElement {
     .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
     .inspector{border-top:1px solid var(--divider-color,#ccd2da);margin-top:18px;padding-top:12px}.inspector textarea{display:block;width:100%;min-height:70px;resize:vertical;font:13px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:8px}.inspector button{margin:5px 0;width:100%}aside summary{cursor:pointer;font-weight:600;padding:8px 0}#numeric-controls{margin-top:14px}#numeric-controls>button{width:100%;margin-top:8px}.inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace}.inspector p{white-space:pre-wrap;overflow-wrap:anywhere}aside{align-self:start}
     .source{margin:0 18px 18px;padding:16px;border:1px solid var(--divider-color,#ccd2da);border-radius:12px;background:var(--card-background-color,white)}.source .tools{margin-top:12px}.source textarea{display:block;box-sizing:border-box;width:100%;min-height:420px;padding:12px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#ccd2da);border-radius:8px;tab-size:2}.source select{width:min(100%,500px)}#source-status{white-space:pre-wrap;overflow-wrap:anywhere}
+
+    .body{grid-template-columns:var(--tree-width,220px) 10px minmax(280px,1fr) 10px var(--property-width,340px);gap:0;align-items:start}.body main{padding-inline:12px}.object-pane{min-width:0;background:var(--card-background-color,white);padding:12px;border-radius:12px}.object-pane h2{font-size:16px;margin:0 0 12px}.tree-tools{display:flex;gap:6px;margin-block:8px}.tree-tools button{flex:1;padding:5px;font-size:12px}.tree-scroll{overflow:auto;height:var(--tree-height,360px);min-height:120px;max-height:65vh;border:1px solid var(--divider-color,#ccd2da);border-radius:8px}#layers{height:auto;min-height:100%;padding:4px}.tree-row{display:flex;align-items:center;gap:5px;padding:7px 5px;min-height:36px;cursor:pointer;white-space:nowrap;width:max-content;min-width:100%;border-radius:4px;font-size:13px}.tree-row[aria-selected=true]{background:var(--primary-color,#1976d2);color:white}.tree-row:focus-visible{outline:2px solid var(--primary-color,#1976d2);outline-offset:-2px}.tree-label{padding-right:8px}.tree-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:26px;cursor:pointer}.tree-kind{font-size:11px;opacity:.75}.pane-divider{align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative}.pane-divider:after{content:"";position:absolute;inset:0 3px;background:var(--divider-color,#ccd2da);border-radius:5px;opacity:.6}.pane-divider:hover:after,.pane-divider:focus-visible:after{background:var(--primary-color,#1976d2);opacity:1}.pane-divider:focus-visible{outline:2px solid var(--primary-color,#1976d2)}#tree-height-divider{height:12px;min-height:12px;cursor:row-resize;touch-action:none;border-block:3px solid transparent;background:var(--divider-color,#ccd2da);background-clip:content-box}#tree-height-divider:focus-visible{outline:2px solid var(--primary-color,#1976d2)}#properties-pane{max-height:80vh;overflow:auto;overscroll-behavior:contain}.resizing{user-select:none}.resizing #stage{pointer-events:none}.object-pane .tree-note{font-size:12px;margin-bottom:0}.body[data-stacked=true]{grid-template-columns:minmax(0,1fr);gap:12px}.body[data-stacked=true]>.pane-divider{display:none}.body[data-stacked=true] main{padding-inline:0}.body[data-stacked=true] #properties-pane{max-height:none}.body[data-stacked=true] .tree-scroll{max-height:45vh}
+    @media(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
+    @container(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
-    <div class="body"><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
+    <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects</h2><label for="search">Search objects</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><div class="tree-tools"><button id="expand-tree">Expand all</button><button id="collapse-tree">Collapse all</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-note">Groups contain nested layers. Child properties are inspectable; edit children in YAML.</p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
     for (const id of ["property-left", "property-top", "property-variables"])
       this.el(id).oninput = () => {
         this.propertyDirty = true;
@@ -161,8 +172,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("reload").onclick = () => this.reload();
     this.el("save").onclick = () => this.save();
     this.el("scenes").onchange = () => this.switchScene();
-    this.el("layers").onchange = () =>
-      this.selectLayer(this.el("layers").value);
+
     for (const axis of ["left", "top"])
       this.el(axis).onchange = () => this.numeric(axis);
     this.el("reset").onclick = () => this.reset(false);
@@ -189,6 +199,25 @@ export class ImageCompositorEditor extends HTMLElement {
       const p = this.point(layer);
       const step = e.shiftKey ? 0.1 : 1;
       this.move(layer.id, p.left + key[0] * step, p.top + key[1] * step);
+    };
+    this.setupPaneResizing();
+    this.el("expand-tree").onclick = () => {
+      this.collapsedNodes.clear();
+      this.layerOptions();
+    };
+    this.el("collapse-tree").onclick = () => {
+      this.collapsedNodes = new Set(
+        this.allTreeNodes()
+          .filter((n) => n.children?.length)
+          .map((n) => n.id),
+      );
+      this.layerOptions();
+    };
+    this.el("reset-panes").onclick = () => {
+      this.paneWidths = { tree: 220, properties: 340 };
+      this.treeHeight = 360;
+      this.applyPaneSizes();
+      this.storePaneSizes();
     };
     this.form();
   }
@@ -353,10 +382,10 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   form() {
     if (!this.built) return;
-    const layer = this.model?.layers.find((x) => x.id === this.selected);
+    const layer = this.selectedObject();
     this.propertyForm(layer);
-    const p = layer ? this.point(layer) : {};
-    this.el("layers").value = this.selected || "";
+    const p = layer && !layer.nested ? this.point(layer) : {};
+    this.syncTreeSelection();
     for (const axis of ["left", "top"]) {
       this.el(axis).disabled =
         this.pending || this.propertyDirty || !layer?.editable;
@@ -438,9 +467,11 @@ export class ImageCompositorEditor extends HTMLElement {
         this.el(id).disabled = true;
       for (const marker of this.markers?.values() || []) marker.disabled = true;
     }
-    this.el("layer-note").textContent = layer
-      ? `${layer.id} · ${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
-      : "";
+    this.el("layer-note").textContent = layer?.nested
+      ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. Local properties are read-only; edit in YAML.`
+      : layer
+        ? `${layer.id} · ${layer.nested ? "Nested object — edit in YAML. " : ""}${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
+        : "";
   }
   move(id, left, top, record = true) {
     if (
@@ -609,17 +640,346 @@ export class ImageCompositorEditor extends HTMLElement {
         : "none";
     stage.style.minHeight = "0";
   }
-  layerOptions() {
-    const q = this.el("search").value.toLowerCase();
-    this.el("layers").replaceChildren();
-    for (const [index, layer] of (this.model?.layers || []).entries()) {
-      if (!layer.id.toLowerCase().includes(q)) continue;
-      const o = document.createElement("option");
-      o.value = layer.id;
-      o.textContent = `${index + 1}. ${layer.id}${layer.editable ? "" : layer.properties_editable ? " (Jinja inspector)" : " (read-only)"}`;
-      this.el("layers").append(o);
+  setupPaneResizing() {
+    try {
+      const saved = JSON.parse(
+        window.localStorage.getItem("image-compositor-editor-pane-sizes-v1") ||
+          "{}",
+      );
+      for (const side of ["tree", "properties"])
+        if (Number.isFinite(saved[side]))
+          this.paneWidths[side] = Math.max(
+            side === "tree" ? 160 : 240,
+            Math.min(560, saved[side]),
+          );
+      if (Number.isFinite(saved.height))
+        this.treeHeight = Math.max(120, Math.min(900, saved.height));
+    } catch {
+      /* Storage is optional, including private browsing. */
     }
-    this.el("layers").value = this.selected || "";
+    for (const [id, side] of [
+      ["tree-divider", "tree"],
+      ["property-divider", "properties"],
+      ["tree-height-divider", "height"],
+    ]) {
+      const divider = this.el(id);
+      divider.onpointerdown = (e) => this.beginPaneResize(e, side, divider);
+      divider.onpointermove = (e) => this.movePaneResize(e);
+      divider.onpointerup = (e) => this.finishPaneResize(e);
+      divider.onpointercancel = (e) => this.finishPaneResize(e, true);
+      divider.onlostpointercapture = (e) => this.finishPaneResize(e, true);
+      divider.onkeydown = (e) => this.keyPaneResize(e, side);
+      divider.title =
+        side === "height"
+          ? "Drag to resize tree height. Up/Down: 10 px; Shift: 50 px; Home: reset."
+          : "Drag to resize pane. Left/Right: 10 px; Shift: 50 px; Home: reset.";
+    }
+    this.applyPaneSizes();
+  }
+  observePanes() {
+    this.paneWindowResize ||= () => this.applyPaneSizes();
+    window.addEventListener("resize", this.paneWindowResize);
+    if (window.ResizeObserver) {
+      this.paneObserver?.disconnect();
+      this.paneObserver = new window.ResizeObserver(() =>
+        this.applyPaneSizes(),
+      );
+      this.paneObserver.observe(this);
+    }
+    this.applyPaneSizes();
+  }
+  paneGeometry() {
+    const width =
+      this.getBoundingClientRect().width || window.innerWidth || 1280;
+    const available = Math.max(720, width - 56);
+    const tree = Math.max(
+      160,
+      Math.min(this.paneWidths.tree, 560, available - 240 - 320),
+    );
+    const properties = Math.max(
+      240,
+      Math.min(this.paneWidths.properties, 560, available - tree - 320),
+    );
+    return { width, available, tree, properties };
+  }
+  applyPaneSizes() {
+    if (!this.built) return;
+    const g = this.paneGeometry();
+    this.el("workspace").dataset.stacked = String(g.width <= 1000);
+    this.style.setProperty("--tree-width", `${g.tree}px`);
+    this.style.setProperty("--property-width", `${g.properties}px`);
+    this.style.setProperty("--tree-height", `${this.treeHeight}px`);
+    for (const [id, value, max] of [
+      ["tree-divider", g.tree, Math.min(560, g.available - g.properties - 320)],
+      [
+        "property-divider",
+        g.properties,
+        Math.min(560, g.available - g.tree - 320),
+      ],
+      [
+        "tree-height-divider",
+        Math.min(this.treeHeight, this.maxTreeHeight()),
+        this.maxTreeHeight(),
+      ],
+    ]) {
+      this.el(id).setAttribute("aria-valuenow", String(Math.round(value)));
+      this.el(id).setAttribute("aria-valuemax", String(Math.round(max)));
+    }
+    this.fit();
+  }
+  maxTreeHeight() {
+    const ratio = this.paneGeometry().width <= 1000 ? 0.45 : 0.65;
+    return Math.max(120, Math.min(900, (window.innerHeight || 900) * ratio));
+  }
+  storePaneSizes() {
+    try {
+      window.localStorage.setItem(
+        "image-compositor-editor-pane-sizes-v1",
+        JSON.stringify({ ...this.paneWidths, height: this.treeHeight }),
+      );
+    } catch {
+      /* Editing does not require local storage. */
+    }
+  }
+  setPaneSize(side, value) {
+    if (side === "height")
+      this.treeHeight = Math.max(120, Math.min(this.maxTreeHeight(), value));
+    else {
+      const g = this.paneGeometry();
+      const other = side === "tree" ? g.properties : g.tree;
+      const min = side === "tree" ? 160 : 240,
+        max = Math.min(560, g.available - other - 320);
+      this.paneWidths[side] = Math.max(min, Math.min(max, value));
+    }
+    this.applyPaneSizes();
+  }
+  beginPaneResize(e, side, divider) {
+    if (this.paneDrag || this.drag || e.button > 0 || e.isPrimary === false)
+      return;
+    if (side !== "height" && this.paneGeometry().width <= 1000) return;
+    e.preventDefault();
+    const g = this.paneGeometry();
+    this.paneDrag = {
+      side,
+      pointer: e.pointerId,
+      start: side === "height" ? e.clientY : e.clientX,
+      value:
+        side === "height"
+          ? Math.min(this.treeHeight, this.maxTreeHeight())
+          : g[side],
+      previous: { ...this.paneWidths },
+      height: this.treeHeight,
+      divider,
+    };
+    divider.setPointerCapture?.(e.pointerId);
+    this.el("workspace").classList.add("resizing");
+  }
+  movePaneResize(e) {
+    const drag = this.paneDrag;
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const delta = (drag.side === "height" ? e.clientY : e.clientX) - drag.start;
+    this.setPaneSize(
+      drag.side,
+      drag.value + (drag.side === "properties" ? -delta : delta),
+    );
+  }
+  finishPaneResize(e, cancel = false) {
+    const drag = this.paneDrag;
+    if (!drag || (e && drag.pointer !== e.pointerId)) return;
+    this.paneDrag = null;
+    if (cancel) {
+      this.paneWidths = drag.previous;
+      this.treeHeight = drag.height;
+      this.applyPaneSizes();
+    } else this.storePaneSizes();
+    this.el("workspace").classList.remove("resizing");
+    if (drag.divider.hasPointerCapture?.(drag.pointer))
+      drag.divider.releasePointerCapture(drag.pointer);
+  }
+  keyPaneResize(e, side) {
+    const vertical = side === "height";
+    if (
+      ![
+        "Home",
+        ...(vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"]),
+      ].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    if (this.paneDrag || (!vertical && this.paneGeometry().width <= 1000))
+      return;
+    const direction = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+    const value =
+      e.key === "Home"
+        ? side === "tree"
+          ? 220
+          : side === "properties"
+            ? 340
+            : 360
+        : (vertical
+            ? Math.min(this.treeHeight, this.maxTreeHeight())
+            : this.paneGeometry()[side]) +
+          direction * (side === "properties" ? -1 : 1) * (e.shiftKey ? 50 : 10);
+    this.setPaneSize(side, value);
+    this.storePaneSizes();
+  }
+  treeRoots() {
+    return (
+      this.model?.object_tree ||
+      (this.model?.layers || []).map((l) => ({
+        ...l,
+        kind: "layer",
+        root_id: l.id,
+        children: [],
+      }))
+    );
+  }
+  allTreeNodes() {
+    const result = [];
+    const walk = (nodes, parent = null, level = 1) => {
+      for (const n of nodes) {
+        result.push({ ...n, parent, level });
+        walk(n.children || [], n.id, level + 1);
+      }
+    };
+    walk(this.treeRoots());
+    return result;
+  }
+  selectedObject() {
+    const root = this.model?.layers.find((l) => l.id === this.selected);
+    if (root) return root;
+    const child = this.allTreeNodes().find((n) => n.id === this.selected);
+    return child
+      ? {
+          ...child,
+          editable: false,
+          properties_editable: false,
+          source_properties: child.properties,
+        }
+      : null;
+  }
+  syncTreeSelection() {
+    const rows = this.el("layers").querySelectorAll('[role="treeitem"]');
+    const visibleSelected = Array.from(rows).some(
+      (row) => row.nodeId === this.selected,
+    );
+    rows.forEach((row, index) => {
+      row.setAttribute("aria-selected", String(row.nodeId === this.selected));
+      row.tabIndex =
+        row.nodeId === this.selected || (!visibleSelected && index === 0)
+          ? 0
+          : -1;
+    });
+  }
+  layerOptions() {
+    const q = this.el("search").value.trim().toLowerCase();
+    const matches = (n) =>
+      n.id.toLowerCase().includes(q) || (n.children || []).some(matches);
+    const items = [];
+    const walk = (nodes, parent = null, level = 1) => {
+      for (const n of nodes) {
+        if (q && !matches(n)) continue;
+        items.push({ ...n, parent, level });
+        if (q || !this.collapsedNodes.has(n.id))
+          walk(n.children || [], n.id, level + 1);
+      }
+    };
+    walk(this.treeRoots());
+    this.el("layers").replaceChildren();
+    this.treeItems = items;
+    for (const node of items) {
+      const row = document.createElement("div");
+      row.className = "tree-row";
+      row.nodeId = node.id;
+      row.setAttribute("role", "treeitem");
+      row.setAttribute("aria-level", String(node.level));
+      const siblings = items.filter((item) => item.parent === node.parent);
+      row.setAttribute(
+        "aria-posinset",
+        String(siblings.findIndex((item) => item.id === node.id) + 1),
+      );
+      row.setAttribute("aria-setsize", String(siblings.length));
+      row.setAttribute("aria-label", node.id);
+      row.title = `${node.id} · ${node.kind}${node.nested ? " · nested; edit in YAML" : ""}`;
+      row.style.paddingInlineStart = `${(node.level - 1) * 16 + 4}px`;
+      const toggle = document.createElement("span");
+      toggle.className = "tree-toggle";
+      toggle.setAttribute("aria-hidden", "true");
+      const hasChildren = !!node.children?.length;
+      if (hasChildren) {
+        row.setAttribute(
+          "aria-expanded",
+          String(!!q || !this.collapsedNodes.has(node.id)),
+        );
+        toggle.textContent = q || !this.collapsedNodes.has(node.id) ? "▾" : "▸";
+        toggle.onclick = (e) => {
+          e.stopPropagation();
+          this.toggleTree(node.id);
+        };
+      } else toggle.textContent = "·";
+      const label = document.createElement("span");
+      label.className = "tree-label";
+      label.textContent = node.id;
+      const kind = document.createElement("span");
+      kind.className = "tree-kind";
+      const root = this.model?.layers.find((l) => l.id === node.id);
+      kind.textContent = node.nested
+        ? `${node.kind} · YAML`
+        : root?.editable
+          ? node.kind
+          : root?.properties_editable
+            ? `${node.kind} · Jinja`
+            : `${node.kind} · read-only`;
+      row.append(toggle, label, kind);
+      row.onclick = () => {
+        if (this.selectLayer(node.id)) row.focus();
+      };
+      row.onkeydown = (e) => this.treeKey(e, node);
+      this.el("layers").append(row);
+    }
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.textContent = q ? "No matching objects." : "No scene objects.";
+      this.el("layers").append(empty);
+    }
+    this.syncTreeSelection();
+  }
+  toggleTree(id) {
+    if (this.collapsedNodes.has(id)) this.collapsedNodes.delete(id);
+    else this.collapsedNodes.add(id);
+    this.layerOptions();
+    this.focusTree(id);
+  }
+  focusTree(id) {
+    const rows = Array.from(
+      this.el("layers").querySelectorAll('[role="treeitem"]'),
+    );
+    rows.forEach((row) => (row.tabIndex = row.nodeId === id ? 0 : -1));
+    rows.find((row) => row.nodeId === id)?.focus();
+  }
+  treeKey(e, node) {
+    const items = this.treeItems || [],
+      index = items.findIndex((x) => x.id === node.id);
+    let target;
+    if (e.key === "ArrowDown") target = items[index + 1]?.id;
+    else if (e.key === "ArrowUp") target = items[index - 1]?.id;
+    else if (e.key === "Home") target = items[0]?.id;
+    else if (e.key === "End") target = items.at(-1)?.id;
+    else if (e.key === "ArrowRight") {
+      if (node.children?.length && this.collapsedNodes.has(node.id))
+        this.toggleTree(node.id);
+      else
+        target =
+          items[index + 1]?.parent === node.id ? items[index + 1].id : null;
+    } else if (e.key === "ArrowLeft") {
+      if (node.children?.length && !this.collapsedNodes.has(node.id))
+        this.toggleTree(node.id);
+      else target = node.parent;
+    } else if (e.key === "Enter" || e.key === " ") {
+      this.selectLayer(node.id);
+    } else return;
+    e.preventDefault();
+    if (target) this.focusTree(target);
   }
   invalidatePreview() {
     clearTimeout(this.previewTimer);
@@ -700,7 +1060,7 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   selectLayer(id) {
     if (this.pending || this.drag) {
-      this.el("layers").value = this.selected;
+      this.syncTreeSelection();
       return false;
     }
     if (
@@ -708,10 +1068,11 @@ export class ImageCompositorEditor extends HTMLElement {
       id !== this.selected &&
       !confirm("Discard unsaved property edits?")
     ) {
-      this.el("layers").value = this.selected;
+      this.syncTreeSelection();
       return false;
     }
     if (id !== this.selected) this.propertyDirty = false;
+    if (!this.allTreeNodes().some((n) => n.id === id)) return false;
     this.selected = id;
     this.form();
     return true;
@@ -766,9 +1127,11 @@ export class ImageCompositorEditor extends HTMLElement {
       ? "Select a layer. Update/restart HA if properties are missing."
       : this.dirty
         ? "Save or undo numeric position edits first."
-        : !layer.properties_editable
-          ? "Reload changed YAML, or use Edit all YAML for animated positions."
-          : `${layer.id} · Resolved position: ${layer.left ?? "hidden"}%, ${layer.top ?? "hidden"}%. Expressions use scene and layer variables. Saves preserve YAML/includes and replace this layer's numeric position override.`;
+        : layer.nested
+          ? `${layer.id} · Child of ${layer.root_id}. Local expressions are read-only here; use Edit all YAML to edit nested objects.`
+          : !layer.properties_editable
+            ? "Reload changed YAML, or use Edit all YAML for animated positions."
+            : `${layer.id} · Resolved position: ${layer.left ?? "hidden"}%, ${layer.top ?? "hidden"}%. Expressions use scene and layer variables. Saves preserve YAML/includes and replace this layer's numeric position override.`;
   }
   async propertyAction(save, reset = false) {
     const layer = this.model?.layers.find((x) => x.id === this.selected);
