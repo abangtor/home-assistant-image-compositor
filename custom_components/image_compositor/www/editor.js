@@ -112,6 +112,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (this._hass && !this.started) this.ready = this.start();
   }
   disconnectedCallback() {
+    this.cancelTransform();
     if (this.drag) this.cancelDrag();
     this.finishPaneResize(null, true);
     this.paneObserver?.disconnect();
@@ -351,11 +352,32 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("reset").onclick = () => this.reset(false);
     this.el("reset-all").onclick = () => this.reset(true);
     const stage = this.el("stage");
-    stage.onpointerdown = (e) => this.beginDrag(e);
-    stage.onpointermove = (e) => this.dragMove(e);
-    stage.onpointerup = (e) => this.endDrag(e);
-    stage.onpointercancel = () => this.cancelDrag();
-    stage.onlostpointercapture = () => this.cancelDrag();
+    stage.onpointerdown = (e) => {
+      if (!this.beginTransform(e)) this.beginDrag(e);
+    };
+    stage.onpointermove = (e) => {
+      if (this.transformGesture) this.transformMove(e);
+      else this.dragMove(e);
+    };
+    stage.onpointerup = (e) => {
+      if (this.transformGesture) this.endTransform(e);
+      else this.endDrag(e);
+    };
+    stage.onpointercancel = () => {
+      this.cancelTransform();
+      this.cancelDrag();
+    };
+    stage.onlostpointercapture = () => {
+      this.cancelTransform();
+      this.cancelDrag();
+    };
+    stage.addEventListener("click", (e) => this.canvasSelect(e));
+    stage.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.transformGesture) {
+        e.preventDefault();
+        this.cancelTransform();
+      }
+    });
     stage.onkeydown = (e) => {
       const key = {
         ArrowLeft: [-1, 0],
@@ -452,6 +474,8 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   async load(keepYamlMode = false) {
     this.closeOverrides(true);
+    this.cancelTransform();
+    this.canvasDraftGeometry = null;
     this.cancelSourcePreview(true);
     this.propertyDirty = false;
     this.propertyLayer = null;
@@ -669,6 +693,7 @@ export class ImageCompositorEditor extends HTMLElement {
     }
     this.updateCodeFields();
     this.updateTreeSummary();
+    this.drawTransform();
     this.el("layer-note").textContent = layer?.nested
       ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. Edit local properties in the inspector; canvas handles remain root-only.`
       : layer
@@ -679,6 +704,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (
       this.pending ||
       this.managerOpen ||
+      this.transformGesture ||
       this.sourceData ||
       this.propertyDirty ||
       !this.model?.layers.find((x) => x.id === id)?.editable
@@ -721,6 +747,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending ||
       this.managerOpen ||
       this.sourceData ||
+      this.transformGesture ||
       this.drag ||
       e.button > 0 ||
       e.isPrimary === false
@@ -782,6 +809,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (
       this.pending ||
       this.managerOpen ||
+      this.transformGesture ||
       this.sourceData ||
       this.propertyDirty ||
       this.drag ||
@@ -1478,7 +1506,7 @@ export class ImageCompositorEditor extends HTMLElement {
     return this.dirty || this.sourceDirty || this.propertyDirty;
   }
   selectLayer(id) {
-    if (this.pending || this.drag) {
+    if (this.pending || this.drag || this.transformGesture) {
       this.syncTreeSelection();
       return false;
     }
@@ -1490,7 +1518,10 @@ export class ImageCompositorEditor extends HTMLElement {
       this.syncTreeSelection();
       return false;
     }
-    if (id !== this.selected) this.propertyDirty = false;
+    if (id !== this.selected) {
+      this.propertyDirty = false;
+      this.canvasDraftGeometry = null;
+    }
     if (!this.allTreeNodes().some((n) => n.id === id)) return false;
     this.selected = id;
     if (!this.treeItems?.some((node) => node.id === id))
@@ -1545,6 +1576,7 @@ export class ImageCompositorEditor extends HTMLElement {
     const blocked =
       this.pending ||
       !!this.drag ||
+      !!this.transformGesture ||
       !!this.sourceData ||
       this.managerOpen ||
       this.dirty ||
@@ -1561,7 +1593,10 @@ export class ImageCompositorEditor extends HTMLElement {
       this.el(id).disabled = blocked || !layer?.fields;
     this.el("full-properties").hidden = !layer?.fields;
     this.el("preview-properties").disabled = blocked;
-    this.el("save-properties").disabled = blocked || !this.propertyDirty;
+    this.el("save-properties").disabled =
+      blocked || !!this.transformGesture || !this.propertyDirty;
+    this.el("preview-properties").disabled ||= !!this.transformGesture;
+    this.el("reset-properties").disabled ||= !!this.transformGesture;
     this.el("reset-properties").disabled =
       blocked ||
       !(
@@ -1635,6 +1670,7 @@ export class ImageCompositorEditor extends HTMLElement {
     );
   }
   propertyEdited(id) {
+    if (!this.transformGesture) this.canvasDraftGeometry = null;
     this.propertyDirty = true;
     this.invalidatePreview();
     try {
@@ -1726,7 +1762,8 @@ export class ImageCompositorEditor extends HTMLElement {
       this.sourceData ||
       this.managerOpen ||
       this.dirty ||
-      !layer?.properties_editable
+      !layer?.properties_editable ||
+      this.transformGesture
     )
       return;
     if (save && !reset && !this.propertyDirty) return;
@@ -1811,6 +1848,237 @@ export class ImageCompositorEditor extends HTMLElement {
       this.form();
     }
     if (saved) await this.load();
+  }
+  canvasSelect(e) {
+    if (
+      !this.model?.ready ||
+      this.model.stale ||
+      this.pending ||
+      this.yamlMode ||
+      this.managerOpen ||
+      this.transformGesture ||
+      e.target.closest("button")
+    )
+      return;
+    if (Date.now() < (this.suppressCanvasClickUntil || 0)) return;
+    const rect = this.el("stage").getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = ((e.clientX - rect.left) * this.model.canvas.width) / rect.width,
+      y = ((e.clientY - rect.top) * this.model.canvas.height) / rect.height;
+    const hit = [...this.model.layers]
+      .reverse()
+      .find(
+        (n) =>
+          n.geometry &&
+          x >= n.geometry.left &&
+          y >= n.geometry.top &&
+          x <= n.geometry.left + n.geometry.width &&
+          y <= n.geometry.top + n.geometry.height,
+      );
+    if (hit) this.selectLayer(hit.id);
+  }
+  drawTransform() {
+    this.el("stage").querySelector(".selection-box")?.remove();
+    const layer = this.model?.layers.find((n) => n.id === this.selected),
+      saved = layer?.geometry;
+    if (
+      !saved ||
+      !this.el("markers").checked ||
+      this.yamlMode ||
+      this.managerOpen ||
+      !this.model.ready ||
+      this.model.stale
+    )
+      return;
+    const geo =
+      this.canvasDraftGeometry?.id === layer.id
+        ? this.canvasDraftGeometry.geometry
+        : saved;
+    const moved = this.dirty ? this.point(layer) : null;
+    const box = document.createElement("div");
+    box.className = "selection-box";
+    const dx = moved
+        ? ((moved.left - layer.left) * this.model.canvas.width) / 100
+        : 0,
+      dy = moved
+        ? ((moved.top - layer.top) * this.model.canvas.height) / 100
+        : 0;
+    box.style.cssText = `position:absolute;pointer-events:none;border:1px dashed #1976d2;left:${(geo.left / this.model.canvas.width) * 100}%;top:${(geo.top / this.model.canvas.height) * 100}%;width:${(geo.width / this.model.canvas.width) * 100}%;height:${(geo.height / this.model.canvas.height) * 100}%;z-index:2`;
+    box.title =
+      "Measured unrotated raster box; rotation is clipped inside this box.";
+    if (
+      layer.transform_editable &&
+      !this.pending &&
+      !this.dirty &&
+      (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
+    )
+      for (const kind of ["resize", "rotate"]) {
+        const b = document.createElement("button");
+        b.dataset.transform = kind;
+        b.setAttribute(
+          "aria-label",
+          `${kind === "resize" ? "Resize" : "Rotate"} ${layer.id}`,
+        );
+        b.title =
+          kind === "resize"
+            ? "Resize proportionally; Shift snaps to 10 scene pixels"
+            : "Rotate inside the raster box; Shift snaps to 15°";
+        b.textContent = kind === "resize" ? "↘" : "↻";
+        b.style.cssText = `position:absolute;pointer-events:auto;touch-action:none;padding:0;min-height:26px;width:26px;height:26px;border-radius:50%;background:#1976d2;color:white;right:-13px;${kind === "resize" ? "bottom:-13px" : "top:-13px"}`;
+        b.onkeydown = (e) => {
+          if (
+            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+          ) {
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        };
+        b.onclick = (e) => {
+          if (e.detail === 0 && !this.transformGesture) {
+            this.el("property-inspector").open = true;
+            const field = this.el(
+              kind === "resize" ? "property-width" : "property-rotation",
+            );
+            field.closest("details").open = true;
+            field.focus();
+            this.el("property-status").textContent =
+              "Keyboard transform editing: change this inspector field, then Preview/Save properties.";
+          }
+        };
+        box.append(b);
+      }
+    this.el("stage").append(box);
+  }
+  beginTransform(e) {
+    const kind = e.target.closest("[data-transform]")?.dataset.transform;
+    if (!kind) return false;
+    e.preventDefault();
+    const layer = this.selectedObject();
+    if (
+      this.pending ||
+      this.drag ||
+      this.transformGesture ||
+      this.dirty ||
+      this.sourceData ||
+      this.managerOpen ||
+      !layer?.transform_editable ||
+      e.button > 0 ||
+      e.isPrimary === false
+    )
+      return true;
+    const geometry = structuredClone(
+      this.canvasDraftGeometry?.geometry || layer.geometry,
+    );
+    const rect = this.el("stage").getBoundingClientRect();
+    if (!rect.width || !rect.height) return true;
+    const point = this.transformPoint(e),
+      center = {
+        x: geometry.left + geometry.width / 2,
+        y: geometry.top + geometry.height / 2,
+      };
+    this.transformGesture = {
+      kind,
+      pointer: e.pointerId,
+      id: layer.id,
+      geometry,
+      point,
+      center,
+      patch: this.el("property-patch").value,
+      dirty: this.propertyDirty,
+      draft: this.canvasDraftGeometry
+        ? structuredClone(this.canvasDraftGeometry)
+        : null,
+    };
+    this.el("stage").setPointerCapture?.(e.pointerId);
+    this.form();
+    return true;
+  }
+  transformPoint(e) {
+    const r = this.el("stage").getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) * this.model.canvas.width) / r.width,
+      y: ((e.clientY - r.top) * this.model.canvas.height) / r.height,
+    };
+  }
+  transformMove(e) {
+    const drag = this.transformGesture;
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const p = this.transformPoint(e);
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    const geo = structuredClone(drag.geometry),
+      layer = this.selectedObject();
+    let patch = JSON.parse(drag.patch);
+    patch.fields ||= {};
+    if (Object.hasOwn(this.model.overrides || {}, layer.id)) {
+      const pos = this.point(layer);
+      patch.left = `${pos.left}%`;
+      patch.top = `${pos.top}%`;
+    }
+    if (drag.kind === "resize") {
+      const centered =
+        (layer.fields?.layout.anchor || layer.anchor) !== "top_left";
+      const a = {
+        x: centered ? drag.center.x : geo.left,
+        y: centered ? drag.center.y : geo.top,
+      };
+      const v = { x: drag.point.x - a.x, y: drag.point.y - a.y },
+        w = { x: p.x - a.x, y: p.y - a.y };
+      let width = Math.max(
+        1,
+        Math.min(
+          4096,
+          (geo.width * (v.x * w.x + v.y * w.y)) / (v.x * v.x + v.y * v.y),
+        ),
+      );
+      if (e.shiftKey) width = Math.max(1, Math.round(width / 10) * 10);
+      width = Math.min(
+        width,
+        Math.floor((4096 * geo.width) / geo.height),
+        Math.floor(Math.sqrt((16000000 * geo.width) / geo.height)),
+      );
+      geo.height = (geo.height * width) / geo.width;
+      geo.width = width;
+      if (centered) {
+        geo.left = drag.center.x - geo.width / 2;
+        geo.top = drag.center.y - geo.height / 2;
+      }
+      setField(patch.fields, ["layout", "width"], Math.round(width));
+    } else {
+      let angle =
+        geo.rotation +
+        ((Math.atan2(p.y - drag.center.y, p.x - drag.center.x) -
+          Math.atan2(
+            drag.point.y - drag.center.y,
+            drag.point.x - drag.center.x,
+          )) *
+          180) /
+          Math.PI;
+      if (e.shiftKey) angle = Math.round(angle / 15) * 15;
+      geo.rotation = ((angle % 360) + 360) % 360;
+      patch.fields.rotation = geo.rotation;
+    }
+    this.canvasDraftGeometry = { id: drag.id, geometry: geo };
+    this.el("property-patch").value = JSON.stringify(patch, null, 2);
+    this.propertyEdited("property-patch");
+  }
+  endTransform(e) {
+    if (this.transformGesture?.pointer !== e.pointerId) return;
+    this.transformGesture = null;
+    this.suppressCanvasClickUntil = Date.now() + 200;
+    this.form();
+    this.el("property-status").textContent =
+      "Unsaved canvas transform. Preview and Save properties apply it; YAML stays unchanged.";
+  }
+  cancelTransform() {
+    const drag = this.transformGesture;
+    if (!drag) return;
+    this.transformGesture = null;
+    this.el("property-patch").value = drag.patch;
+    this.propertyDirty = drag.dirty;
+    this.canvasDraftGeometry = drag.draft;
+    this.propertyErrors = {};
+    this.syncPropertyControls();
+    this.form();
   }
   closeOverrides(force = false) {
     if (this.pending && !force) return;

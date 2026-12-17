@@ -57,6 +57,7 @@ class RenderedFrame:
     sequence_frames: int = 0
     output_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
     render_metrics: dict = field(default_factory=dict)
+    layer_geometry: dict = field(default_factory=dict)
 
     @property
     def cache_bytes(self):
@@ -1274,6 +1275,17 @@ class SceneRenderer:
                 for layer, _ in all_layers
                 if layer["id"] not in svg_keys
             ),
+            layer_geometry={
+                node["id"]: {
+                    "left": plans[0][node["id"]][0][3] * scene_size[0] / width,
+                    "top": plans[0][node["id"]][0][4] * scene_size[1] / height,
+                    "width": plans[0][node["id"]][0][0] * scene_size[0] / width,
+                    "height": plans[0][node["id"]][0][1] * scene_size[1] / height,
+                    "rotation": plans[0][node["id"]][0][2],
+                    "native": projection.working == projection.native,
+                }
+                for node in scene["layers"]
+            },
             output_sizes=sizes,
             render_time=perf_counter() - started,
             render_metrics={

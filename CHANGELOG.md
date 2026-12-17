@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.0 — Measured canvas selection and static transform handles
+
+- Select roots using renderer-measured raster bounds; topmost rectangle wins.
+- Static native-grid roots/groups support proportional resize and clockwise
+  rotation as non-destructive property drafts, with Shift snapping and cancellation.
+- Preserve saved numeric anchors during transform saves; protect templated,
+  animated geometry, nested objects and experimental reduced-grid renders.
+- Explicit property Preview/Save remain required. No structural object operations
+  or pixel-alpha hit testing added.
+
 ## 0.26.0 — Full and nested object property inspector
 
 - Edit existing roots and nested group children using scene-bound overrides:

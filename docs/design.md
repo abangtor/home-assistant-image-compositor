@@ -668,3 +668,17 @@ from native HA Template conditions. Metadata is bounded and per-node; child save
 use globally unique actual IDs and parent-group units. The browser synchronizes
 quick controls with a JSON patch and makes minimal mapping diffs without walking
 inherited JS keys. No child handles or scene/component structural mutation.
+
+
+### Canvas transforms
+
+RenderedFrame retains a small root-only first-sample raster geometry map, mapped
+back from the working grid. It is editor metadata, never entity attributes or
+diagnostics. Interactive handles require fresh native-grid output and conservative
+static/untemplated eligibility; nested objects use the inspector. Geometry follows
+Pillow's fixed-size rotation crop, not CSS expanded rotated bounding boxes.
+
+Gestures create existing property drafts only, preserving stored numeric anchors
+when that style save removes its numeric override. Pointer cancellation restores
+the prior canonical patch/dirty state. Stage pointer capture survives replacement
+of overlay DOM. Manual Preview/Save retain normal source/state/resource guards.

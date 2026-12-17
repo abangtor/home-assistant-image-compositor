@@ -1451,3 +1451,89 @@ test("prototype-like variables and SVG IDs stay data rather than mutating object
   await p.propertyAction(false);
   assert.equal({}.safe, undefined);
 });
+
+function canvasModel() {
+  const m = fullPropertyModel();
+  Object.assign(m.layers[0], {
+    geometry: {
+      left: 10,
+      top: 10,
+      width: 20,
+      height: 10,
+      rotation: 0,
+      native: true,
+    },
+    transform_editable: true,
+  });
+  return m;
+}
+function gesture(p, kind, x, y) {
+  const button = p.el("stage").querySelector(`[data-transform=${kind}]`);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  return p.beginTransform({
+    target: button,
+    pointerId: 8,
+    button: 0,
+    isPrimary: true,
+    clientX: x,
+    clientY: y,
+    preventDefault() {},
+  });
+}
+test("canvas transform handles draft proportional width, preserve numeric anchors and never autosave", async () => {
+  const m = canvasModel();
+  m.overrides = { root: { left: 20, top: 30 } };
+  const { p, calls } = await panel(m, fullHandler);
+  assert.ok(p.el("stage").querySelector("[data-transform=resize]"));
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  p.endTransform({ pointerId: 8 });
+  const patch = JSON.parse(p.el("property-patch").value);
+  assert.equal(patch.fields.layout.width, 40);
+  assert.equal(patch.left, "20%");
+  assert.equal(patch.top, "30%");
+  assert.ok(p.propertyDirty);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  await p.propertyAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 1);
+});
+test("rotation snap and pointer cancellation restore the entire prior property draft", async () => {
+  const { p } = await panel(canvasModel(), fullHandler);
+  gesture(p, "rotate", 30, 10);
+  p.transformMove({ pointerId: 8, clientX: 25, clientY: 25, shiftKey: true });
+  const angle = JSON.parse(p.el("property-patch").value).fields.rotation;
+  assert.equal(angle % 15, 0);
+  assert.ok(p.el("save-properties").disabled);
+  p.cancelTransform();
+  assert.equal(p.el("property-patch").value, "{}");
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.canvasDraftGeometry, null);
+});
+test("canvas selection is reverse draw-order bounds based and dynamic/nested handles stay protected", async () => {
+  const m = canvasModel();
+  m.layers[1].geometry = {
+    left: 10,
+    top: 10,
+    width: 20,
+    height: 10,
+    rotation: 0,
+    native: true,
+  };
+  const { p } = await panel(m, fullHandler);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  p.canvasSelect({ clientX: 15, clientY: 15, target: p.el("stage") });
+  assert.equal(p.selected, "dynamic");
+  assert.equal(p.el("stage").querySelector("[data-transform]"), null);
+  p.selectLayer("root.child");
+  assert.equal(p.el("stage").querySelector(".selection-box"), null);
+});

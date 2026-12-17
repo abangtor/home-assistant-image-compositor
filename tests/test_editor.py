@@ -1503,3 +1503,53 @@ async def test_full_nested_patches_are_used_by_yaml_preview_and_redacted_diagnos
     diagnostics = await async_get_config_entry_diagnostics(hass, e)
     assert "sensor.private_value" not in str(diagnostics)
     assert diagnostics["editor_property_override_count"] == 1
+
+
+async def test_measured_root_geometry_and_dynamic_handle_eligibility(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    roots = {n["id"]: n for n in data["layers"]}
+    assert roots["room"]["geometry"] == {
+        "left": 15,
+        "top": 5,
+        "width": 10,
+        "height": 10,
+        "rotation": 0,
+        "native": True,
+    }
+    assert roots["room"]["transform_editable"]
+    assert (
+        not roots["template"]["transform_editable"]
+        and not roots["moving"]["transform_editable"]
+    )
+    assert roots["hidden"]["geometry"] is None
+    assert "geometry" not in data["object_tree"][-1]["children"][0]
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "room",
+        {"fields": {"rotation": 45, "layout": {"width": 20}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    room = (await get(hass, e))["layers"][0]
+    assert room["geometry"]["width"] == 20 and room["geometry"]["rotation"] == 45
+
+
+async def test_reduced_grid_measurements_cannot_enable_transform_handles(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    hass.config_entries.async_update_entry(
+        e,
+        options={
+            **e.options,
+            "render_at_output_resolution": True,
+            "image_width": 50,
+            "image_height": 25,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    room = (await get(hass, e))["layers"][0]
+    assert room["geometry"] and not room["geometry"]["native"]
+    assert not room["transform_editable"]

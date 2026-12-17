@@ -484,3 +484,34 @@ switches require discard confirmation. Errors retain drafts; property rendering
 is explicit, not per-keystroke Jinja. Text fields have native history; property
 saves are not part of numeric undo/redo. Preview resolution/first-frame/rate limits
 remain those in the [preview table](#draft-previews-and-resource-limits).
+
+
+## Canvas selection, resize and rotation
+
+Click a rendered root's measured rectangular raster bounds to select it (topmost
+draw order wins). This is bounding-box selection, not alpha/pixel hit testing.
+The selected root shows a dashed **unrotated** raster box and, when eligible,
+Resize and Rotate controls. Rotation in the compositor is clipped inside this
+fixed box, not an expanded CSS-rotated rectangle. Groups resize as whole images.
+
+| Control | Behavior |
+| --- | --- |
+| Resize | Proportional width, preserving native aspect ratio and center/top-left anchor. It writes `fields.layout.width` in scene pixels, not group dimensions. Shift snaps to 10 pixels; normal 4096-side/16 MP limits bound the draft. |
+| Rotate | Clockwise angular delta around raster center; Shift snaps to 15 degrees. Writes `fields.rotation`. |
+| Pointer cancel / Escape | Restore the exact pre-gesture property draft, including previous unsaved transforms. No server writes. |
+| Preview / Save properties | Gestures update outline/property fields only. Explicit preview renders unsaved pixels; confirmed Save properties persists through the existing guarded pipeline. Not numeric-position Undo/Redo. |
+
+Handles currently require **static root geometry**, a current successful native-grid
+render and bounded editable metadata. Templated content/geometry and position,
+width or rotation tracks are conservatively protected; experimental reduced-grid
+renders and nested children have no transform handles. Use the property inspector
+for these cases. Native renderer measurements cover fonts, MDI, SVG, images,
+shapes and groups without browser size guesses. Selection may show frame-zero
+bounds for an animated root, but does not promise current playback hit testing.
+
+Keyboard activation of a handle opens its corresponding inspector field.
+Save/undo numeric drafts before transforming. Existing saved numeric anchors are
+transported into the property draft so a style/size save does not move the object
+when its numeric override is removed. Switching away from a dirty property draft
+retains discard protection. Tiny/edge objects may be easier to edit using the
+inspector/zoom. Structural object operations remain separate future work.

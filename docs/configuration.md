@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.26.0**.
+This reference describes **all integration-owned configuration fields in 0.27.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -156,6 +156,7 @@ scene-bound helper overrides; it does not write YAML.
 | `editor_properties.layers.<id>.variables` | Original layer variables unless overridden | At most 64 variable names across legacy/fields variable patches; bounded nested JSON supported, normal variable evaluation rules unchanged. Legacy variables merge by name after `fields`. No sibling/global changes. Total per-object patch at most 64 KiB. |
 | `editor_properties.layers.<id>.fields` | Empty partial mapping by default | Any supported layer fields except `id`, `template`, `parameters` or child-list structure. Nested maps merge; lists/scalars replace. `group` accepts width/height only. Whole patched scene is schema/runtime validated. |
 | `editor_properties.layers.<id>.unset` | Empty list by default | At most 64 key-path lists, each 1–8 string keys; remove mapping fields **before** merge. Example `[["shape_style", "fill"]]`. No IDs, whole group or `group.layers` removal. Lists edited as whole field values, not indexed paths. |
+| Canvas selection / transform handles | Browser interaction; no new HA/YAML option | Measured root raster bounds; topmost rectangular hit test. Static/native-grid roots only for handles, never silently replace Jinja/tracks. Proportional pixel width and clockwise rotation become property drafts; Shift 10 px / 15°, Escape/pointer cancel restores prior draft. Explicit Preview/Save; see [canvas guide](editor.md#canvas-selection-resize-and-rotation). |
 | Common appearance controls | Current source/override values | Width (pixels/%/auto/Jinja), anchor, opacity, rotation, hue, saturation and blend mode. Only changed fields enter the override patch; normal schema/enums/runtime ranges still apply. |
 | Content/style, condition, animation editors | Current expanded object values | Strict JSON with HA syntax highlighting; Jinja stays in JSON strings. Block diffs preserve untouched mapping values; deletions create explicit unsets. Root animation timeline, libraries, IDs, child creation/reorder and scene settings remain in Edit all YAML. |
 | Full override patch | Stored patch; `{}` if absent | Native JSON editor for legacy keys/fields/unsets. Synchronizes quick controls; malformed drafts remain unsaved. 64 KiB/object, nesting ≤16, ≤10000 visited JSON values; finite numbers only. |

@@ -12,6 +12,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.template import is_template_string
 
 from .const import DOMAIN
 from .layout_editor import (
@@ -447,6 +448,33 @@ async def handle_scene(hass, entry, c, msg):
             )
         for root in roots:
             root.update(metadata.get(root["id"], {}))
+            geometry = c.data.layer_geometry.get(root["id"]) if ready else None
+            root["geometry"] = geometry
+            layer = definitions[root["id"]]
+
+            def dynamic(value):
+                if isinstance(value, dict):
+                    return any(dynamic(v) for v in value.values())
+                if isinstance(value, list):
+                    return any(dynamic(v) for v in value)
+                return isinstance(value, str) and is_template_string(value)
+
+            root["transform_editable"] = bool(
+                geometry
+                and geometry["native"]
+                and root.get("properties_editable")
+                and not dynamic(
+                    {
+                        k: v
+                        for k, v in layer.items()
+                        if k not in ("conditions", "variables")
+                    }
+                )
+                and not any(
+                    k in layer.get("animate", {})
+                    for k in ("left", "top", "width", "rotation")
+                )
+            )
         return {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -739,7 +767,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.26.0",
+            module_url="/image_compositor/editor.js?v=0.27.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

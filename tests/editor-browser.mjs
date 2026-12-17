@@ -40,6 +40,7 @@ model.object_tree=[{id:'room-icon',kind:'group',root_id:'room-icon',children:[{i
 const inspectorFields={text:'Office',text_style:{size:20,color:'#ffffff'},layout:{left:'50%',top:'50%',width:'auto',anchor:'center'},variables:{},conditions:[],opacity:1,rotation:0,hue:0,saturation:1,blend_mode:'normal'};
 const nested=model.object_tree[0].children[0];nested.properties_editable=true;nested.fields=structuredClone(inspectorFields);nested.source_fields=structuredClone(inspectorFields);nested.property_patch={};nested.source_properties=structuredClone(nested.properties);nested.coordinate_space={width:200,height:100};
 for(const root of model.layers){root.fields=structuredClone(inspectorFields);root.source_fields=structuredClone(inspectorFields);root.property_patch={};root.coordinate_space={width:1000,height:500};root.fields.layout.left=root.source_properties?.left || '20%';root.source_fields.layout.left=root.fields.layout.left;root.fields.variables=root.source_properties?.variables || {};root.source_fields.variables=structuredClone(root.fields.variables);}
+model.layers[0].geometry={left:100,top:100,width:200,height:100,rotation:0,native:true};model.layers[0].transform_editable=true;
 window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one',locations:{ids:{'room-icon':[{filename:'fragment.yaml',line:2,kind:'id'}],'room-icon.label':[{filename:'fragment.yaml',line:2,kind:'id'}]},templates:{},warnings:[]}};if(m.action==='overrides')return{settings_revision:'settings-one',groups:[{kind:'position',present:true,bound:true,binding:'scene.yaml',total:1,rows:[{id:'room-icon',value:JSON.stringify(model.overrides?.['room-icon']||{left:20,top:30},null,2),status:'applies when visible',removable:true}]},{kind:'properties',present:false,bound:false,rows:[],total:0}]};if(m.action==='remove_overrides'){delete model.overrides['room-icon'];return{saved:true};}if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'||m.action==='preview_source'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,canvas:{width:1000,height:500},apply_saved_overrides:m.apply_saved_overrides!==false,property_override_count:0,position_override_count:Object.keys(model.overrides||{}).length};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
 </script>`;
 const svg =
@@ -788,6 +789,36 @@ try {
       await page.evaluate(() => window.panel.selected),
       "room-icon.label",
     );
+    await page.evaluate(() => window.panel.selectLayer("room-icon"));
+    const resize = page.getByRole("button", {
+      name: "Resize room-icon",
+      exact: true,
+    });
+    await resize.scrollIntoViewIfNeeded();
+    const handle = await resize.boundingBox();
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      handle.x + handle.width / 2 + 25,
+      handle.y + handle.height / 2 + 10,
+      { steps: 3 },
+    );
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.panel.propertyDirty), true);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          JSON.parse(window.panel.el("property-patch").value).fields.layout
+            .width > 200,
+      ),
+    );
+    await page.screenshot({
+      path: out + "/" + name + "-canvas-transform.png",
+      fullPage: true,
+    });
     assert.deepEqual(errors, []);
     await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });
     if (name === "desktop") {
