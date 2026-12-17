@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.30.0 — Effective-scene YAML export
+
+- Download the expanded scene with saved structural/property/position changes
+  applied in renderer order, preserving Jinja, conditions and animation definitions.
+- Read-only admin action with stale source/settings protection, protected-file
+  checks, schema/native compilation validation and a bounded safe-YAML round trip.
+- Includes/components are flattened; orphan/nested/dynamic position entries follow
+  normal override applicability. Report applied/ignored valid override counts.
+- Unsaved drafts require explicit saved-only confirmation and remain intact. No
+  original files/settings are written, no journal reset or compaction is performed.
+- Exports do not bundle artwork/fonts or helper output settings. Save next to the
+  original main scene and use a new helper without the old overrides.
+
 ## 0.29.0 — Reparenting and tree drag/drop
 
 - Move objects across groups/root with explicit keep-local-definition semantics;

@@ -1670,3 +1670,127 @@ test("tree drop intent uses real sibling hierarchy and ignores external or self 
   p.clearTreeDrop();
   assert.equal(p.treeDragId, null);
 });
+
+const exportedScene = () => ({
+  filename: "test-effective.yaml",
+  directory: "image_compositor",
+  text: "version: 1\ncanvas: {width: 1, height: 1}\nlayers: []\n",
+  bytes: 49,
+  counts: {
+    structural_operations: 2,
+    properties_applied: 1,
+    properties_ignored: 1,
+    positions_applied: 2,
+    positions_ignored: 0,
+  },
+});
+test("export requests saved definitions only and leaves drafts intact", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "export_scene"
+      ? exportedScene()
+      : m.action === "list"
+        ? [{ entry_id: "a", title: "Test" }]
+        : structuredClone(d),
+  );
+  let downloaded;
+  p.downloadScene = (result) => (downloaded = result);
+  p.move("root", 60, 70);
+  const draft = structuredClone(p.layouts);
+  globalThis.confirm = () => false;
+  await p.exportScene();
+  assert.equal(calls.filter((c) => c.action === "export_scene").length, 0);
+  globalThis.confirm = () => true;
+  await p.exportScene();
+  const request = calls.find((c) => c.action === "export_scene");
+  assert.deepEqual(request, {
+    type: "image_compositor/editor",
+    action: "export_scene",
+    entry_id: "a",
+    expected_revision: "one",
+  });
+  assert.equal(downloaded.filename, "test-effective.yaml");
+  assert.deepEqual(p.layouts, draft);
+  assert.ok(p.dirty);
+  assert.match(p.el("status").textContent, /NEW helper/);
+  assert.match(p.el("status").textContent, /applied\/ignored: 1\/1/);
+});
+test("export failures and stale models cannot trigger a download", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "export_scene"
+      ? Promise.reject(new Error("Source changed"))
+      : m.action === "list"
+        ? [{ entry_id: "a", title: "Test" }]
+        : structuredClone(d),
+  );
+  p.downloadScene = () => assert.fail("No failed download");
+  p.model.stale = true;
+  p.form();
+  assert.equal(p.el("export-scene").disabled, true);
+  await p.exportScene();
+  assert.equal(calls.filter((c) => c.action === "export_scene").length, 0);
+  p.model.stale = false;
+  await p.exportScene();
+  assert.match(p.el("status").textContent, /Export failed: Source changed/);
+  assert.equal(p.pending, false);
+});
+test("only one export can run, and a superseded response is ignored", async () => {
+  let resolve;
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "export_scene"
+      ? new Promise((r) => (resolve = r))
+      : m.action === "list"
+        ? [{ entry_id: "a", title: "Test" }]
+        : structuredClone(d),
+  );
+  p.downloadScene = () => assert.fail("Stale scene download");
+  const request = p.exportScene();
+  await p.exportScene();
+  assert.equal(calls.filter((c) => c.action === "export_scene").length, 1);
+  assert.equal(p.el("export-scene").disabled, true);
+  p.entryId = "other";
+  resolve(exportedScene());
+  await request;
+  assert.equal(p.pending, false);
+});
+test("export is unavailable during gestures or in-flight previews", async () => {
+  const { p, calls } = await panel();
+  for (const key of [
+    "drag",
+    "transformGesture",
+    "previewBusy",
+    "sourcePreviewBusy",
+  ]) {
+    p[key] = true;
+    p.form();
+    assert.equal(p.el("export-scene").disabled, true, key);
+    await p.exportScene();
+    p[key] = false;
+  }
+  assert.equal(calls.filter((c) => c.action === "export_scene").length, 0);
+});
+test("local YAML downloads release bounded blob URLs on disconnect", async () => {
+  const { p } = await panel();
+  const created = [],
+    revoked = [];
+  const create = URL.createObjectURL,
+    revoke = URL.revokeObjectURL;
+  URL.createObjectURL = (blob) => {
+    created.push(blob);
+    return `blob:test-${created.length}`;
+  };
+  URL.revokeObjectURL = (url) => revoked.push(url);
+  try {
+    for (let i = 0; i < 4; i++) p.downloadScene(exportedScene());
+    assert.equal(p.exportUrls.size, 3);
+    assert.deepEqual(revoked, ["blob:test-1"]);
+    assert.equal(created[0].type, "application/yaml;charset=utf-8");
+    assert.equal(await created[0].text(), exportedScene().text);
+    assert.equal(p.shadowRoot.querySelectorAll("a[download]").length, 0);
+    p.remove();
+    assert.equal(p.exportUrls.size, 0);
+    assert.equal(revoked.length, 4);
+  } finally {
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+  }
+});

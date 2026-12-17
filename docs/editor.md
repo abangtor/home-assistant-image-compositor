@@ -551,7 +551,8 @@ create a concrete JSON object or use the source editor instead.
 The journal is bounded to **256 operations / 256 KiB**, JSON depth **40** and
 **100000 visited values**, with full normal 128-node/depth/source/timeline budgets
 validated after every operation. There is no automatic compaction into YAML.
-Reset restores source structure; long-term journal compaction/export is not added.
+Reset restores source structure. In-place journal compaction is not added;
+Download scene YAML can export the effective scene into a separate file.
 Changing `scene_file` ignores the old binding; disabling the editor retains its
 operations. Malformed or missing-target journals fail rather than silently
 selecting another object. Use Reset all structural edits to recover, then rebuild
@@ -604,3 +605,83 @@ including component-expanded IDs whose textual prefix names their old parent.
 This is not a promise of pixel-perfect preserved placement after a group change.
 Review the first-frame preview before saving; Undo draft operation can revert an
 accepted move before Save objects. Saved moves follow normal journal reset rules.
+
+
+## Download the effective scene
+
+**Download scene YAML** creates a browser download of the saved scene as ordinary
+safe YAML. It is a read-only export, not Save YAML or a storage backup, and it does
+not reset/compact the journal, change helper settings or rewrite any source files.
+
+The document contains, in normal rendering order:
+
+1. The current main scene, with include/merge results and reusable component
+   instances expanded into concrete definitions (including normal schema defaults).
+2. Saved structural operations replayed, including add/delete/reorder/reparent.
+3. Saved property patches for matching object IDs.
+4. Saved numeric positions for eligible static roots, including currently hidden
+   roots. Unknown IDs, nested numeric positions, templated positions and moving
+   positions follow normal applicability rules and are not forced into the export.
+
+**Jinja is not rendered**: expressions, variable declaration order, conditions,
+animation tracks, picture sequences and SVG element definitions remain editable
+and state-driven. This is not a frame/state snapshot. Comments, formatting,
+include boundaries, library definitions and component parameter declarations are
+not retained; instances are independent expanded definitions in the new file.
+
+The toolbar reports applied/ignored counts for valid scene-bound property/position
+overrides and the number of replayed structural operations. Inactive scene bindings
+and malformed override groups are ignored according to normal helper behavior;
+this export is not a recovery copy of those entries. Inspect **Saved overrides**
+and the stored structural journal separately when diagnosing storage.
+
+If any editor draft is unsaved, export asks whether to download **saved changes
+only**. Accepting does not save, discard or include those drafts. Save each mode
+first if you want its changes included. Downloads are disabled during active
+canvas gestures/previews and pending operations. A failed export retains drafts
+and does not retry automatically.
+
+### Using an exported file
+
+- Save it **beside the original main scene**, under a new name, to keep relative
+  artwork/font paths working. References are unchanged, even if their definitions
+  originally came from an included file. `/local/` references retain HA's normal
+  `/config/www/` meaning. This is not an asset bundle or a portable ZIP.
+- Create a **new helper with no old editor overrides** pointing at the new file.
+  Do not copy the old structural/property/position settings: applying them twice
+  can duplicate objects, reference deleted IDs, or overwrite exported values.
+- Configure output entities, formats, resolutions, availability and encoding in
+  the new helper as needed. These HA settings, cached frames and diagnostic
+  attributes are not part of scene YAML and are not exported.
+- Review the new helper before changing dashboards. The old helper and all its
+  source files and saved changes remain untouched.
+
+Treat the download as private: literal scene variables, templates, entity IDs and
+other source values are retained, not scrubbed. Only intentionally share it after
+reviewing its contents. Protected file checks do not redact secrets pasted directly
+into ordinary scene YAML.
+
+### Validation and limits
+
+Admin/editor-enabled/loaded-entry guards and the normal 750 ms preview gate apply.
+A successful *render* is not required when the loaded schema is valid; exports do
+not evaluate current states, open assets or compose pixels. Source must match the
+loaded scene and request revision. Files/settings are checked again after export;
+concurrent changes reject the result. Exact source-graph bytes (including comments)
+are compared across export preparation and the final check. State changes alone
+do not invalidate an expression-preserving export.
+
+Protected source-editor files (`secrets.yaml`, hidden paths, non-YAML documents,
+escaping paths) cannot be flattened through export. Normal include and scene
+limits remain. Export additionally caps expanded traversal at depth 64 / 100000
+visited values and output at **1 MiB UTF-8**, including its explanatory header.
+Shared YAML values are written independently without aliases; cycles, non-finite
+numbers and unsupported objects are rejected. Standard safe scalar values (for
+example quoted numeric strings, timestamps and binary data) retain their types.
+
+The generated text must load as a normal scene with identical values. Native HA
+condition validation and Jinja syntax compilation run on a private copy; this is
+not a promise that every template value or asset will work at runtime. Oversized
+flattened scenes can fail even when their multi-file source fits include budgets;
+keep using the source files rather than truncating an export. Local download blobs
+are capped at three, released after 60 seconds and on leaving the panel.

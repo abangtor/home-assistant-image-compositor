@@ -710,3 +710,21 @@ compensation: property overrides persist by ID, root numeric rules stay root-onl
 Tree drops use internal current-tree IDs, actual hierarchy rather than ID-prefix
 guesses, and share manual-control confirmation/preview/save paths. Drag/drop is
 active only in structural mode; root target/manual controls provide alternatives.
+
+
+### Read-only effective-scene export
+
+Re-read with SourceReader restrictions, replay the saved scene-bound structure
+journal, apply property patches then eligible numeric root positions on raw data.
+Do not export coordinator.scene (native conditions are compiled), current template
+results, helper settings, caches or private editor metadata. Literal source
+values are not redacted; downloads are private admin data. Raw Jinja/types/order
+remain. Check source fingerprint against the loaded scene, expected revision
+against settings, and exact graph-byte digest again after private HA compilation.
+State freshness is intentionally irrelevant: no entity values are evaluated.
+Serialize with a local SafeDumper subclass (no aliases), bounded UTF-8 stream,
+64/100000 traversal/cycle/finite/type guards and normal schema round-trip equality.
+Do not auto-reset or compact overrides; export is a download, not persistence.
+New helper/same-main-directory guidance avoids duplicate journal application and
+broken relative assets. UI guards drafts with explicit saved-only confirmation,
+rejects superseded/disconnected responses and bounds/revokes local Blob URLs.

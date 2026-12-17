@@ -4,6 +4,7 @@ import asyncio
 import json
 from base64 import b64encode
 from copy import deepcopy
+from functools import partial
 from pathlib import Path
 
 import voluptuous as vol
@@ -36,6 +37,7 @@ from .override_editor import inspect_overrides, remove_overrides, settings_revis
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
 from .scene import scene_path, walk_layers
+from .scene_export import prepare_export
 from .source_editor import (
     prepare_source_preview,
     read_sources,
@@ -185,6 +187,7 @@ async def handle_editor(hass, msg):
         "save_properties",
         "preview_structure",
         "save_structure",
+        "export_scene",
     ):
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
@@ -347,6 +350,8 @@ async def handle_scene(hass, entry, c, msg):
         ):
             raise HomeAssistantError("Scene/settings changed; refresh before editing")
         stale = fresh != c.scene["_editor_source_revision"]
+        if msg["action"] == "export_scene":
+            return await handle_export(hass, entry, c, msg, stale, fresh)
         registry = er.async_get(hass)
         entity_id = None
         for domain in ("image", "camera"):
@@ -540,6 +545,44 @@ async def handle_scene(hass, entry, c, msg):
                 if k in definitions and editable(definitions[k])
             },
         }
+
+
+async def handle_export(hass, entry, c, msg, stale, fresh):
+    """Export raw saved definitions, never live state values or unsaved drafts."""
+    from .coordinator import async_compile_scene
+
+    expected = msg.get("expected_revision")
+    if stale or expected != revision(entry, c):
+        raise HomeAssistantError("Source/settings changed; refresh before exporting")
+    scene, result = await hass.async_add_executor_job(
+        prepare_export,
+        c.root,
+        entry.data["scene_file"],
+        stored_operations(entry),
+        property_overrides(entry),
+        overrides(entry),
+    )
+    if result["source_revision"] != fresh:
+        raise HomeAssistantError("Source changed during export; reload YAML")
+    path = await hass.async_add_executor_job(
+        scene_path, c.root, entry.data["scene_file"]
+    )
+    await async_compile_scene(hass, scene, path)
+    current = await hass.async_add_executor_job(
+        partial(read_sources, c.root, entry.data["scene_file"], locations=False)
+    )
+    if (
+        entry.runtime_data is not c
+        or c._stopped
+        or entry.state is not ConfigEntryState.LOADED
+        or not entry.options.get(ENABLED)
+        or expected != revision(entry, c)
+        or current["error"]
+        or result["source_digest"] != current["source_revision"]
+    ):
+        raise HomeAssistantError("Source/settings changed during export; refresh")
+    result.pop("source_digest")
+    return result
 
 
 async def resolve_editor_snapshot(hass, entry, candidate, path, layouts):
@@ -838,6 +881,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "reset_structure",
                 "preview_structure",
                 "save_structure",
+                "export_scene",
                 "overrides",
                 "remove_overrides",
                 "preview_properties",
@@ -912,7 +956,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.29.0",
+            module_url="/image_compositor/editor.js?v=0.30.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

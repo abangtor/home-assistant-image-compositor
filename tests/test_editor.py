@@ -107,6 +107,7 @@ async def save(hass, e, data, layouts):
         "save_structure",
         "overrides",
         "remove_overrides",
+        "export_scene",
         "save_properties",
     ],
 )
@@ -1748,3 +1749,146 @@ async def test_reparent_renders_in_new_parent_scope_without_source_changes(
         n["id"] for n in e.runtime_data.scene["layers"][-1]["group"]["layers"]
     ]
     assert "id: room" in (tmp_path / "layers.yaml").read_text()
+
+
+async def export_scene(hass, e, data=None, **extra):
+    e.runtime_data._editor_preview_at = 0
+    return await handle_editor(
+        hass,
+        {
+            "action": "export_scene",
+            "entry_id": e.entry_id,
+            "expected_revision": (data or await get(hass, e))["revision"],
+            **extra,
+        },
+    )
+
+
+async def test_effective_export_roundtrip_matches_live_output_without_writes(
+    hass, tmp_path
+):
+    import yaml
+
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass, e, "save_properties", "room", {"fields": {"opacity": 0.5}}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await save(hass, e, await get(hass, e), {"room": {"left": 80, "top": 80}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await structure_request(
+        hass, e, [], {"action": "add", "layer": {"id": "label", "text": "{{ 20 }}"}}
+    )
+    await structure_request(hass, e, result["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    original = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    options, frame, renderer = (
+        deepcopy(dict(e.options)),
+        e.runtime_data.data,
+        e.runtime_data.renderer,
+    )
+    result = await export_scene(hass, e, layouts={"room": {"left": 1, "top": 1}})
+    scene = yaml.safe_load(result["text"])
+    assert float(scene["layers"][0]["layout"]["left"].rstrip("%")) == 80
+    assert scene["layers"][0]["opacity"] == 0.5
+    assert scene["layers"][-1]["text"] == "{{ 20 }}"
+    assert scene["layers"][2]["layout"]["left"] == "{{ 20 }}"
+    assert result["counts"]["structural_operations"] == 1
+    assert dict(e.options) == options and e.runtime_data.data is frame
+    assert e.runtime_data.renderer is renderer
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == original
+    assert "!!python" not in result["text"] and "_editor" not in result["text"]
+    assert (
+        "enable_visual_editor" not in result["text"]
+        and "quality:" not in result["text"]
+    )
+    exported = tmp_path / result["filename"]
+    exported.write_text(result["text"])
+    new = MockConfigEntry(
+        domain=DOMAIN,
+        title="Exported",
+        unique_id=exported.name,
+        data={"name": "Exported", "scene_file": exported.name},
+        options={ENABLED: True, "quality": 85},
+    )
+    new.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(new.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert new.runtime_data.data.content == frame.content
+
+
+async def test_export_does_not_require_successful_current_render(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    e.runtime_data.last_update_success = False
+    e.runtime_data.scene_available = False
+    e.runtime_data.data = None
+    result = await export_scene(hass, e)
+    assert "id: room" in result["text"]
+    assert e.runtime_data.data is None and not e.runtime_data.scene_available
+
+
+async def test_export_rejects_stale_revision_and_source(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await export_scene(hass, e, {"revision": "wrong"})
+    path = tmp_path / "layers.yaml"
+    path.write_text(path.read_text().replace("fill: red", "fill: blue"))
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await export_scene(hass, e, data)
+
+
+async def test_export_detects_comment_only_source_race(hass, tmp_path):
+    from custom_components.image_compositor.scene_export import prepare_export
+
+    e = await entry(hass, tmp_path)
+
+    def changed(*args):
+        result = prepare_export(*args)
+        path = tmp_path / "layers.yaml"
+        path.write_text(path.read_text() + "# concurrent file edit\n")
+        return result
+
+    with patch(
+        "custom_components.image_compositor.editor.prepare_export", side_effect=changed
+    ):
+        with pytest.raises(HomeAssistantError, match="changed during export"):
+            await export_scene(hass, e)
+    assert not e.runtime_data._editor_preview_busy
+
+
+async def test_export_detects_settings_race_but_not_entity_changes(hass, tmp_path):
+    from custom_components.image_compositor.coordinator import async_compile_scene
+
+    e = await entry(hass, tmp_path)
+
+    async def entity_changed(*args):
+        result = await async_compile_scene(*args)
+        e.runtime_data._state_revision += 1
+        return result
+
+    with patch(
+        "custom_components.image_compositor.coordinator.async_compile_scene",
+        side_effect=entity_changed,
+    ):
+        result = await export_scene(hass, e)
+        assert "{{ 20 }}" in result["text"]
+
+    async def settings_changed(*args):
+        result = await async_compile_scene(*args)
+        hass.config_entries.async_update_entry(e, options={**e.options, "quality": 80})
+        return result
+
+    with patch(
+        "custom_components.image_compositor.coordinator.async_compile_scene",
+        side_effect=settings_changed,
+    ):
+        with pytest.raises(HomeAssistantError, match="changed during export"):
+            await export_scene(hass, e)
+
+
+async def test_export_shares_preview_rate_gate(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    e.runtime_data._editor_preview_busy = True
+    with pytest.raises(HomeAssistantError, match="busy"):
+        await export_scene(hass, e)
