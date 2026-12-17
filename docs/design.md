@@ -779,3 +779,7 @@ Keep the file fd open during partial-write cleanup identity comparison to preven
 inode recycling; unlink only this created inode. Confirmation cannot promise a
 whole HA-entry/filesystem transaction; document residual files and existing-mode
 recovery. Other helpers/source/include files and existing reconfiguration untouched.
+
+HA translation error strings reject HTML-like `<name>` placeholders. Use concrete
+filename examples in errors; the regression test checks error text and English
+translation parity before hassfest CI.

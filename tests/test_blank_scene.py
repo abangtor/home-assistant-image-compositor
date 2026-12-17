@@ -1,6 +1,9 @@
 """No overwrite, no symlink following and no writes before explicit confirmation."""
 
+import json
+import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -121,3 +124,12 @@ def test_partial_write_failure_cleans_only_own_file(tmp_path):
                 tmp_path, "image_compositor/new.yaml", blank_scene(1, 1, "#00000000")
             )
     assert not (tmp_path / "image_compositor/new.yaml").exists()
+
+
+def test_flow_error_translations_do_not_contain_html_like_placeholders():
+    component = Path(__file__).parents[1] / "custom_components/image_compositor"
+    strings = json.loads((component / "strings.json").read_text())
+    translated = json.loads((component / "translations/en.json").read_text())
+    assert strings == translated
+    for value in strings["config"]["error"].values():
+        assert not re.search(r"</?[A-Za-z][^>]*>", value), value
