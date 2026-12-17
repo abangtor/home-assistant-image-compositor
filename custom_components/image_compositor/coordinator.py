@@ -48,6 +48,7 @@ from .outputs import selected_outputs
 from .render_cache import fingerprint
 from .renderer import RenderedFrame, SceneRenderer
 from .scene import scene_path, walk_layers
+from .structure_editor import apply_structure, stored_operations
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -266,6 +267,9 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             load_with_revision, self.root, name
         )
         path = await self.hass.async_add_executor_job(scene_path, self.root, name)
+        scene = await self.hass.async_add_executor_job(
+            apply_structure, scene, stored_operations(self.entry)
+        )
         definitions = {layer["id"]: layer for layer in scene["layers"]}
         scene = apply_properties(scene, property_overrides(self.entry))
         effective = deepcopy(scene) if self.entry.options.get(ENABLED) else None

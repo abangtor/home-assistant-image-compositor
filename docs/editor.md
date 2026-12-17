@@ -453,8 +453,8 @@ The normal layer schema rejects unknown/incompatible fields and conflicting
 content types. Non-group content conversion can explicitly unset its old content
 and associated style then add the new type. **IDs, whole-group deletion/conversion,
 `group.layers`, template/library declarations and scene-wide settings remain
-YAML-only**. Group width/height can change without rewriting children. Adding,
-deleting, duplicating, reparenting and reordering objects are separate future work.
+YAML-only**. Group width/height can change without rewriting children. Adding, deleting, duplicating and sibling reordering use the separate Edit objects
+mode; reparenting remains unsupported.
 
 Nested/template child patches are instance-specific by the actual expanded ID.
 They do not rewrite a shared component definition or affect another instance.
@@ -514,4 +514,55 @@ Save/undo numeric drafts before transforming. Existing saved numeric anchors are
 transported into the property draft so a style/size save does not move the object
 when its numeric override is removed. Switching away from a dirty property draft
 retains discard protection. Tiny/edge objects may be easier to edit using the
-inspector/zoom. Structural object operations remain separate future work.
+inspector/zoom. Structural operations are available separately through Edit objects.
+
+
+## Add, duplicate, delete and reorder objects
+
+Open **Edit objects** after saving/discarding other drafts and closing YAML or the
+override manager. The tree remains selectable, with a first-frame structural
+preview; property/canvas editing is locked until you Save/Close this mode. This
+mode stores a **scene-bound structural journal** in HA helper options, not YAML.
+A minimal valid YAML scene/canvas is still required; this is not fileless setup.
+
+| Control | Behavior |
+| --- | --- |
+| Add object / New layer (JSON) | Concrete layer mapping with unique ID and one normal content type. Groups may include concrete child layers. Strict JSON, Jinja quoted in strings; normal layer schema applies. No `!include`, `!param` or template-instance declarations in this field. |
+| Parent / Before sibling | Blank parent = scene root, otherwise an existing group ID. Blank before = append (drawn later/above earlier siblings). Before must identify an existing sibling in that target group. |
+| Preview add | Apply this input to the draft journal and privately render it. Unsubmitted new-object text is not included in Save objects; closing/discarding prompts for that text. |
+| Duplicate selected / Duplicate ID | Snapshot current expanded definition, including saved property/numeric overrides. Descendant IDs remap under new prefix; collisions/oversized IDs rejected. The concrete copy is independent of later original-definition/property edits. Entity references and inherited/quoted Jinja still work normally, not frozen pixel/state snapshots. |
+| Delete selected | Confirmation previews removal of that object and all descendants. Source remains intact; Save objects persists the deletion override. |
+| Move earlier/later | Reorder among current siblings, without changing coordinates or variable scope. No reparenting or drag/drop in this version. |
+| Undo draft operation | Remove the last operation added since opening this mode, then revalidate/render. Saved operations are not undone individually here. |
+| Preview objects | Resample the current structural draft against current states without adding an operation or saving. |
+| Save objects | Confirm the complete previewed journal, rerun schema/conditions/Jinja/current-state/private render and revision checks, then save and reload this helper. No YAML/include/backup files rewritten. |
+| Reset all structural edits | Confirm removal of all saved structural operations and current draft. Added/copied objects disappear, source deletions/reorders revert. Separate property/numeric overrides remain; reused IDs may pick those up. Works even when replay/scene loading failed. |
+| Close object editing | Discard confirmation for applied drafts/unsubmitted new-object text, restore normal editor. No automatic save. |
+
+Replay order is **expanded source → structural journal → property overrides →
+numeric root positions → normal template/render pipeline**. Original source
+remains live: untouched fields can inherit subsequent YAML/include/shared-template
+edits. A duplicate is an explicit expanded-definition snapshot, not a reusable
+shared-template instance. Existing copied entity references are not renamed.
+JSON-incompatible YAML values (e.g. typed dates) cannot be snapshotted automatically;
+create a concrete JSON object or use the source editor instead.
+
+The journal is bounded to **256 operations / 256 KiB**, JSON depth **40** and
+**100000 visited values**, with full normal 128-node/depth/source/timeline budgets
+validated after every operation. There is no automatic compaction into YAML.
+Reset restores source structure; long-term journal compaction/export is not added.
+Changing `scene_file` ignores the old binding; disabling the editor retains its
+operations. Malformed or missing-target journals fail rather than silently
+selecting another object. Use Reset all structural edits to recover, then rebuild
+the desired changes. Raw YAML validation can succeed even if a stored structural
+journal no longer matches renamed/removed source IDs.
+
+Missing objects' property/position patches are not automatically deleted. Inspect
+Saved overrides to remove them if needed. Editor-created IDs have no literal YAML
+location; Find in YAML may offer only an enclosing source or no occurrence.
+Definitions shown before property overrides can originate in source **or** this
+journal. All APIs remain admin-only/editor-enabled, use source/settings CAS and
+state/dependency freshness checks, normal safe asset/SVG loading and bounded
+private first-frame rendering. Preview errors retain the existing draft; requests
+share the normal 750 ms preview gate and are never blindly retried. Diagnostics
+exclude journal content, private definitions and ID/path bindings.

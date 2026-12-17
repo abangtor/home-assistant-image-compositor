@@ -1537,3 +1537,86 @@ test("canvas selection is reverse draw-order bounds based and dynamic/nested han
   p.selectLayer("root.child");
   assert.equal(p.el("stage").querySelector(".selection-box"), null);
 });
+
+function structuralHandler(msg, data) {
+  if (msg.action === "structure")
+    return { operations: [], settings_revision: "settings-one", problem: null };
+  if (msg.action === "reset_structure" || msg.action === "save_structure")
+    return { saved: true };
+  if (msg.action === "preview_structure")
+    return {
+      operations: [
+        ...msg.structure_operations,
+        ...(msg.structure_edit ? [msg.structure_edit] : []),
+      ],
+      png: "AA==",
+      object_tree: [
+        { id: "root", kind: "text", root_id: "root", children: [] },
+        { id: "added", kind: "text", root_id: "added", children: [] },
+      ],
+      selected_id: "added",
+    };
+  return sourceHandler(msg, data);
+}
+test("structural edits preview before confirmed save, and source/other drafts stay separate", async () => {
+  const { p, calls } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  await p.structureRequest({
+    action: "add",
+    layer: { id: "added", text: "Added" },
+  });
+  assert.ok(p.structureDirty);
+  assert.equal(p.selected, "added");
+  assert.equal(p.model.layers[0].editable, false);
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+  globalThis.confirm = () => false;
+  await p.structureRequest(null, true);
+  assert.ok(p.structureDirty);
+  globalThis.confirm = () => true;
+  await p.structureRequest(null, true);
+  const req = calls.find((c) => c.action === "save_structure");
+  assert.equal(req.expected_revision, "one");
+  assert.equal(req.structure_operations.length, 1);
+  assert.equal(p.structureMode, false);
+  assert.equal(p.structureDirty, false);
+});
+test("structural preview failure retains journal, and close/reset require confirmation", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "preview_structure"
+      ? Promise.reject(new Error("Missing target"))
+      : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  await p.structureRequest({ action: "delete", id: "root" });
+  assert.match(p.el("structure-status").textContent, /Missing target/);
+  assert.deepEqual(p.structureJournal, []);
+  p.el("structure-layer").value = "unfinished";
+  p.el("structure-layer").dispatchEvent(new Event("input"));
+  assert.ok(p.unsaved());
+  globalThis.confirm = () => false;
+  p.closeStructure();
+  assert.equal(p.structureMode, true);
+  await p.resetStructure();
+  assert.equal(calls.filter((c) => c.action === "reset_structure").length, 0);
+  globalThis.confirm = () => true;
+  await p.resetStructure();
+  assert.equal(
+    calls.find((c) => c.action === "reset_structure").settings_revision,
+    "settings-one",
+  );
+  assert.equal(p.structureMode, false);
+});
+test("structural sibling reordering is explicit, bounded and does not reparent", async () => {
+  const { p, calls } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  p.selected = "dynamic";
+  p.structureMove(-1);
+  await tick();
+  const req = calls.find((c) => c.action === "preview_structure");
+  assert.deepEqual(req.structure_edit, {
+    action: "move",
+    id: "dynamic",
+    before: "root",
+  });
+  assert.equal(req.structure_edit.parent, undefined);
+});

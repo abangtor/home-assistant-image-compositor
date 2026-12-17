@@ -24,6 +24,7 @@ from .layout_editor import (
     apply_properties,
     editable,
     layer_fields,
+    load_with_revision,
     overrides,
     percent,
     property_overrides,
@@ -40,6 +41,13 @@ from .source_editor import (
     read_sources,
     validate_source,
     write_source,
+)
+from .structure_editor import (
+    STRUCTURE,
+    apply_structure,
+    duplicate_operation,
+    operations,
+    stored_operations,
 )
 
 PANEL = "image-compositor-editor"
@@ -61,6 +69,35 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] in ("structure", "reset_structure"):
+        async with c._lock:
+            if (
+                entry.runtime_data is not c
+                or c._stopped
+                or entry.state is not ConfigEntryState.LOADED
+                or not entry.options.get(ENABLED)
+            ):
+                raise HomeAssistantError("Scene changed; refresh")
+            if msg["action"] == "reset_structure":
+                if msg.get("settings_revision") != settings_revision(entry):
+                    raise HomeAssistantError(
+                        "Settings changed; reopen structural editing"
+                    )
+                options = dict(entry.options)
+                options.pop(STRUCTURE, None)
+                hass.config_entries.async_update_entry(entry, options=options)
+                return {"saved": True}
+            try:
+                journal = stored_operations(entry)
+                problem = None
+            except (ValueError, vol.Invalid) as err:
+                journal = []
+                problem = str(err)
+            return {
+                "operations": journal,
+                "settings_revision": settings_revision(entry),
+                "problem": problem,
+            }
     if msg["action"] in ("overrides", "remove_overrides"):
         async with c._lock:
             if (
@@ -142,7 +179,13 @@ async def handle_editor(hass, msg):
             c.reload_scene = True
             hass.async_create_task(c.async_request_refresh())
             return result
-    if msg["action"] in ("preview", "preview_properties", "save_properties"):
+    if msg["action"] in (
+        "preview",
+        "preview_properties",
+        "save_properties",
+        "preview_structure",
+        "save_structure",
+    ):
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
             c, "_editor_preview_at", 0
@@ -329,6 +372,8 @@ async def handle_scene(hass, entry, c, msg):
             and c.editor_layout_revision == fingerprint(overrides(entry))
         )
         definitions = {layer["id"]: layer for layer in c.scene["layers"]}
+        if msg["action"] in ("preview_structure", "save_structure"):
+            return await handle_structure(hass, entry, c, msg, stale, fresh)
         if msg["action"] in ("preview_properties", "save_properties"):
             return await handle_properties(hass, entry, c, msg, stale, fresh)
         if msg["action"] in ("save", "preview"):
@@ -555,6 +600,10 @@ async def handle_source_preview(hass, entry, c, msg):
         use_overrides = msg.get("apply_saved_overrides", True)
         properties = property_overrides(entry) if use_overrides else {}
         layouts = overrides(entry) if use_overrides else {}
+        if use_overrides:
+            candidate = await hass.async_add_executor_job(
+                apply_structure, candidate, stored_operations(entry)
+            )
         candidate = apply_properties(candidate, properties)
         snapshot, dependencies = await resolve_editor_snapshot(
             hass, entry, candidate, path, layouts
@@ -682,6 +731,96 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
     return result
 
 
+async def handle_structure(hass, entry, c, msg, stale, fresh):
+    if stale or msg.get("expected_revision") != revision(entry, c):
+        raise HomeAssistantError("Source/settings changed; refresh structural editor")
+    if "structure_operations" not in msg:
+        raise ValueError("Explicit structural journal required")
+    journal = operations(msg["structure_operations"])
+    base = await hass.async_add_executor_job(
+        load_with_revision, c.root, entry.data["scene_file"]
+    )
+    if base["_editor_source_revision"] != fresh:
+        raise HomeAssistantError("Source changed")
+    edit = msg.get("structure_edit")
+    if edit:
+        if edit.get("action") == "duplicate":
+            edit = vol.Schema(
+                {
+                    vol.Required("action"): vol.In(["duplicate"]),
+                    vol.Required("id"): str,
+                    vol.Required("new_id"): str,
+                }
+            )(edit)
+            draft = await hass.async_add_executor_job(apply_structure, base, journal)
+            draft = apply_properties(draft, property_overrides(entry))
+            apply_positions(
+                overrides(entry), draft["layers"], draft["layers"], draft["canvas"]
+            )
+            edit = duplicate_operation(draft, edit.get("id"), edit.get("new_id"))
+        journal = operations([*journal, edit])
+    draft = await hass.async_add_executor_job(apply_structure, base, journal)
+    effective = apply_properties(draft, property_overrides(entry))
+    tree = scene_object_tree(effective["layers"])
+
+    def compact(nodes):
+        for node in nodes:
+            node.pop("properties", None)
+            compact(node["children"])
+
+    compact(tree)
+    path = await hass.async_add_executor_job(
+        scene_path, c.root, entry.data["scene_file"]
+    )
+    snapshot, deps = await resolve_editor_snapshot(
+        hass, entry, effective, path, dict(overrides(entry))
+    )
+    before = dependency_revision(hass, deps)
+    result = await hass.async_add_executor_job(
+        render_preview,
+        c.root,
+        entry.data["scene_file"],
+        snapshot,
+        {n["id"]: n for n in snapshot["layers"]},
+        {},
+    )
+    after = await hass.async_add_executor_job(
+        read_revision, c.root, entry.data["scene_file"]
+    )
+    if (
+        entry.runtime_data is not c
+        or c._stopped
+        or not entry.options.get(ENABLED)
+        or entry.state is not ConfigEntryState.LOADED
+        or msg["expected_revision"] != revision(entry, c)
+        or after != fresh
+        or before != dependency_revision(hass, deps)
+    ):
+        raise HomeAssistantError(
+            "Source/state/settings changed during structural preview"
+        )
+    if msg["action"] == "save_structure":
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **entry.options,
+                STRUCTURE: {
+                    "scene_file": entry.data["scene_file"],
+                    "operations": journal,
+                },
+            },
+        )
+        return {"saved": True}
+    return {
+        **result,
+        "operations": journal,
+        "object_tree": tree,
+        "selected_id": edit.get("layer", {}).get("id")
+        if edit and edit["action"] == "add"
+        else None,
+    }
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "image_compositor/editor",
@@ -695,6 +834,10 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
                 "validate_source",
                 "save_source",
                 "preview_source",
+                "structure",
+                "reset_structure",
+                "preview_structure",
+                "save_structure",
                 "overrides",
                 "remove_overrides",
                 "preview_properties",
@@ -702,6 +845,8 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
             ]
         ),
         vol.Optional("entry_id"): str,
+        vol.Optional("structure_operations"): operations,
+        vol.Optional("structure_edit"): dict,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
         vol.Optional("layouts"): dict,
@@ -767,7 +912,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.27.0",
+            module_url="/image_compositor/editor.js?v=0.28.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

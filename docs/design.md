@@ -682,3 +682,20 @@ Gestures create existing property drafts only, preserving stored numeric anchors
 when that style save removes its numeric override. Pointer cancellation restores
 the prior canonical patch/dirty state. Stage pointer capture survives replacement
 of overlay DOM. Manual Preview/Save retain normal source/state/resource guards.
+
+
+### Structural journal
+
+`editor_structure` replays concrete add/delete/sibling-move operations on a private
+expanded source copy before property patches; original source fingerprint is
+retained. Full scene validation runs after every operation. Missing targets,
+wrong parents/siblings and ID collisions never silently fall back. Duplicate is
+canonicalized to an add snapshot including current property/numeric overrides,
+then remaps descendant identities. No compiled native HA Template objects enter
+storage. Journal JSON and scene budgets are separate and both enforced.
+
+Preview/save source/settings/state guards match other editor operations, under
+the same lock/rate gate. Reset requires settings CAS only and works without valid
+replay. Structural preview trees omit variable payloads; raw journal is private
+admin data and excluded from diagnostics. Source-only YAML previews ignore the
+journal; effective YAML previews replay it. No source serialization or compaction.

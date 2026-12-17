@@ -101,6 +101,10 @@ async def save(hass, e, data, layouts):
         "save_source",
         "preview_properties",
         "preview_source",
+        "structure",
+        "reset_structure",
+        "preview_structure",
+        "save_structure",
         "overrides",
         "remove_overrides",
         "save_properties",
@@ -1553,3 +1557,136 @@ async def test_reduced_grid_measurements_cannot_enable_transform_handles(
     room = (await get(hass, e))["layers"][0]
     assert room["geometry"] and not room["geometry"]["native"]
     assert not room["transform_editable"]
+
+
+async def structure_request(hass, e, journal, edit=None, save=False):
+    e.runtime_data._editor_preview_at = 0
+    model = await get(hass, e)
+    return await handle_editor(
+        hass,
+        {
+            "action": "save_structure" if save else "preview_structure",
+            "entry_id": e.entry_id,
+            "expected_revision": model["revision"],
+            "structure_operations": journal,
+            **({"structure_edit": edit} if edit else {}),
+        },
+    )
+
+
+async def test_structural_preview_save_reload_and_unchanged_yaml(hass, tmp_path):
+    from custom_components.image_compositor.structure_editor import STRUCTURE
+
+    e = await entry(hass, tmp_path)
+    files = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    before = e.runtime_data.data
+    options = deepcopy(dict(e.options))
+    result = await structure_request(
+        hass,
+        e,
+        [],
+        {"action": "add", "layer": {"id": "new", "text": "Added"}, "parent": "group"},
+    )
+    assert result["object_tree"][-1]["children"][-1]["id"] == "new"
+    assert e.runtime_data.data is before and dict(e.options) == options
+    await structure_request(hass, e, result["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[STRUCTURE]["operations"] == result["operations"]
+    assert e.runtime_data.scene["layers"][-1]["group"]["layers"][-1]["text"] == "Added"
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+    assert not list(tmp_path.glob(".*.bak"))
+
+
+async def test_duplicate_captures_properties_and_numeric_position(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "room",
+        {"fields": {"shape_style": {"fill": "blue"}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await save(hass, e, await get(hass, e), {"room": {"left": 70, "top": 60}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await structure_request(
+        hass, e, [], {"action": "duplicate", "id": "room", "new_id": "room_copy"}
+    )
+    clone = result["operations"][0]["layer"]
+    assert (
+        clone["shape_style"]["fill"] == "blue"
+        and float(clone["layout"]["left"][:-1]) == 70
+    )
+    assert result["operations"][0]["action"] == "add"
+
+
+async def test_missing_journal_target_can_reset_without_valid_scene(hass, tmp_path):
+    from custom_components.image_compositor.structure_editor import STRUCTURE
+
+    e = await entry(hass, tmp_path)
+    hass.config_entries.async_update_entry(
+        e,
+        options={
+            **e.options,
+            STRUCTURE: {
+                "scene_file": "s.yaml",
+                "operations": [{"action": "delete", "id": "missing"}],
+            },
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not e.runtime_data.last_update_success
+    info = await handle_editor(hass, {"action": "structure", "entry_id": e.entry_id})
+    with pytest.raises(HomeAssistantError, match="Settings changed"):
+        await handle_editor(
+            hass,
+            {
+                "action": "reset_structure",
+                "entry_id": e.entry_id,
+                "settings_revision": "old",
+            },
+        )
+    await handle_editor(
+        hass,
+        {
+            "action": "reset_structure",
+            "entry_id": e.entry_id,
+            "settings_revision": info["settings_revision"],
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.last_update_success and STRUCTURE not in e.options
+
+
+async def test_structure_stale_settings_invalid_ops_and_diagnostics(hass, tmp_path):
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    e = await entry(hass, tmp_path)
+    with pytest.raises((ValueError, vol.Invalid)):
+        await structure_request(
+            hass, e, [], {"action": "add", "layer": {"id": "room", "text": "duplicate"}}
+        )
+    e.runtime_data._editor_preview_at = 0
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(
+            hass,
+            {
+                "action": "save_structure",
+                "entry_id": e.entry_id,
+                "expected_revision": "old",
+                "structure_operations": [],
+            },
+        )
+    result = await structure_request(
+        hass,
+        e,
+        [],
+        {"action": "add", "layer": {"id": "private", "text": "Private journal text"}},
+    )
+    await structure_request(hass, e, result["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "Private journal text" not in str(
+        await async_get_config_entry_diagnostics(hass, e)
+    )

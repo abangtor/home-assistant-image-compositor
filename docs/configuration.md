@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.27.0**.
+This reference describes **all integration-owned configuration fields in 0.28.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -157,6 +157,13 @@ scene-bound helper overrides; it does not write YAML.
 | `editor_properties.layers.<id>.fields` | Empty partial mapping by default | Any supported layer fields except `id`, `template`, `parameters` or child-list structure. Nested maps merge; lists/scalars replace. `group` accepts width/height only. Whole patched scene is schema/runtime validated. |
 | `editor_properties.layers.<id>.unset` | Empty list by default | At most 64 key-path lists, each 1–8 string keys; remove mapping fields **before** merge. Example `[["shape_style", "fill"]]`. No IDs, whole group or `group.layers` removal. Lists edited as whole field values, not indexed paths. |
 | Canvas selection / transform handles | Browser interaction; no new HA/YAML option | Measured root raster bounds; topmost rectangular hit test. Static/native-grid roots only for handles, never silently replace Jinja/tracks. Proportional pixel width and clockwise rotation become property drafts; Shift 10 px / 15°, Escape/pointer cancel restores prior draft. Explicit Preview/Save; see [canvas guide](editor.md#canvas-selection-resize-and-rotation). |
+| `editor_structure` | Internal scene-bound optional mapping | Saved by Edit objects, not scene YAML. Contains `scene_file` and `operations`; different scene binding is ignored. Excluded from diagnostics. |
+| `editor_structure.operations` | Empty list; ≤256 operations, ≤256 KiB JSON | Sequential concrete `add`, subtree `delete`, sibling `move`. JSON finite values, depth ≤40 / ≤100000 visited values. Full normal scene limits apply after every operation; missing targets fail loudly, never silently skip. |
+| Edit objects / Preview add | Explicit browser mode | Add concrete layer JSON; blank parent means root, otherwise existing group ID. Optional before-sibling ID. Preview, not autosave; template references/library declarations still use YAML. |
+| Duplicate selected | Explicit preview action | New root ID required. Snapshot the source-expanded definition with saved properties/numeric position; remap descendant IDs. Concrete independent copy; external entity references/Jinja remain shared references. JSON-incompatible definitions require manual creation. |
+| Delete / Move earlier/later | Explicit draft actions | Delete selected subtree; reorder within current siblings only. No cross-parent reparent or drag/drop. Property/position entries for removed IDs remain separately stored/ignored. |
+| Save objects / Undo draft operation | Confirmation / browser draft action | Save whole journal after validation/render and revision checks. Undo removes only operations added in this open editing session, not previously saved history. No file writes. |
+| Reset all structural edits | Explicit confirmed action | Remove entire structural option and draft, restoring source structure plus remaining property/numeric overrides. Available even with invalid scene/journal; settings revision required. Added copies disappear. No local undo of reset. |
 | Common appearance controls | Current source/override values | Width (pixels/%/auto/Jinja), anchor, opacity, rotation, hue, saturation and blend mode. Only changed fields enter the override patch; normal schema/enums/runtime ranges still apply. |
 | Content/style, condition, animation editors | Current expanded object values | Strict JSON with HA syntax highlighting; Jinja stays in JSON strings. Block diffs preserve untouched mapping values; deletions create explicit unsets. Root animation timeline, libraries, IDs, child creation/reorder and scene settings remain in Edit all YAML. |
 | Full override patch | Stored patch; `{}` if absent | Native JSON editor for legacy keys/fields/unsets. Synchronizes quick controls; malformed drafts remain unsaved. 64 KiB/object, nesting ≤16, ≤10000 visited JSON values; finite numbers only. |

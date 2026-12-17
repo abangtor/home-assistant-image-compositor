@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.28.0 — Non-destructive object structure editing
+
+- Add concrete objects at root/inside groups, duplicate independent expanded
+  definitions with saved appearance/position, delete subtrees and reorder siblings.
+- Explicit first-frame preview, draft-operation undo and confirmed Save objects;
+  bounded scene-bound journal replays before ordinary property overrides.
+- Source/includes/shared templates remain untouched. Reset structural edits works
+  without a valid scene; stale source/settings/state reject writes.
+- Full schema/resource/condition/Jinja/render validation and diagnostic redaction.
+- Cross-parent reparenting and tree drag/drop remain unsupported; use sibling
+  controls and concrete JSON for new objects.
+
 ## 0.27.0 — Measured canvas selection and static transform handles
 
 - Select roots using renderer-measured raster bounds; topmost rectangle wins.

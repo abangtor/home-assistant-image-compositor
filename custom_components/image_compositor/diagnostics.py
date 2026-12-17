@@ -3,6 +3,7 @@
 from .entity import animation_attributes
 from .layout_editor import LAYOUT, PROPERTIES, overrides, property_overrides
 from .outputs import selected_outputs
+from .structure_editor import STRUCTURE
 
 
 async def async_get_config_entry_diagnostics(hass, entry):
@@ -12,7 +13,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "options": {
             key: value
             for key, value in entry.options.items()
-            if key not in ("availability_template", LAYOUT, PROPERTIES)
+            if key not in ("availability_template", LAYOUT, PROPERTIES, STRUCTURE)
         },
         "editor_override_count": len(overrides(entry)),
         "editor_property_override_count": len(property_overrides(entry)),
