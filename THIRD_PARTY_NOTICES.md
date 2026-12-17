@@ -26,3 +26,13 @@ the installed integration makes no network requests to resolve or render icons.
   Rust SVG stack (`resvg`/`usvg`/`tiny-skia`) and dependency notices/licenses.
 - Pillow's embedded default text font is used through `ImageFont.load_default`;
   no additional text font asset is copied into this repository.
+
+
+## Home Assistant native editor (runtime and tests)
+
+The integration reuses the code editor supplied by the running Home Assistant
+frontend; it does not bundle a separate editor or copy frontend assets into the
+integration. Browser tests optionally download the official SHA-pinned
+`home-assistant-frontend` 20251203.3 wheel (Apache-2.0 project) into temporary local
+fixtures. These generated assets are not committed or included in HACS installs.
+Source and license: https://github.com/home-assistant/frontend

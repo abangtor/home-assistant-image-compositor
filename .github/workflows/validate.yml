@@ -43,3 +43,9 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Prepare official HA code-editor fixture
+        run: python tests/prepare_native_frontend.py "${RUNNER_TEMP}/image-compositor-ha-frontend"
+      - name: Test native HA editor on desktop and mobile
+        run: npm run test:browser
+        env:
+          NATIVE_HA_FRONTEND_DIR: ${{ runner.temp }}/image-compositor-ha-frontend

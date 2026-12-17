@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0 — Native Home Assistant code editors
+
+- Replace YAML source, Jinja position and JSON-variable textareas with HA's own
+  `ha-code-editor`, including its installed-version highlighting, folding,
+  line numbers, indentation, entity/icon completion, search, native undo/redo,
+  copy/fullscreen toolbar and keyboard behavior. No editor framework bundled.
+- Load through HA's built-in card helpers; pass current HA context, preserve
+  read-only/pending locks and route native Save through existing confirmations.
+- Keep synchronous raw draft text, suppress programmatic change echoes, isolate
+  undo history across files/layers and retain labelled fallback textareas with
+  Retry if the native editor is unavailable. No browser YAML parse/dump.
+- Exercise native and fallback desktop/mobile editing, including the real
+  SHA-pinned official HA frontend bundle in CI; no fixture assets are shipped.
+
 ## 0.21.1 — Dedicated split-screen YAML workspace
 
 - Edit all YAML shows saved-output preview on the left and selected source file

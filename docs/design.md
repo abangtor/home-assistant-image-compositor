@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.21.1. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.22.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -575,3 +575,25 @@ localStorage; no drafts or scene data are stored there. Narrow viewport/containe
 layouts stack, with independent tree-height adjustment. Search retains ancestor
 paths without overwriting expansion state; labels are text nodes. Disconnect and
 pointer cancellation release resize state, observers and window listeners.
+
+
+### Native code-field adapter (0.22.0)
+
+`www/code-field.js` wraps the installed `ha-code-editor` with synchronous raw
+`value`, input, pending/read-only, context and native Save contracts. Load through
+`window.loadCardHelpers()` and the built-in entities card's `getConfigElement()`
+registration chain, or reuse an already registered editor. Production never pins
+frontend chunks or imports a CDN. Pass HA context and native completion/toolbar
+options; retain defaults for version-specific tools.
+
+Do not use `ha-yaml-editor` to parse/dump raw include-aware documents. Programmatic
+native updates are not user input; late mounts are generation-checked. Create a
+new native history when file/layer context changes, and block/revert native edits
+while pending/read-only. Plain textarea fallback remains labelled and retryable.
+Native `editor-save` routes to the same explicit save confirmation, not the
+numeric history handler. The UI never stores source text in localStorage.
+
+Tests use the checksum-pinned official HA 20251203.3 frontend wheel in a local
+browser fixture. Its runtime is bootstrapped without HA startup; original editor
+chunk dependencies and JSON assets are served locally. The wheel and generated
+assets remain test-only and are never packaged into the integration.

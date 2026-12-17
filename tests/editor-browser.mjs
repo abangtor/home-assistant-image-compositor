@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
+import { join, basename } from "node:path";
 import assert from "node:assert/strict";
 const script = await readFile(
   new URL(
@@ -9,27 +10,85 @@ const script = await readFile(
   ),
   "utf8",
 );
+const codeFieldScript = await readFile(
+  new URL(
+    "../custom_components/image_compositor/www/code-field.js",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const nativeRoot = process.env.NATIVE_HA_FRONTEND_DIR;
+let nativeBootstrap;
+if (nativeRoot) {
+  const fixture = JSON.parse(
+    await readFile(join(nativeRoot, "fixture.json"), "utf8"),
+  );
+  const app = await readFile(join(nativeRoot, fixture.app), "utf8");
+  assert.ok(app.includes("u(8412);"));
+  // Test-only bootstrap: retain the official module runtime but skip HA app startup.
+  nativeBootstrap =
+    app.replace("u(8412);", "window.__haWebpack=u;") +
+    `
+await Promise.all(${JSON.stringify(fixture.initial_chunks)}.map(id=>window.__haWebpack.e(id)));await window.__haWebpack(${fixture.module});`;
+}
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Arial;--primary-color:#1976d2}</style><script type="module">
 import '/editor.js';
+${nativeRoot ? `try{await import('/frontend_latest/native-bootstrap.js');}catch(error){window.fixtureError={text:String(error),type:typeof error,name:error?.name,message:error?.message,keys:Object.getOwnPropertyNames(error||{}),eventType:error?.type,target:error?.target?.src||error?.target?.href};console.error('Bootstrap error',JSON.stringify(window.fixtureError));}` : ""}
+${nativeRoot ? `window.loadCardHelpers=async()=>({createCardElement:()=>({constructor:{getConfigElement:()=>import('/frontend_latest/native-bootstrap.js')}})});` : ""}
 const model={entry_id:'a',title:'Living room floorplan',revision:'one',state_revision:1,canvas:{width:1000,height:500},entity_id:'image.mock',ready:true,stale:false,overrides:{},layers:[{id:'room-icon',editable:true,visible:true,left:20,top:30,base_left:20,base_top:30,anchor:'center'},{id:'phone-position',editable:false,visible:true,left:65,top:40,base_left:null,base_top:null,anchor:'center',properties_editable:true,properties:{left:'{{ room_x }}%',top:'{{ room_y }}%',variables:{room_x:65,room_y:40}},source_properties:{left:'{{ room_x }}%',top:'{{ room_y }}%',variables:{room_x:65,room_y:40}}}]};
 model.object_tree=[{id:'room-icon',kind:'group',root_id:'room-icon',children:[{id:'room-icon.label',kind:'text',nested:true,root_id:'room-icon',properties:{left:'50%',top:'50%',variables:{}},children:[]}]},{id:'phone-position',kind:'icon',root_id:'phone-position',children:[]}];
-window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='sources')return{files:{'scene.yaml':window.sourceText},source_revision:'source-one',settings_revision:'settings-one'};if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);window.panel=p;window.ready=p.ready;
+window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one'};if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
 </script>`;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="#e8eef4"/><path d="M30 30H970V470H30ZM350 30V470M650 30V300H970M30 300H350" fill="none" stroke="#526778" stroke-width="12"/><circle cx="200" cy="150" r="35" fill="#1976d2"/><text x="500" y="440" font-size="28">Synthetic layout preview</text></svg>';
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
-  res.setHeader(
-    "Content-Type",
-    path === "/editor.js"
-      ? "text/javascript"
-      : path.startsWith("/api/")
-        ? "image/svg+xml"
-        : "text/html",
-  );
-  res.end(
-    path === "/editor.js" ? script : path.startsWith("/api/") ? svg : html,
-  );
+  try {
+    if (
+      process.env.NATIVE_TEST_DEBUG &&
+      nativeRoot &&
+      !path.endsWith(".js") &&
+      !path.startsWith("/api/") &&
+      path !== "/"
+    )
+      console.error("Native asset requested:", path);
+    let body, type;
+    if (path === "/editor.js") {
+      body = script;
+      type = "text/javascript";
+    } else if (path === "/code-field.js") {
+      body = codeFieldScript;
+      type = "text/javascript";
+    } else if (nativeRoot && path === "/frontend_latest/native-bootstrap.js") {
+      body = nativeBootstrap;
+      type = "text/javascript";
+    } else if (
+      nativeRoot &&
+      path.startsWith("/frontend_latest/") &&
+      path.endsWith(".js")
+    ) {
+      body = await readFile(join(nativeRoot, basename(path)));
+      type = "text/javascript";
+    } else if (
+      nativeRoot &&
+      path.startsWith("/static/") &&
+      path.endsWith(".json")
+    ) {
+      body = await readFile(join(nativeRoot, path.slice(1)));
+      type = "application/json";
+    } else if (path.startsWith("/api/")) {
+      body = svg;
+      type = "image/svg+xml";
+    } else {
+      body = html;
+      type = "text/html";
+    }
+    res.setHeader("Content-Type", type);
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const browser = await chromium.launch({
@@ -50,10 +109,29 @@ try {
     });
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    if (nativeRoot)
+      page.on("console", (msg) => {
+        if (msg.type() === "error")
+          console.error("Native fixture console:", msg.text());
+      });
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      if (nativeRoot) console.error("Native fixture page error:", e.stack);
+    });
     page.on("dialog", (d) => d.accept());
     await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.waitForFunction(() => !!window.ready, {}, { timeout: 60000 });
+    if (nativeRoot) {
+      const error = await page.evaluate(() => window.fixtureError);
+      assert.equal(error, undefined, JSON.stringify(error));
+    }
     await page.evaluate(() => window.ready);
+    if (nativeRoot)
+      await page.waitForFunction(
+        () => !!window.panel.el("property-left").nativeEditor,
+        {},
+        { timeout: 60000 },
+      );
     const stage = page.locator("#stage"),
       marker = page.getByRole("button", {
         name: "Position room-icon",
@@ -110,7 +188,14 @@ try {
       assert.equal(stored.tree, 280);
       assert.equal(stored.properties, 400);
       await page.reload();
+      await page.waitForFunction(() => !!window.ready, {}, { timeout: 60000 });
       await page.evaluate(() => window.ready);
+      if (nativeRoot)
+        await page.waitForFunction(
+          () => !!window.panel.el("property-left").nativeEditor,
+          {},
+          { timeout: 60000 },
+        );
       assert.equal(
         await page
           .getByRole("separator", { name: "Resize object tree", exact: true })
@@ -291,9 +376,14 @@ try {
       path: out + "/" + name + "-inspector.png",
       fullPage: true,
     });
-    await page
-      .getByRole("button", { name: "Save properties", exact: true })
-      .click();
+    if (nativeRoot)
+      await page
+        .getByLabel("Left expression (pixels, % or Jinja)", { exact: true })
+        .press("Control+s");
+    else
+      await page
+        .getByRole("button", { name: "Save properties", exact: true })
+        .click();
     await page.waitForFunction(
       () => !window.panel.pending && !window.panel.propertyDirty,
     );
@@ -348,10 +438,113 @@ try {
       assert.ok(yamlBox.x >= previewBox.x + previewBox.width - 1);
       assert.ok(Math.abs(yamlBox.y - previewBox.y) < 2);
     } else assert.ok(yamlBox.y >= previewBox.y + previewBox.height - 1);
+    if (nativeRoot) {
+      await page.waitForFunction(
+        () => !!window.panel.el("source-text").nativeEditor,
+      );
+      const native = page.locator("#source-text").locator("ha-code-editor");
+      const text = page.getByLabel("YAML source", { exact: true });
+      const nativeBox = await native.boundingBox();
+      assert.ok(
+        nativeBox.height >= viewport.height * 0.5,
+        JSON.stringify(nativeBox),
+      );
+      await text.fill("first file draft");
+      await page
+        .getByLabel("YAML file", { exact: true })
+        .selectOption("fragment.yaml");
+      await page.waitForFunction(
+        () => !!window.panel.el("source-text").nativeEditor,
+      );
+      const fragment = await page.evaluate(
+        () => window.panel.el("source-text").value,
+      );
+      await text.press("Control+z");
+      assert.equal(
+        await page.evaluate(() => window.panel.el("source-text").value),
+        fragment,
+      );
+      await page
+        .getByLabel("YAML file", { exact: true })
+        .selectOption("scene.yaml");
+      await page.waitForFunction(
+        () => !!window.panel.el("source-text").nativeEditor,
+      );
+      await text.fill(
+        "version: 1\ncanvas:\n  width: 100\n  height: 50\nlayers: !include layers.yaml\n# keep this comment\n",
+      );
+      await page.waitForFunction(() => window.panel.sourceDirty);
+      assert.ok(await native.locator(".cm-lineNumbers").count());
+      assert.ok(await native.locator(".cm-content span[class]").count());
+      assert.ok(await native.locator(".cm-foldGutter").count());
+      await native
+        .locator(".cm-foldGutter .cm-gutterElement")
+        .filter({ hasText: "⌄" })
+        .first()
+        .click();
+      assert.ok(await native.locator(".cm-foldPlaceholder").count());
+      await native.locator(".cm-foldPlaceholder").first().click();
+      assert.ok(
+        await native
+          .getByRole("button", { name: "Copy to Clipboard", exact: true })
+          .count(),
+      );
+      await text.press("Control+f");
+      await native
+        .locator(".cm-search input")
+        .first()
+        .waitFor({ state: "visible" });
+      await native.locator(".cm-search input").first().press("Escape");
+      await native
+        .getByRole("button", { name: "Enter fullscreen", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        window.panel
+          .el("source-text")
+          .nativeEditor.classList.contains("fullscreen"),
+      );
+      const fullscreenBox = await native.boundingBox();
+      assert.ok(fullscreenBox.width > viewport.width * 0.85);
+      await native
+        .getByRole("button", { name: "Exit fullscreen", exact: true })
+        .click();
+      await text.fill("entity_id: sensor.editor_");
+      await text.press("End");
+      await text.press("Control+Space");
+      const option = native
+        .getByRole("option")
+        .filter({ hasText: "sensor.editor_demo" })
+        .first();
+      await option.waitFor({ state: "visible" });
+      await option.click();
+      await page.waitForFunction(() =>
+        window.panel.el("source-text").value.includes("sensor.editor_demo"),
+      );
+      const before = await page.evaluate(
+        () => window.panel.el("source-text").value,
+      );
+      await text.press("Control+End");
+      await text.press("Enter");
+      await text.pressSequentially("# change");
+      await text.press("Control+z");
+      assert.ok(
+        (await page.evaluate(() => window.panel.el("source-text").value))
+          .length <
+          before.length + 10,
+      );
+      await page.screenshot({
+        path: out + "/" + name + "-native-code.png",
+        fullPage: true,
+      });
+    }
     await page.screenshot({
       path: out + "/" + name + "-yaml-split.png",
       fullPage: true,
     });
+    if (nativeRoot)
+      await page.waitForFunction(
+        () => !!window.panel.el("source-text").nativeEditor,
+      );
     await page
       .getByLabel("YAML source", { exact: true })
       .fill("version: 1\nlayers: []\n# source draft");
@@ -365,7 +558,12 @@ try {
       ),
       0,
     );
-    await page.getByRole("button", { name: "Save YAML", exact: true }).click();
+    if (nativeRoot)
+      await page.getByLabel("YAML source", { exact: true }).press("Control+s");
+    else
+      await page
+        .getByRole("button", { name: "Save YAML", exact: true })
+        .click();
     await page.waitForFunction(
       () => !window.panel.pending && !window.panel.sourceDirty,
     );

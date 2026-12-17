@@ -751,3 +751,21 @@ test("YAML mode uses a separate workspace and restores panes with discard protec
   assert.equal(p.el("source-panel").hidden, true);
   assert.deepEqual(p.paneWidths, { tree: 260, properties: 400 });
 });
+
+test("native editor-save uses the existing explicit YAML confirmation once", async () => {
+  const { p, calls } = await panel(model(), sourceHandler);
+  await p.openSources();
+  p.el("source-text").value += "\n# native shortcut";
+  p.el("source-text").dispatchEvent(new Event("input"));
+  globalThis.confirm = () => false;
+  p.el("source-text").dispatchEvent(
+    new window.CustomEvent("editor-save", { bubbles: true, composed: true }),
+  );
+  assert.equal(calls.filter((c) => c.action === "save_source").length, 0);
+  globalThis.confirm = () => true;
+  p.el("source-text").dispatchEvent(
+    new window.CustomEvent("editor-save", { bubbles: true, composed: true }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.filter((c) => c.action === "save_source").length, 1);
+});

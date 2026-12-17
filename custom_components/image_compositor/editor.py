@@ -524,10 +524,15 @@ async def setup_panel(hass, entry):
         await hass.http.async_register_static_paths(
             [
                 StaticPathConfig(
+                    "/image_compositor/code-field.js",
+                    str(Path(__file__).parent / "www/code-field.js"),
+                    False,
+                ),
+                StaticPathConfig(
                     "/image_compositor/editor.js",
                     str(Path(__file__).parent / "www/editor.js"),
                     False,
-                )
+                ),
             ]
         )
         data["static"] = True
@@ -538,7 +543,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.21.1",
+            module_url="/image_compositor/editor.js?v=0.22.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

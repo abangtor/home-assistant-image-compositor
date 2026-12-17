@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/editor.test.mjs",
+    "test": "node --test tests/editor.test.mjs tests/code-field.test.mjs",
     "test:browser": "node tests/editor-browser.mjs",
     "format": "prettier --write custom_components/image_compositor/www/*.js tests/*.mjs package.json",
     "check": "prettier --check custom_components/image_compositor/www/*.js tests/*.mjs package.json"

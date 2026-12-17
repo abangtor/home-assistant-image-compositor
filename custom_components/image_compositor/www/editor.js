@@ -1,3 +1,5 @@
+import "./code-field.js?v=0.22.0";
+
 // Admin editor: DOM text only. Position overrides and explicit YAML saves are separate.
 export class ImageCompositorEditor extends HTMLElement {
   constructor() {
@@ -42,6 +44,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this._hass = value;
     if (this.isConnected && this.built && !this.started)
       this.ready = this.start();
+    this.updateCodeFields();
     this.preview();
   }
   get hass() {
@@ -77,10 +80,11 @@ export class ImageCompositorEditor extends HTMLElement {
     .body[data-yaml=true]{grid-template-columns:minmax(0,1fr) minmax(320px,1fr);gap:18px}.body[data-yaml=true]>.object-pane,.body[data-yaml=true]>.pane-divider,.body[data-yaml=true]>#properties-pane{display:none}.body[data-yaml=true] main{grid-column:1;padding-inline:0}.body[data-yaml=true]>.source{grid-column:2;margin:0;min-width:0}.body[data-yaml=true] .marker{display:none}.body[data-yaml=true] #draft,.body[data-yaml=true] #auto-preview-control,.body[data-yaml=true] #markers-control{display:none}.body[data-yaml=true][data-stacked=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true][data-stacked=true]>.source{grid-column:1}.body[data-yaml=true] .source textarea{min-height:55vh}.body[data-yaml=true] .source h2{margin-top:0}
     @media(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     @container(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
+    image-compositor-code-field{display:block;width:100%;min-width:0}.inspector image-compositor-code-field{--code-mirror-min-height:100px;--code-mirror-max-height:280px;--code-field-min-height:100px}.source image-compositor-code-field{--code-mirror-min-height:55vh;--code-mirror-max-height:65vh;--code-field-min-height:55vh}
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
     <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects</h2><label for="search">Search objects</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><div class="tree-tools"><button id="expand-tree">Expand all</button><button id="collapse-tree">Collapse all</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-note">Groups contain nested layers. Child properties are inspectable; edit children in YAML.</p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
+    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     for (const id of ["property-left", "property-top", "property-variables"])
       this.el(id).oninput = () => {
         this.propertyDirty = true;
@@ -92,6 +96,20 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("preview-properties").onclick = () => this.propertyAction(false);
     this.el("save-properties").onclick = () => this.propertyAction(true);
     this.el("reset-properties").onclick = () => this.propertyAction(true, true);
+    for (const id of [
+      "source-text",
+      "property-left",
+      "property-top",
+      "property-variables",
+    ]) {
+      this.shadowRoot.querySelector(`label[for="${id}"]`).onclick = () =>
+        this.el(id).focus();
+    }
+    this.shadowRoot.addEventListener("editor-save", (e) => {
+      e.stopPropagation();
+      if (this.sourceData) this.sourceAction(true);
+      else if (this.propertyDirty) this.propertyAction(true);
+    });
     this.el("open-source").onclick = () => this.openSources();
     this.el("source-files").onchange = () => this.selectSource();
     this.el("source-text").oninput = () => {
@@ -166,7 +184,13 @@ export class ImageCompositorEditor extends HTMLElement {
         else if (this.sourceDirty) this.sourceAction(true);
         else this.save();
       } else if (
-        !["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) &&
+        ![
+          "INPUT",
+          "SELECT",
+          "TEXTAREA",
+          "IMAGE-COMPOSITOR-CODE-FIELD",
+          "HA-CODE-EDITOR",
+        ].includes(e.target.tagName) &&
         ["z", "y"].includes(e.key.toLowerCase())
       ) {
         e.preventDefault();
@@ -473,6 +497,7 @@ export class ImageCompositorEditor extends HTMLElement {
         this.el(id).disabled = true;
       for (const marker of this.markers?.values() || []) marker.disabled = true;
     }
+    this.updateCodeFields();
     this.el("layer-note").textContent = layer?.nested
       ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. Local properties are read-only; edit in YAML.`
       : layer
@@ -645,6 +670,26 @@ export class ImageCompositorEditor extends HTMLElement {
         ? `calc(70vh * ${this.model.canvas.width / this.model.canvas.height})`
         : "none";
     stage.style.minHeight = "0";
+  }
+  updateCodeFields() {
+    if (!this.built) return;
+    for (const id of [
+      "source-text",
+      "property-left",
+      "property-top",
+      "property-variables",
+    ]) {
+      const field = this.el(id);
+      field.hass = this._hass;
+      field.contextKey =
+        id === "source-text"
+          ? JSON.stringify([
+              this.entryId,
+              this.sourceFile,
+              this.sourceEditorEpoch,
+            ])
+          : JSON.stringify([this.entryId, this.selected, this.model?.revision]);
+    }
   }
   setupPaneResizing() {
     try {
@@ -1251,6 +1296,7 @@ export class ImageCompositorEditor extends HTMLElement {
     try {
       const data = await this.ws("sources", { entry_id: this.entryId });
       this.sourceData = data;
+      this.sourceEditorEpoch = (this.sourceEditorEpoch || 0) + 1;
       this.sourceDirty = false;
       this.el("source-files").replaceChildren();
       for (const name of Object.keys(data.files)) {

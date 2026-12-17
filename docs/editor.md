@@ -18,6 +18,38 @@ WebSocket API are admin-only. HA's normal Configure screen remains available;
 the sidebar does not replace it. Headless installations retain all normal helper
 features but cannot display this panel. No custom Lovelace resource is needed.
 
+## Native HA code editors
+
+The YAML source, Left/Top Jinja expressions and JSON layer-variable fields use
+Home Assistant's **`ha-code-editor`**, not a separately bundled editor. They inherit
+the component shipped with your installed HA frontend. The December 2025 baseline
+and current upstream interface were checked; newer HA can expose additional tools.
+
+| Field / feature | Behavior |
+| --- | --- |
+| YAML source | Native `yaml` mode, including HA's embedded-Jinja highlighting. Raw comments, anchors and `!include` / `!param` tags are never parsed/reformatted by the browser adapter. |
+| Left / Top expression | Native `jinja2` mode; plain numbers and percentages still work. Uses the same inspector preview/save actions as before. |
+| Layer variables | Still a **JSON object**. Native YAML-mode highlighting supports JSON syntax; it does not change the field to YAML. Values still pass JSON validation before preview/save. |
+| Native editing tools | Syntax highlighting, line numbers, indentation, folding, search/replace shortcuts, multi-selection, text undo/redo and HA's copy/fullscreen toolbar where the installed component provides them. Newer HA versions can have extra toolbar/completion tools. |
+| Entity / icon completion | Enabled through HA's native options and current HA context. Suggestions and Jinja-aware completion behavior depend on frontend version and editor mode; no compositor-specific schema/variable completion engine is added. |
+| Theme and wrapping | Uses HA's native editor theme and toolbar; line wrapping is enabled. Fullscreen stays HA-native. |
+| Ctrl/Cmd+S | Native `editor-save` opens the current YAML/property Save confirmation. It never autosaves or bypasses validation/revision checks. |
+| Undo / Redo | Text-editing shortcuts stay inside the code editor, rather than changing numeric layout history. Selecting another file/layer or reopening source creates a fresh native editor history; undo cannot restore another object's text. |
+| Pending / read-only fields | Native read-only lock plus adapter guards; programmatic updates do not mark drafts dirty. Nested read-only inspection stays read-only and supports the native view/copy controls. |
+| Loading / fallback | Load the native component through HA's built-in helpers without attaching a dashboard card or changing configuration. If unavailable, show **plain-text fallback** and a **Retry** button; preserve the same raw draft and save guards. No CDN, browser extension or Lovelace resource required. |
+
+**Validation remains compositor-owned.** HA's automation-specific form/schema
+validation and Developer Tools template debugger are not added by embedding its
+code-editor component. Use **Validate YAML** and inspector preview for scene/Jinja
+validation; messages remain next to their controls. YAML draft preview is still
+saved-output-only. No parsing/dumping is used just to obtain highlighting, so
+unknown include tags are not rejected by a browser-side YAML serializer.
+
+Native loading, HA-state updates and toggling a pending lock do not rewrite the
+source or reset the cursor on each keystroke. Only existing explicit save actions
+persist text/overrides. If a slow native load completes after a field switch, the
+old editor cannot overwrite the new draft.
+
 ## Resizable workspace and object tree
 
 Wide screens use **Objects → preview → Properties**. Drag the divider beside

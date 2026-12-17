@@ -75,3 +75,23 @@ Explicit YAML source editing is intentionally separate from position saves. Test
 raw graph/settings CAS, in-memory whole-scene validation, Jinja/conditions, private
 byte-exact backups, atomic replacements and invalid-scene repair. Never allow
 arbitrary/hidden/secrets files, silently merge position drafts, or flatten includes.
+
+
+### Native HA code-editor browser checks
+
+`npm test` covers raw field bindings, native component events, loading races,
+read-only state and fallback. `npm run test:browser` uses the plain-text fallback
+with mocked HA APIs. To also run the real native editor against the supported
+baseline frontend (no running HA needed):
+
+```sh
+python tests/prepare_native_frontend.py /tmp/image-compositor-ha-frontend
+NATIVE_HA_FRONTEND_DIR=/tmp/image-compositor-ha-frontend npm run test:browser
+```
+
+The preparation downloads the official `home-assistant-frontend==20251203.3` wheel
+(about 98 MB), verifies its SHA-256 and stages JS/JSON test assets outside the repo.
+No package is installed or deployed. Set `CHROMIUM_PATH` if using an existing
+compatible local Chromium instead of Playwright's browser. CI runs both paths on
+desktop/mobile. Native checks include highlighting, folding, completion,
+search/fullscreen, file-isolated undo, Save shortcuts and explicit confirmations.
