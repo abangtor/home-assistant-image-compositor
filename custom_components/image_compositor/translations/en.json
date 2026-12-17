@@ -13,7 +13,7 @@
         },
         "data_description": {
           "name": "Used for the scene device and its output entities.",
-          "scene_file": "Relative to the HA configuration directory. New files must use image_compositor/<name>.yaml (simple filenames, no subfolders). Existing-file mode retains normal scene path support.",
+          "scene_file": "Relative to the HA configuration directory. New files must use image_compositor/new-scene.yaml (simple filenames, no subfolders). Existing-file mode retains normal scene path support.",
           "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share cached scene/clip rendering and encoding settings.",
           "create_blank_scene": "Off: load an existing file. On: choose canvas settings, then explicitly confirm creation. No existing file is overwritten."
         }
@@ -63,7 +63,7 @@
       "invalid_scene": "The scene YAML, conditions or templates are invalid. See the details above.",
       "no_outputs_selected": "Select at least one output: Image, Camera, or both.",
       "new_scene_exists": "The new file target already exists. Choose another filename or use existing-file mode. Nothing was overwritten.",
-      "invalid_new_scene_path": "New files must use image_compositor/<name>.yaml or .yml, with a simple 1–64 character filename (letters, digits, underscore or hyphen), no hidden or secrets filename.",
+      "invalid_new_scene_path": "New files must use image_compositor/new-scene.yaml or .yml, with a simple 1–64 character filename (letters, digits, underscore or hyphen), no hidden or secrets filename.",
       "cannot_create_scene": "Cannot create the new scene. Check directory permissions and ensure image_compositor is a real directory, not a file or symlink. An incomplete file may need manual recovery.",
       "invalid_blank_canvas": "Invalid blank canvas. Use whole dimensions 1–4096, at most 16 megapixels, and a 6/8-digit hex background."
     },
