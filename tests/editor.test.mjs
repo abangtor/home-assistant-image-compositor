@@ -466,3 +466,93 @@ test("source edits survive validation failures and reject navigation discard", a
   p.el("close-source").click();
   assert.equal(p.el("source-panel").hidden, false);
 });
+
+function inspectorModel() {
+  const m = model();
+  Object.assign(m.layers[1], {
+    properties_editable: true,
+    properties: {
+      left: "{{ room_x ~ '%' }}",
+      top: "{{ room_y ~ '%' }}",
+      variables: { room_x: 40, room_y: 40 },
+    },
+    source_properties: {
+      left: "{{ room_x ~ '%' }}",
+      top: "{{ room_y ~ '%' }}",
+      variables: { room_x: 40, room_y: 40 },
+    },
+  });
+  return m;
+}
+
+test("Jinja inspector edits dynamic percentages without enabling numeric dragging", async () => {
+  const { p, calls } = await panel(inspectorModel(), async (msg, data) => {
+    if (msg.action === "list") return [{ entry_id: "a", title: data.title }];
+    if (msg.action === "get") return structuredClone(data);
+    if (msg.action === "preview_properties")
+      return { png: "AA==", width: 100, height: 50 };
+    if (msg.action === "save_properties") return { saved: true };
+  });
+  p.selectLayer("dynamic");
+  assert.equal(p.el("left").disabled, true);
+  assert.equal(p.el("property-left").disabled, false);
+  assert.equal(p.el("property-left").value, "{{ room_x ~ '%' }}");
+  p.el("property-variables").value = '{"room_x":58,"room_y":40}';
+  p.el("property-variables").dispatchEvent(new Event("input"));
+  assert.ok(p.unsaved());
+  await p.propertyAction(false);
+  const preview = calls.find((x) => x.action === "preview_properties");
+  assert.equal(preview.layer_id, "dynamic");
+  assert.equal(preview.properties.variables.room_x, 58);
+  assert.match(p.el("preview").src, /data:image\/png;base64/);
+  assert.ok(p.propertyDirty);
+  globalThis.confirm = () => false;
+  await p.propertyAction(true);
+  assert.equal(calls.filter((x) => x.action === "save_properties").length, 0);
+  globalThis.confirm = () => true;
+  await p.propertyAction(true);
+  assert.equal(calls.filter((x) => x.action === "save_properties").length, 1);
+  assert.ok(!p.propertyDirty);
+});
+
+test("inspector preserves failed drafts, rejects bad JSON and guards layer switching", async () => {
+  const { p, calls } = await panel(inspectorModel(), async (msg, data) => {
+    if (msg.action === "list") return [{ entry_id: "a", title: data.title }];
+    if (msg.action === "get") return structuredClone(data);
+    throw new Error("Undefined variable");
+  });
+  p.selectLayer("dynamic");
+  p.el("property-left").value = "{{ invalid }}";
+  p.el("property-left").dispatchEvent(new Event("input"));
+  await p.propertyAction(false);
+  assert.match(p.el("property-status").textContent, /Undefined variable/);
+  assert.ok(p.propertyDirty);
+  globalThis.confirm = () => false;
+  assert.equal(p.selectLayer("root"), false);
+  assert.equal(p.selected, "dynamic");
+  p.el("property-variables").value = "[]";
+  const count = calls.length;
+  await p.propertyAction(false);
+  assert.equal(calls.length, count);
+  assert.match(p.el("property-status").textContent, /JSON object/);
+  globalThis.confirm = () => true;
+  p.selectLayer("root");
+  assert.ok(!p.propertyDirty);
+  assert.equal(p.selected, "root");
+});
+
+test("inspector restore sends only an explicit confirmed reset", async () => {
+  const m = inspectorModel();
+  m.layers[1].property_override = true;
+  const { p, calls } = await panel(m);
+  p.selectLayer("dynamic");
+  assert.equal(p.el("reset-properties").disabled, false);
+  globalThis.confirm = () => false;
+  await p.propertyAction(true, true);
+  assert.equal(calls.filter((x) => x.action === "save_properties").length, 0);
+  globalThis.confirm = () => true;
+  await p.propertyAction(true, true);
+  const msg = calls.find((x) => x.action === "save_properties");
+  assert.equal(msg.layer_id, "dynamic");
+  assert.equal(msg.reset_properties, true);
+});

@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.19.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.20.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -544,3 +544,19 @@ source limits remain. Only the chosen file changes, no YAML dumping/flattening.
 Position overrides remain independent; source mode locks position controls.
 Source editing works without a successful render, unlike graphical positioning.
 Runtime asset/template failures after saving retain the normal last-good behavior.
+
+
+### Selected-root Jinja property inspector (0.20.0)
+
+`editor_properties` stores scene-bound scalar variable and position-expression
+patches outside YAML. Apply to private source-expanded definitions before HA
+resolution; track template dependencies normally. Keep raw definitions for the
+inspector and the source fingerprint unchanged. Numeric overrides apply afterward;
+property save/reset removes only the target numeric override.
+
+Admin-only property preview/save uses a private resolver and bounded still renderer,
+source/settings CAS and post-worker source/state rechecks. No subscriptions or
+live output caches are shared with the temporary resolver. Saves update config-entry
+options, not YAML files. Root `animate.left`/`top` stays source-edited. Diagnostics
+redact inspector values. Drafts and numeric/source modes cannot silently overwrite
+each other; original YAML remains visible for recovery.

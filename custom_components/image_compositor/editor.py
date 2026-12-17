@@ -17,10 +17,14 @@ from .layout_editor import (
     ENABLED,
     LAYOUT,
     LAYOUTS,
+    PROPERTIES,
     apply_positions,
+    apply_properties,
     editable,
     overrides,
     percent,
+    property_overrides,
+    property_values,
     read_revision,
     revision,
 )
@@ -95,7 +99,7 @@ async def handle_editor(hass, msg):
             c.reload_scene = True
             hass.async_create_task(c.async_request_refresh())
             return result
-    if msg["action"] == "preview":
+    if msg["action"] in ("preview", "preview_properties", "save_properties"):
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
             c, "_editor_preview_at", 0
@@ -187,6 +191,8 @@ async def handle_scene(hass, entry, c, msg):
             and c.editor_layout_revision == fingerprint(overrides(entry))
         )
         definitions = {layer["id"]: layer for layer in c.scene["layers"]}
+        if msg["action"] in ("preview_properties", "save_properties"):
+            return await handle_properties(hass, entry, c, msg, stale, fresh)
         if msg["action"] in ("save", "preview"):
             # Check after the executor await, with no await between CAS and update.
             if (
@@ -261,6 +267,23 @@ async def handle_scene(hass, entry, c, msg):
             roots.append(
                 {
                     "id": identifier,
+                    "properties_editable": not stale
+                    and not any(
+                        key in layer.get("animate", {}) for key in ("left", "top")
+                    ),
+                    "properties": {
+                        "left": layer["layout"]["left"],
+                        "top": layer["layout"]["top"],
+                        "variables": deepcopy(layer["variables"]),
+                    },
+                    "source_properties": {
+                        "left": c.editor_definitions[identifier]["layout"]["left"],
+                        "top": c.editor_definitions[identifier]["layout"]["top"],
+                        "variables": deepcopy(
+                            c.editor_definitions[identifier]["variables"]
+                        ),
+                    },
+                    "property_override": identifier in property_overrides(entry),
                     "editable": bool(
                         ready and not stale and position and editable(layer)
                     ),
@@ -302,6 +325,113 @@ async def handle_scene(hass, entry, c, msg):
         }
 
 
+async def handle_properties(hass, entry, c, msg, stale, fresh):
+    """Validate/render root expression overrides without touching live caches/files."""
+    from .coordinator import CompositorCoordinator, async_compile_scene
+    from .dependencies import SceneDependencies, condition_dependencies
+
+    if stale or msg.get("expected_revision") != revision(entry, c):
+        raise HomeAssistantError(
+            "Scene/settings changed; refresh before editing properties"
+        )
+    identifier = msg.get("layer_id")
+    definitions = getattr(c, "editor_definitions", {})
+    if identifier not in definitions:
+        raise HomeAssistantError("Select an existing root layer")
+    if any(
+        key in definitions[identifier].get("animate", {}) for key in ("left", "top")
+    ):
+        raise HomeAssistantError("Animated positions must be edited in YAML")
+    patches = property_overrides(entry)
+    if msg.get("reset_properties"):
+        patches.pop(identifier, None)
+    else:
+        if "properties" not in msg:
+            raise HomeAssistantError("Explicit layer properties are required")
+        patches[identifier] = property_values(msg["properties"])
+    if len(str(patches).encode()) > 256 * 1024:
+        raise HomeAssistantError("Scene property overrides exceed 256 KiB")
+    if len(patches) > 128:
+        raise HomeAssistantError("At most 128 layers can have property overrides")
+    # Original definitions have not been compiled into HA runtime templates.
+    base = {key: value for key, value in c.scene.items() if key != "layers"}
+    base["layers"] = list(deepcopy(definitions).values())
+    candidate = apply_properties(base, patches)
+    path = await hass.async_add_executor_job(
+        scene_path, c.root, entry.data["scene_file"]
+    )
+    candidate, _, checks = await async_compile_scene(hass, candidate, path)
+    # Build a resolver only: no listeners, subscriptions, timers or live renderer.
+    resolver = CompositorCoordinator(hass, entry)
+    resolver.scene, resolver._checks = candidate, checks
+    resolver._collecting = SceneDependencies()
+    from .scene import walk_layers
+
+    resolver._condition_templates = [
+        condition_dependencies(layer["conditions"])[1]
+        for layer, _ in walk_layers(candidate["layers"])
+    ]
+    state_revision = c._state_revision
+    layouts = dict(overrides(entry))
+    # Inspector positions supersede old numeric overrides for this root only.
+    layouts.pop(identifier, None)
+    snapshot = resolver.resolve_snapshot(layouts)
+
+    def dependency_revision():
+        # Include new Jinja dependencies that the live scene does not watch yet.
+        return fingerprint(
+            sorted(
+                (state.entity_id, state.state, repr(state.attributes))
+                for state in hass.states.async_all()
+                if resolver._collecting.matches(state.entity_id)
+            )
+        )
+
+    dependency_before = dependency_revision()
+    # The snapshot is already resolved: do not restore raw Jinja during preview.
+    resolved_definitions = {node["id"]: node for node in snapshot["layers"]}
+    result = await hass.async_add_executor_job(
+        render_preview,
+        c.root,
+        entry.data["scene_file"],
+        snapshot,
+        resolved_definitions,
+        {},
+    )
+    fresh_after = await hass.async_add_executor_job(
+        read_revision, c.root, entry.data["scene_file"]
+    )
+    if (
+        entry.runtime_data is not c
+        or c._stopped
+        or entry.state is not ConfigEntryState.LOADED
+        or not entry.options.get(ENABLED)
+        or msg.get("expected_revision") != revision(entry, c)
+        or fresh_after != fresh
+        or c._state_revision != state_revision
+        or dependency_revision() != dependency_before
+    ):
+        raise HomeAssistantError(
+            "Scene/state/settings changed during property preview; refresh"
+        )
+    result["positions"] = {
+        node["id"]: {
+            "left": percent(node["layout"]["left"], candidate["canvas"]["width"]),
+            "top": percent(node["layout"]["top"], candidate["canvas"]["height"]),
+        }
+        for node in snapshot["layers"]
+    }
+    if msg["action"] == "save_properties":
+        options = {
+            **entry.options,
+            PROPERTIES: {"scene_file": entry.data["scene_file"], "layers": patches},
+            LAYOUT: {"scene_file": entry.data["scene_file"], "layers": layouts},
+        }
+        hass.config_entries.async_update_entry(entry, options=options)
+        return {"saved": True}
+    return result
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "image_compositor/editor",
@@ -314,12 +444,17 @@ async def handle_scene(hass, entry, c, msg):
                 "sources",
                 "validate_source",
                 "save_source",
+                "preview_properties",
+                "save_properties",
             ]
         ),
         vol.Optional("entry_id"): str,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
         vol.Optional("layouts"): dict,
+        vol.Optional("layer_id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional("properties"): property_values,
+        vol.Optional("reset_properties", default=False): bool,
         vol.Optional("filename"): str,
         vol.Optional("text"): vol.All(str, vol.Length(max=1024 * 1024)),
         vol.Optional("source_revision"): str,
@@ -361,7 +496,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.19.0",
+            module_url="/image_compositor/editor.js?v=0.20.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

@@ -57,14 +57,26 @@ export class ImageCompositorEditor extends HTMLElement {
     this.built = true;
     this.shadowRoot.innerHTML = `<style>
     :host{container-type:inline-size;display:block;box-sizing:border-box;height:100%;overflow:auto;background:var(--primary-background-color,#f4f6f8);color:var(--primary-text-color,#18212b);font-family:var(--paper-font-body1_-_font-family,Arial)}
-    *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
+    *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
     @container(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}}
     .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
+    .inspector{border-top:1px solid var(--divider-color,#ccd2da);margin-top:18px;padding-top:12px}.inspector textarea{display:block;width:100%;min-height:70px;resize:vertical;font:13px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:8px}.inspector button{margin:5px 0;width:100%}aside summary{cursor:pointer;font-weight:600;padding:8px 0}#numeric-controls{margin-top:14px}#numeric-controls>button{width:100%;margin-top:8px}.inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace}.inspector p{white-space:pre-wrap;overflow-wrap:anywhere}aside{align-self:start}
     .source{margin:0 18px 18px;padding:16px;border:1px solid var(--divider-color,#ccd2da);border-radius:12px;background:var(--card-background-color,white)}.source .tools{margin-top:12px}.source textarea{display:block;box-sizing:border-box;width:100%;min-height:420px;padding:12px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#ccd2da);border-radius:8px;tab-size:2}.source select{width:min(100%,500px)}#source-status{white-space:pre-wrap;overflow-wrap:anywhere}
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
     <div class="body"><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root.</p></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
+    <aside><label for="layers">Root layer</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><select id="layers" aria-label="Root layer" size="5"></select><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
+    for (const id of ["property-left", "property-top", "property-variables"])
+      this.el(id).oninput = () => {
+        this.propertyDirty = true;
+        this.invalidatePreview();
+        this.el("property-status").textContent =
+          "Unsaved properties · use Validate & preview before saving.";
+        this.form();
+      };
+    this.el("preview-properties").onclick = () => this.propertyAction(false);
+    this.el("save-properties").onclick = () => this.propertyAction(true);
+    this.el("reset-properties").onclick = () => this.propertyAction(true, true);
     this.el("open-source").onclick = () => this.openSources();
     this.el("source-files").onchange = () => this.selectSource();
     this.el("source-text").oninput = () => {
@@ -134,7 +146,8 @@ export class ImageCompositorEditor extends HTMLElement {
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (this.sourceDirty) this.sourceAction(true);
+        if (this.propertyDirty) this.propertyAction(true);
+        else if (this.sourceDirty) this.sourceAction(true);
         else this.save();
       } else if (
         !["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) &&
@@ -148,10 +161,8 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("reload").onclick = () => this.reload();
     this.el("save").onclick = () => this.save();
     this.el("scenes").onchange = () => this.switchScene();
-    this.el("layers").onchange = () => {
-      this.selected = this.el("layers").value;
-      this.form();
-    };
+    this.el("layers").onchange = () =>
+      this.selectLayer(this.el("layers").value);
     for (const axis of ["left", "top"])
       this.el(axis).onchange = () => this.numeric(axis);
     this.el("reset").onclick = () => this.reset(false);
@@ -237,6 +248,8 @@ export class ImageCompositorEditor extends HTMLElement {
     await this.ready;
   }
   async load() {
+    this.propertyDirty = false;
+    this.propertyLayer = null;
     this.sourceDirty = false;
     this.sourceData = null;
     this.el("source-panel").hidden = true;
@@ -284,6 +297,8 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
   point(layer) {
+    if (Object.hasOwn(this.propertyPositions || {}, layer.id))
+      return this.propertyPositions[layer.id];
     return (
       (Object.hasOwn(this.layouts, layer.id)
         ? this.layouts[layer.id]
@@ -312,10 +327,7 @@ export class ImageCompositorEditor extends HTMLElement {
       b.title = layer.id;
       b.setAttribute("aria-label", `Position ${layer.id}`);
       b.disabled = !layer.editable;
-      b.onclick = () => {
-        this.selected = layer.id;
-        this.form();
-      };
+      b.onclick = () => this.selectLayer(layer.id);
       stage.append(b);
       this.markers.set(layer.id, b);
     });
@@ -342,10 +354,12 @@ export class ImageCompositorEditor extends HTMLElement {
   form() {
     if (!this.built) return;
     const layer = this.model?.layers.find((x) => x.id === this.selected);
+    this.propertyForm(layer);
     const p = layer ? this.point(layer) : {};
     this.el("layers").value = this.selected || "";
     for (const axis of ["left", "top"]) {
-      this.el(axis).disabled = this.pending || !layer?.editable;
+      this.el(axis).disabled =
+        this.pending || this.propertyDirty || !layer?.editable;
       this.el(axis).value = Number.isFinite(p[axis])
         ? Math.round(p[axis] * 10000) / 10000
         : "";
@@ -357,7 +371,7 @@ export class ImageCompositorEditor extends HTMLElement {
         b.style.left = `${pos.left}%`;
         b.style.top = `${pos.top}%`;
         b.classList.toggle("active", l.id === this.selected);
-        b.disabled = this.pending || !l.editable;
+        b.disabled = this.pending || this.propertyDirty || !l.editable;
         b.hidden = !this.el("markers").checked;
       }
     }
@@ -366,11 +380,17 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending ||
       !!this.drag ||
       !this.dirty ||
+      this.propertyDirty ||
       !this.model?.ready ||
       this.model?.stale;
-    this.el("reset").disabled = this.pending || !!this.drag || !layer?.editable;
+    this.el("reset").disabled =
+      this.pending || this.propertyDirty || !!this.drag || !layer?.editable;
     this.el("reset-all").disabled =
-      this.pending || !!this.drag || !this.model?.ready || this.model?.stale;
+      this.pending ||
+      this.propertyDirty ||
+      !!this.drag ||
+      !this.model?.ready ||
+      this.model?.stale;
     for (const id of [
       "center-x",
       "center-y",
@@ -379,13 +399,15 @@ export class ImageCompositorEditor extends HTMLElement {
       "nudge-down",
       "nudge-right",
     ])
-      this.el(id).disabled = this.pending || !layer?.editable;
+      this.el(id).disabled =
+        this.pending || this.propertyDirty || !layer?.editable;
     this.el("undo").disabled =
-      this.pending || !!this.drag || !this.history.length;
+      this.pending || this.propertyDirty || !!this.drag || !this.history.length;
     this.el("redo").disabled =
-      this.pending || !!this.drag || !this.future.length;
+      this.pending || this.propertyDirty || !!this.drag || !this.future.length;
     this.el("draft").disabled =
       this.pending ||
+      this.propertyDirty ||
       this.previewBusy ||
       !this.model?.ready ||
       this.model?.stale;
@@ -417,13 +439,14 @@ export class ImageCompositorEditor extends HTMLElement {
       for (const marker of this.markers?.values() || []) marker.disabled = true;
     }
     this.el("layer-note").textContent = layer
-      ? `${layer.id} · ${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : "Read-only: dynamic position or unavailable/stale preview."}`
+      ? `${layer.id} · ${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
       : "";
   }
   move(id, left, top, record = true) {
     if (
       this.pending ||
       this.sourceData ||
+      this.propertyDirty ||
       !this.model?.layers.find((x) => x.id === id)?.editable
     )
       return;
@@ -441,7 +464,7 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   numeric(changed) {
     const layer = this.model?.layers.find((x) => x.id === this.selected);
-    if (!layer?.editable) return;
+    if (!layer?.editable || this.propertyDirty) return;
     const point = this.point(layer);
     const left = changed === "top" ? point.left : Number(this.el("left").value),
       top = changed === "left" ? point.top : Number(this.el("top").value);
@@ -459,6 +482,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.move(this.selected, left, top);
   }
   beginDrag(e) {
+    if (this.propertyDirty) return;
     if (
       this.pending ||
       this.sourceData ||
@@ -520,7 +544,14 @@ export class ImageCompositorEditor extends HTMLElement {
     this.schedulePreview();
   }
   reset(all) {
-    if (this.pending || this.sourceData || this.drag || !this.model) return;
+    if (
+      this.pending ||
+      this.sourceData ||
+      this.propertyDirty ||
+      this.drag ||
+      !this.model
+    )
+      return;
     if (
       all &&
       !confirm(
@@ -585,7 +616,7 @@ export class ImageCompositorEditor extends HTMLElement {
       if (!layer.id.toLowerCase().includes(q)) continue;
       const o = document.createElement("option");
       o.value = layer.id;
-      o.textContent = `${index + 1}. ${layer.id}${layer.editable ? "" : " (read-only)"}`;
+      o.textContent = `${index + 1}. ${layer.id}${layer.editable ? "" : layer.properties_editable ? " (Jinja inspector)" : " (read-only)"}`;
       this.el("layers").append(o);
     }
     this.el("layers").value = this.selected || "";
@@ -594,6 +625,7 @@ export class ImageCompositorEditor extends HTMLElement {
     clearTimeout(this.previewTimer);
     this.previewId++;
     this.draftImage = null;
+    this.propertyPositions = null;
     this.preview();
   }
   schedulePreview() {
@@ -621,6 +653,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending ||
       this.drag ||
       !this.model?.ready ||
+      this.propertyDirty ||
       this.model.stale ||
       !this.isConnected
     )
@@ -663,12 +696,168 @@ export class ImageCompositorEditor extends HTMLElement {
   }
 
   unsaved() {
-    return this.dirty || this.sourceDirty;
+    return this.dirty || this.sourceDirty || this.propertyDirty;
+  }
+  selectLayer(id) {
+    if (this.pending || this.drag) {
+      this.el("layers").value = this.selected;
+      return false;
+    }
+    if (
+      this.propertyDirty &&
+      id !== this.selected &&
+      !confirm("Discard unsaved property edits?")
+    ) {
+      this.el("layers").value = this.selected;
+      return false;
+    }
+    if (id !== this.selected) this.propertyDirty = false;
+    this.selected = id;
+    this.form();
+    return true;
+  }
+  propertyForm(layer) {
+    const supported = !!layer?.properties;
+    if (
+      !this.propertyDirty &&
+      (this.propertyLayer !== layer?.id || this.propertyModel !== this.model)
+    ) {
+      this.el("property-inspector").open =
+        supported && (!layer.editable || layer.property_override);
+      this.el("numeric-controls").open = !!layer?.editable;
+      this.propertyLayer = layer?.id;
+      this.propertyModel = this.model;
+      for (const axis of ["left", "top"])
+        this.el("property-" + axis).value = supported
+          ? String(layer.properties[axis])
+          : "";
+      this.el("property-variables").value = JSON.stringify(
+        layer?.properties?.variables || {},
+        null,
+        2,
+      );
+      this.el("property-original").textContent = JSON.stringify(
+        layer?.source_properties || {},
+        null,
+        2,
+      );
+      this.el("property-status").textContent = layer?.property_override
+        ? "Saved property overrides are active."
+        : "YAML values · no property overrides.";
+    }
+    const blocked =
+      this.pending ||
+      !!this.drag ||
+      !!this.sourceData ||
+      this.dirty ||
+      !supported ||
+      !layer.properties_editable;
+    for (const key of ["left", "top", "variables"])
+      this.el("property-" + key).disabled = blocked;
+    this.el("preview-properties").disabled = blocked;
+    this.el("save-properties").disabled = blocked || !this.propertyDirty;
+    this.el("reset-properties").disabled =
+      blocked ||
+      !(
+        layer?.property_override ||
+        Object.hasOwn(this.model?.overrides || {}, layer?.id)
+      );
+    this.el("property-context").textContent = !supported
+      ? "Select a layer. Update/restart HA if properties are missing."
+      : this.dirty
+        ? "Save or undo numeric position edits first."
+        : !layer.properties_editable
+          ? "Reload changed YAML, or use Edit all YAML for animated positions."
+          : `${layer.id} · Resolved position: ${layer.left ?? "hidden"}%, ${layer.top ?? "hidden"}%. Expressions use scene and layer variables. Saves preserve YAML/includes and replace this layer's numeric position override.`;
+  }
+  async propertyAction(save, reset = false) {
+    const layer = this.model?.layers.find((x) => x.id === this.selected);
+    if (
+      this.pending ||
+      this.drag ||
+      this.sourceData ||
+      this.dirty ||
+      !layer?.properties_editable
+    )
+      return;
+    if (save && !reset && !this.propertyDirty) return;
+    let properties;
+    try {
+      const variables = JSON.parse(this.el("property-variables").value);
+      if (
+        !variables ||
+        typeof variables !== "object" ||
+        Array.isArray(variables)
+      )
+        throw new Error("Variables must be a JSON object.");
+      properties = { variables };
+      for (const axis of ["left", "top"]) {
+        const value = this.el("property-" + axis).value.trim();
+        if (!value) throw new Error("Both position expressions are required.");
+        properties[axis] = /^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)
+          ? Number(value)
+          : value;
+      }
+    } catch (e) {
+      if (!reset) {
+        this.el("property-status").textContent = e.message;
+        return;
+      }
+    }
+    if (
+      save &&
+      !confirm(
+        reset
+          ? "Remove this layer's property and numeric position overrides? YAML stays unchanged."
+          : "Save layer expressions and variables as helper overrides? YAML stays unchanged; this replaces its numeric position override.",
+      )
+    )
+      return;
+    this.invalidatePreview();
+    this.pending = true;
+    this.form();
+    let saved = false;
+    try {
+      const result = await this.ws(
+        save ? "save_properties" : "preview_properties",
+        {
+          entry_id: this.entryId,
+          expected_revision: this.model.revision,
+          layer_id: layer.id,
+          properties: reset ? {} : properties,
+          reset_properties: reset,
+        },
+      );
+      if (save) {
+        this.propertyDirty = false;
+        saved = true;
+        this.status(
+          "Properties saved. Helper reload requested; YAML/includes are unchanged.",
+        );
+      } else {
+        this.draftImage = `data:image/png;base64,${result.png}`;
+        this.propertyPositions = result.positions || null;
+        this.preview();
+        this.el("preview-status").textContent =
+          `Unsaved property preview · ${result.width} × ${result.height} · first animation frame`;
+        this.el("property-status").textContent =
+          "Jinja and current render valid. No settings or files changed.";
+      }
+    } catch (e) {
+      this.el("property-status").textContent =
+        `Not saved: ${e.message || e}. Edits retained.`;
+    } finally {
+      this.pending = false;
+      this.form();
+    }
+    if (saved) await this.load();
   }
   async openSources() {
     if (this.pending || !this.entryId) return;
-    if (this.dirty) {
-      this.status("Save or undo position edits before opening YAML.");
+    if (this.dirty || this.propertyDirty) {
+      this.status(
+        "Save or discard position/property edits before opening YAML.",
+      );
       return;
     }
     if (
@@ -783,7 +972,9 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending ||
       this.drag ||
       this.sourceDirty ||
+      this.propertyDirty ||
       !this.dirty ||
+      this.propertyDirty ||
       !this.model?.ready ||
       this.model?.stale
     )

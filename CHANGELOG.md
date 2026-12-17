@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.20.0 — Jinja-capable selected-layer inspector
+
+- Add a right-hand Position & Jinja inspector (stacked below the preview on mobile).
+  Edit root Left/Top expressions and scalar layer variables without replacing
+  Jinja with numbers or rewriting YAML, shared aliases, templates or includes.
+- Show original definitions and resolved coordinates; explicitly validate/render
+  unsaved properties with a private bounded first-frame renderer before saving.
+- Save scene-bound helper property overrides with source/settings/state conflict
+  guards; remove only the selected root's numeric position override. Restore
+  YAML removes both overrides for that root. State dependencies stay tracked.
+- Preserve failed drafts, confirm/discard navigation and layer changes, protect
+  numeric/source editing modes, and redact property values from diagnostics.
+- Root-position animation tracks still require YAML editing; numeric dragging
+  remains limited to static positions. Source files are unchanged by inspector saves.
+
 ## 0.19.0 — Full scene and include source editor
 
 - Add admin Edit all YAML for every supported field, nested layers/groups,

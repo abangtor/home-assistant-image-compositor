@@ -1,5 +1,8 @@
 """Non-destructive, scene-bound root layout overrides and revision helpers."""
 
+import json
+from copy import deepcopy
+
 import voluptuous as vol
 from homeassistant.helpers.template import is_template_string
 
@@ -86,3 +89,53 @@ def load_with_revision(root, name):
 
 def read_revision(root, name):
     return load_with_revision(root, name)["_editor_source_revision"]
+
+
+PROPERTIES = "editor_properties"
+
+
+def property_values(value):
+    """Bound inspector payloads; variables use the same scalar syntax as YAML."""
+    schema = vol.Schema(
+        {
+            vol.Optional("left"): vol.Any(str, int, float),
+            vol.Optional("top"): vol.Any(str, int, float),
+            vol.Optional("variables"): {str: vol.Any(str, int, float, bool, None)},
+        }
+    )
+    result = schema(value)
+    if len(json.dumps(result, allow_nan=False).encode()) > 65536:
+        raise ValueError("Layer properties exceed 64 KiB")
+    if len(result.get("variables", {})) > 64:
+        raise ValueError("At most 64 layer variables can be overridden")
+    return result
+
+
+def property_overrides(entry):
+    stored = entry.options.get(PROPERTIES, {})
+    if (
+        not isinstance(stored, dict)
+        or stored.get("scene_file") != entry.data["scene_file"]
+    ):
+        return {}
+    layers = stored.get("layers", {})
+    if not isinstance(layers, dict) or len(layers) > 128:
+        return {}
+    try:
+        return {
+            key: property_values(value)
+            for key, value in layers.items()
+            if isinstance(key, str)
+        }
+    except (ValueError, TypeError, vol.Invalid):
+        return {}
+
+
+def apply_properties(scene, properties):
+    """Private effective definitions; preserve raw YAML and source fingerprint."""
+    result = deepcopy(scene)
+    for layer in result["layers"]:
+        patch = properties.get(layer["id"], {})
+        layer["layout"].update({k: patch[k] for k in ("left", "top") if k in patch})
+        layer["variables"].update(patch.get("variables", {}))
+    return result

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.19.0**.
+This reference describes **all integration-owned configuration fields in 0.20.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -139,7 +139,9 @@ revision guards, persistence and mobile behavior are in [the editor guide](edito
 An isolated first-frame draft PNG updates after a short editing pause without
 saving. The actual image/camera output changes only after Save and helper reload. Moving/templated/conditions-hidden roots are
 read-only to dragging. Position saves never rewrite YAML; Save YAML explicitly edits
-one selected source file with validation, revision guards and a backup.
+one selected source file with validation, revision guards and a backup. The right-hand
+Position & Jinja inspector edits templated root expressions/variables through separate
+scene-bound helper overrides; it does not write YAML.
 
 | Storage / UI | Values / default | Meaning |
 | --- | --- | --- |
@@ -147,6 +149,13 @@ one selected source file with validation, revision guards and a backup.
 | `editor_layout` | Internal optional mapping; absent by default | Config-entry storage only, never scene YAML or a manually edited Options field. Contains `scene_file` binding and `layers` keyed by root ID. |
 | `editor_layout.scene_file` | This entry's configured path | A different configured path ignores the old mapping; saving creates a new single binding. |
 | `editor_layout.layers` | At most 128 ID-to-point mappings | Each point has finite numeric `left` / `top` percentages `0–100`. Other options remain unchanged. Unknown/now-dynamic IDs are not applied. |
+| `editor_properties` | Internal optional mapping; absent by default | Scene-bound root expression/variable overrides, saved through the [Position & Jinja inspector](editor.md#position--jinja-inspector). Never manually edited `.storage` or scene YAML. Values are excluded from diagnostics. |
+| `editor_properties.scene_file` | Configured scene path | Changing the configured path ignores old property overrides. Disabling the editor retains them. |
+| `editor_properties.layers` | At most 128 roots; 256 KiB total | Root ID to optional `left`, `top`, `variables`. Unknown IDs have no effect. Save/restore validates and renders, removes only the target numeric override, preserves other settings. |
+| `editor_properties.layers.<id>.left` / `.top` | Original YAML position unless overridden | Numbers are scene pixels; percentage strings and HA Jinja supported. Inspector submits both fields; moving position tracks require YAML editing. |
+| `editor_properties.layers.<id>.variables` | Original layer variables unless overridden | At most 64 scalar overrides, merged over this root before normal template evaluation. JSON object in UI; no implicit sibling/global changes. Total per-root property payload at most 64 KiB. |
+| Validate & preview properties | Explicit action | HA Jinja syntax plus current-state scene resolution and isolated bounded first-frame PNG. No saved settings or files changed. |
+| Save / Restore properties | Explicit confirmed action | Render validation, source/settings/state guards, helper reload. Does not rewrite sources or create backups; Restore removes both target property/numeric overrides. |
 | Left / Top controls | Percentages `0–100` | Declared canvas units, not image/camera pixel dimensions. Untouched-axis precision is preserved. |
 | Drag snap control | Default `0.5%`; `0–10%` | Browser-only temporary setting; zero disables snapping. |
 | Edit all YAML | Explicit source mode | All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
@@ -752,8 +761,9 @@ no YAML, source paths, frame bytes or availability-template text is exported.
 | Field | Meaning |
 | --- | --- |
 | `render_metrics` | Shared last-successful build timing/cache mapping; no identifiers/paths. |
-| `options` | Stored rendering options, excluding `availability_template` and private `editor_layout` ID/path data. May omit fields never explicitly saved; use the defaults above. |
+| `options` | Stored rendering options, excluding `availability_template` and private `editor_layout` / `editor_properties` data. May omit fields never explicitly saved; use the defaults above. |
 | `selected_outputs` | Canonical image/camera selection, including legacy fallback handling. |
+| `editor_property_override_count` | Number of roots with inspector overrides; no private values. |
 | `editor_override_count` | Count of valid saved layout overrides for the bound scene, without IDs/coordinates/path. Not necessarily the number of currently visible roots. |
 | `scene_available` | Availability gate result; does not itself prove that a picture exists or that the most recent render succeeded. |
 | `availability_template_error` | Whether availability evaluation failed; boolean only, not the template/value/error text. |

@@ -91,7 +91,17 @@ async def save(hass, e, data, layouts):
 
 @pytest.mark.parametrize(
     "action",
-    ["list", "get", "save", "preview", "sources", "validate_source", "save_source"],
+    [
+        "list",
+        "get",
+        "save",
+        "preview",
+        "sources",
+        "validate_source",
+        "save_source",
+        "preview_properties",
+        "save_properties",
+    ],
 )
 def test_non_admin_rejected_before_access(hass, action):
     connection = SimpleNamespace(user=SimpleNamespace(is_admin=False))
@@ -623,3 +633,259 @@ async def test_source_reader_never_exposes_secret_include(hass, tmp_path):
     data = await source_call(hass, e, "sources")
     assert data["error"] and "secrets.yaml" not in data["files"]
     assert "do-not-expose" not in repr(data)
+
+
+async def property_action(hass, e, action, identifier, properties=None, **extra):
+    e.runtime_data._editor_preview_at = 0
+    data = await get(hass, e)
+    return await handle_editor(
+        hass,
+        {
+            "action": action,
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "layer_id": identifier,
+            **({"properties": properties} if properties is not None else {}),
+            **extra,
+        },
+    )
+
+
+INSPECTOR_LAYER = """
+- id: inspector
+  variables: {room_x: 58, room_y: 40}
+  shape: rectangle
+  shape_style: {width: 4, height: 4, fill: lime}
+  layout: {left: "{{ room_x ~ '%' }}", top: "{{ room_y ~ '%' }}"}
+"""
+
+
+async def test_inspector_constant_jinja_preview_save_and_reset(hass, tmp_path):
+    from base64 import b64decode
+
+    from custom_components.image_compositor.layout_editor import PROPERTIES
+
+    e = await entry(hass, tmp_path, INSPECTOR_LAYER)
+    c = e.runtime_data
+    before = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    original_frame, snapshot = c.data, deepcopy(c.editor_snapshot)
+    options = deepcopy(dict(e.options))
+    layer = next(x for x in (await get(hass, e))["layers"] if x["id"] == "inspector")
+    assert layer["properties_editable"] and not layer["editable"]
+    assert layer["properties"]["left"] == "{{ room_x ~ '%' }}"
+    props = {
+        "left": "{{ room_x ~ '%' }}",
+        "top": "{{ room_y ~ '%' }}",
+        "variables": {"room_x": 80, "room_y": 60},
+    }
+    result = await property_action(hass, e, "preview_properties", "inspector", props)
+    image = Image.open(BytesIO(b64decode(result["png"])))
+    assert image.getpixel((80, 30)) == (0, 255, 0, 255)
+    assert c.data is original_frame and c.editor_snapshot == snapshot
+    assert dict(e.options) == options
+    await property_action(hass, e, "save_properties", "inspector", props)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[PROPERTIES]["layers"]["inspector"] == props
+    assert e.runtime_data.editor_positions["inspector"]["left"] == "80%"
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == before
+    await property_action(
+        hass, e, "save_properties", "inspector", reset_properties=True
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["inspector"]["left"] == "58%"
+    assert not e.options[PROPERTIES]["layers"]
+
+
+async def test_inspector_state_dependency_and_scene_binding(hass, tmp_path):
+    from custom_components.image_compositor.layout_editor import property_overrides
+
+    e = await entry(hass, tmp_path, INSPECTOR_LAYER)
+    hass.states.async_set("sensor.editor_x", "60")
+    props = {"left": "{{ states('sensor.editor_x') | float }}%", "top": "40%"}
+    await property_action(hass, e, "save_properties", "inspector", props)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "sensor.editor_x" in e.runtime_data._dependencies.entities
+    hass.states.async_set("sensor.editor_x", "70")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.editor_positions["inspector"]["left"] == "70.0%"
+    bound = SimpleNamespace(
+        data={**e.data, "scene_file": "other.yaml"}, options=e.options
+    )
+    assert property_overrides(bound) == {}
+
+
+@pytest.mark.parametrize(
+    "props",
+    [
+        {"left": "{{ broken"},
+        {"left": "{{ not_defined }}"},
+        {"left": "not-a-coordinate"},
+        {"left": float("inf")},
+        {"variables": {"bad": [1, 2]}},
+        {"unknown": "value"},
+        {"left": "x" * 65537},
+    ],
+)
+async def test_inspector_invalid_never_saves(hass, tmp_path, props):
+    e = await entry(hass, tmp_path, INSPECTOR_LAYER)
+    before = deepcopy(dict(e.options))
+    frame = e.runtime_data.data
+    with pytest.raises((HomeAssistantError, ValueError, vol.Invalid)):
+        await property_action(hass, e, "save_properties", "inspector", props)
+    assert dict(e.options) == before
+    assert e.runtime_data.data is frame
+
+
+@pytest.mark.parametrize("identifier", ["child", "missing", "moving"])
+async def test_inspector_rejects_unknown_nested_animated_roots(
+    hass, tmp_path, identifier
+):
+    e = await entry(hass, tmp_path)
+    with pytest.raises(HomeAssistantError):
+        await property_action(hass, e, "save_properties", identifier, {"left": "10%"})
+
+
+async def test_inspector_removes_only_selected_numeric_override(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    await save(
+        hass,
+        e,
+        data,
+        {"room": {"left": 30, "top": 20}, "group": {"left": 80, "top": 80}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await property_action(
+        hass, e, "save_properties", "room", {"left": "70%", "top": "50%"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "room" not in e.options[LAYOUT]["layers"]
+    assert "group" in e.options[LAYOUT]["layers"]
+    assert e.runtime_data.editor_positions["room"]["left"] == "70%"
+
+
+async def test_inspector_stale_revision_and_missing_payload_rejected(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    with pytest.raises(HomeAssistantError, match="Explicit"):
+        await property_action(hass, e, "save_properties", "room")
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await property_action(
+            hass, e, "save_properties", "room", {}, expected_revision="old"
+        )
+    data = await get(hass, e)
+    (tmp_path / "layers.yaml").write_text(
+        (tmp_path / "layers.yaml").read_text().replace("left: 20", "left: 21")
+    )
+    e.runtime_data._editor_preview_at = 0
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(
+            hass,
+            {
+                "action": "save_properties",
+                "entry_id": e.entry_id,
+                "layer_id": "room",
+                "expected_revision": data["revision"],
+                "properties": {},
+            },
+        )
+
+
+async def test_inspector_redacts_private_expressions(hass, tmp_path):
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass, e, "save_properties", "room", {"variables": {"private": "sensor.secret"}}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = await async_get_config_entry_diagnostics(hass, e)
+    assert "sensor.secret" not in str(data)
+    assert data["editor_property_override_count"] == 1
+
+
+async def test_inspector_rejects_new_dependency_change_during_worker(hass, tmp_path):
+    import asyncio
+    from threading import Event
+
+    from custom_components.image_compositor import editor as module
+
+    e = await entry(hass, tmp_path)
+    hass.states.async_set("sensor.new_position", "20")
+    entered, finish = Event(), Event()
+    original = module.render_preview
+
+    def delayed(*args):
+        entered.set()
+        assert finish.wait(5)
+        return original(*args)
+
+    before = deepcopy(dict(e.options))
+    with patch.object(module, "render_preview", delayed):
+        task = hass.async_create_task(
+            property_action(
+                hass,
+                e,
+                "save_properties",
+                "room",
+                {"left": "{{ states('sensor.new_position') | float }}%"},
+            )
+        )
+        try:
+            for _ in range(100):
+                if entered.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            assert entered.is_set()
+            hass.states.async_set("sensor.new_position", "80")
+        finally:
+            finish.set()
+        with pytest.raises(HomeAssistantError, match="changed"):
+            await task
+    assert dict(e.options) == before
+
+
+async def test_inspector_can_repair_runtime_template_error(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    hass.states.async_set("sensor.position", "30")
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "room",
+        {"left": "{{ states('sensor.position') | float }}%"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    hass.states.async_set("sensor.position", "not-a-number")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not e.runtime_data.last_update_success
+    assert not (await get(hass, e))["ready"]
+    await property_action(hass, e, "save_properties", "room", reset_properties=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.last_update_success
+    assert e.runtime_data.editor_positions["room"]["left"] == 20
+
+
+async def test_inspector_with_compiled_jinja_conditions_and_group(hass, tmp_path):
+    extra = INSPECTOR_LAYER.replace(
+        "  variables: {room_x: 58, room_y: 40}",
+        "  conditions: [{condition: template, "
+        "value_template: \"{{ is_state('light.visible', 'on') }}\"}]\n"
+        "  variables: {room_x: 58, room_y: 40}",
+    )
+    e = await entry(hass, tmp_path, extra)
+    hass.states.async_set("light.visible", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await property_action(
+        hass, e, "preview_properties", "inspector", {"variables": {"room_x": 70}}
+    )
+    await property_action(
+        hass, e, "save_properties", "inspector", {"variables": {"room_x": 70}}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.last_update_success
+    assert e.runtime_data.editor_positions["inspector"]["left"] == "70%"
+    hass.states.async_set("light.visible", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "inspector" not in e.runtime_data.editor_positions

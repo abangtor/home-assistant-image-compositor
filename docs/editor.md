@@ -1,7 +1,8 @@
 # Visual layout editor
 
 The visual editor repositions **root-layer anchors**, including whole groups.
-It now has actual unsaved-pixel previews, undo/redo and viewport tools. Visual handles edit root positions. **Edit all YAML** edits every supported scene
+It has unsaved-pixel previews, undo/redo, viewport tools and a
+[Jinja-capable property inspector](#position--jinja-inspector). Visual handles edit root positions. **Edit all YAML** edits every supported scene
 property, including nested elements, creation/deletion, sizing, styling and animation.
 Those advanced edits are source-based, not graphical resize/rotation handles.
 
@@ -87,7 +88,8 @@ live stream or a guarantee of production frontend playback.
 
 ## What can be edited
 
-Only currently visible, static-position roots are editable. The editor does not
+Only currently visible, static-position roots are **numerically draggable**. The
+[Position & Jinja inspector](#position--jinja-inspector) also edits templated roots. Numeric dragging does not
 freeze Jinja-based `layout.left`/`top`, override `animate.left`/`top`, position hidden
 conditional roots, or change nested children individually. Rotation/opacity/color
 animation can continue while a root anchor is moved. Read-only animation positions
@@ -104,7 +106,7 @@ and Reset all can remove them; hidden roots cannot receive new positions.
 
 ## Edit all YAML: unrestricted scene properties
 
-Open **Edit all YAML** in the header after saving/undoing position drafts. Choose
+Open **Edit all YAML** in the header after saving/undoing position and property drafts. Choose
 an existing file from the scene's include graph. The main document and nested
 includes are edited separately: there is no expanded-scene serialization that
 would destroy aliases, components or template relationships.
@@ -191,3 +193,69 @@ Backend behavior is tested in the isolated HA harness, including native panel
 registration and Options preservation. Desktop/mobile Chromium tests use synthetic
 scene/API fixtures, verify mouse/touch dragging, draft PNG display, history, viewport/search controls and explicit saving, and do not
 connect to a live HA instance. They are not a production installation smoke test.
+
+## Position & Jinja inspector
+
+The selected root has a **Position & Jinja** inspector in the right column on
+wide screens, below the preview on narrow/mobile screens. Unlike numeric dragging,
+it supports templated coordinates. A root marked “Dragging disabled” can still be
+edited here. Select it from **Root layer**; no numeric drag handle is required.
+
+For the original floorplan overlay, retain these expressions:
+
+```jinja
+{{ room_x ~ '%' }}
+```
+
+```jinja
+{{ room_y ~ '%' }}
+```
+
+Change **Layer variables** to a JSON object containing, for example:
+
+```json
+{"room_x": 58, "room_y": 40}
+```
+
+Keep any other variables the layer needs. Scalar variables accept numbers,
+strings, booleans and null; a string can contain HA Jinja. Scene variables remain
+inherited. Existing layer-variable keys are overridden in their YAML evaluation
+order; new keys are appended. Deleting a key from this override object restores
+its original YAML definition rather than deleting that definition.
+
+| Inspector control | Behavior |
+| --- | --- |
+| Left / Top expression | A bare number means **scene pixels**, `58%` means percent; `{{ room_x ~ '%' }}` and state-driven HA Jinja are supported. Both fields are explicit, not constrained to numeric `0–100` percentages. Normal renderer coordinate limits still apply. |
+| Layer variables | JSON object, at most **64 scalar overrides**; values merge over this root's original variables before normal template resolution and dependency tracking. Not global variables or sibling-layer variables. Use **Edit all YAML** for structured variables or changing shared component definitions. |
+| Resolved position | Shows the current saved root coordinates, converted to percentages. Hidden roots show “hidden.” This is not a continuously executing code console. |
+| Original YAML values | Read-only source-expanded expressions and variables, before inspector overrides. Includes and component roots are supported; expansion does not rewrite their sources. |
+| Validate & preview properties | Compile Jinja and native conditions, resolve the candidate scene against current HA state, then render a bounded first-frame PNG privately. No options/files/live render caches change. Errors retain the draft. Hidden conditional content is not necessarily exercised. |
+| Save properties | Explicit confirmation, validation and render again, then save scene-bound helper overrides and request helper reload. **No YAML or backup files are written.** Removes the selected root's numeric position override so it cannot mask these expressions; other roots' overrides stay intact. |
+| Restore properties from YAML | Explicitly remove both inspector and numeric position overrides for this root. Does not rewrite YAML; validates/renders the restored scene before saving. |
+| Ctrl/Cmd+S | Confirms the active property draft save; does not autosave. |
+
+Property edits use the same admin-only API and protected asset renderer as the
+rest of the editor. Limits are **64 KiB per layer**, **128 root overrides** and
+**256 KiB per scene**. They follow the current `scene_file`; changing that file
+ignores the old property mapping. Disabling the editor does not disable saved
+properties. Diagnostics report the count, never expressions, variable values,
+root IDs or path bindings.
+
+There is no Jinja execution on each keystroke: explicitly preview or save.
+Property previews/saves share the per-scene preview rate limit and bounded PNG
+renderer above, reject stale source/settings and recheck watched-state changes
+through rendering. A fresh successful live preview is not required to repair a
+broken expression override; the scene must still be loaded and its source current.
+A runtime error in an unrelated layer can still block preview/save/reset.
+
+Save or undo numeric position drafts before editing properties. While a property
+draft is dirty, numeric movement and source editing are blocked. Changing layers,
+refreshing, switching scenes or leaving prompts before discarding edits (subject
+to normal browser navigation limitations). Error responses do not discard drafts.
+Property edits do not participate in numeric undo/redo; text controls have native
+undo, and saved properties have the explicit restore action.
+
+An `animate.left` or `animate.top` track still controls the position and must be
+edited via **Edit all YAML**. Nested children still need source editing. Variables
+local to one root do **not** update separate sibling roots: for room/badge layouts,
+move a group or edit each root/shared definition as appropriate.

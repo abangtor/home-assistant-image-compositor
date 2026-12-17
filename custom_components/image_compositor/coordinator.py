@@ -34,7 +34,15 @@ from .const import (
     DEFAULT_REFRESH_INTERVAL,
 )
 from .dependencies import SceneDependencies, condition_dependencies
-from .layout_editor import ENABLED, apply_overrides, load_with_revision, overrides
+from .layout_editor import (
+    ENABLED,
+    apply_overrides,
+    apply_positions,
+    apply_properties,
+    load_with_revision,
+    overrides,
+    property_overrides,
+)
 from .outputs import selected_outputs
 from .render_cache import fingerprint
 from .renderer import RenderedFrame, SceneRenderer
@@ -253,9 +261,16 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
 
     async def _load(self):
         name = self.entry.data[CONF_SCENE_FILE]
-        scene, path, checks = await async_prepare_scene(self.hass, name)
+        scene = await self.hass.async_add_executor_job(
+            load_with_revision, self.root, name
+        )
+        path = await self.hass.async_add_executor_job(scene_path, self.root, name)
+        definitions = {layer["id"]: layer for layer in scene["layers"]}
+        scene = apply_properties(scene, property_overrides(self.entry))
+        scene, path, checks = await async_compile_scene(self.hass, scene, path)
         # Install a complete new scene only after loading/compilation succeeds.
         self.scene, self._checks = scene, checks
+        self.editor_definitions = definitions
         self.renderer = SceneRenderer(
             self.root,
             path.parent,
@@ -288,6 +303,67 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._templates.clear()
         self.reload_scene = False
 
+    def resolve_snapshot(self, positions=None):
+        """Resolve a private scene on HA's loop, recording template dependencies."""
+        variables = self._variables(self.scene["variables"], {})
+        checks_by_id = {
+            layer["id"]: (checks, templates)
+            for (layer, _), checks, templates in zip(
+                walk_layers(self.scene["layers"]),
+                self._checks,
+                self._condition_templates,
+                strict=True,
+            )
+        }
+
+        def resolve_value(value, local):
+            if isinstance(value, dict):
+                return {key: resolve_value(item, local) for key, item in value.items()}
+            if isinstance(value, list):
+                return [resolve_value(item, local) for item in value]
+            return self._render_value(value, local)
+
+        def resolve_layers(nodes, parent, parent_visible=True):
+            result = []
+            for layer in nodes:
+                local = self._variables(layer["variables"], parent)
+                checks, templates = checks_by_id[layer["id"]]
+                for template in templates:
+                    info = template.async_render_to_info(local)
+                    self._collecting.add_render(info)
+                visible = parent_visible and not any(
+                    check(self.hass, local) is False for check in checks
+                )
+                children = None
+                if "group" in layer:
+                    children = resolve_layers(layer["group"]["layers"], local, visible)
+                if not visible:
+                    continue
+                resolved = {
+                    key: resolve_value(value, local)
+                    for key, value in layer.items()
+                    if key not in ("variables", "conditions", "group", "id")
+                }
+                resolved["id"] = layer["id"]
+                if children is not None:
+                    resolved["group"] = {**layer["group"], "layers": children}
+                result.append(resolved)
+            return result
+
+        layers = resolve_layers(self.scene["layers"], variables)
+        if positions is None:
+            apply_overrides(
+                self.entry, self.scene["layers"], layers, self.scene["canvas"]
+            )
+        else:
+            apply_positions(
+                positions, self.scene["layers"], layers, self.scene["canvas"]
+            )
+        snapshot = {"canvas": self.scene["canvas"], "layers": layers}
+        if "animation" in self.scene:
+            snapshot["animation"] = self.scene["animation"]
+        return snapshot
+
     async def _async_update_data(self):
         async with self._lock:
             if self._stopped:
@@ -317,64 +393,9 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                     self._dependencies = self._collecting
                     self._collecting = None
                     return self.data  # Keep last-good bytes, but do not serve them.
-                variables = self._variables(self.scene["variables"], {})
-                checks_by_id = {
-                    layer["id"]: (checks, templates)
-                    for (layer, _), checks, templates in zip(
-                        walk_layers(self.scene["layers"]),
-                        self._checks,
-                        self._condition_templates,
-                        strict=True,
-                    )
-                }
-
-                def resolve_value(value, local):
-                    if isinstance(value, dict):
-                        return {
-                            key: resolve_value(item, local)
-                            for key, item in value.items()
-                        }
-                    if isinstance(value, list):
-                        return [resolve_value(item, local) for item in value]
-                    return self._render_value(value, local)
-
-                def resolve_layers(nodes, parent, parent_visible=True):
-                    result = []
-                    for layer in nodes:
-                        local = self._variables(layer["variables"], parent)
-                        checks, templates = checks_by_id[layer["id"]]
-                        for template in templates:
-                            info = template.async_render_to_info(local)
-                            self._collecting.add_render(info)
-                        visible = parent_visible and not any(
-                            check(self.hass, local) is False for check in checks
-                        )
-                        children = None
-                        if "group" in layer:
-                            children = resolve_layers(
-                                layer["group"]["layers"], local, visible
-                            )
-                        if not visible:
-                            continue
-                        resolved = {
-                            key: resolve_value(value, local)
-                            for key, value in layer.items()
-                            if key not in ("variables", "conditions", "group", "id")
-                        }
-                        resolved["id"] = layer["id"]
-                        if children is not None:
-                            resolved["group"] = {**layer["group"], "layers": children}
-                        result.append(resolved)
-                    return result
-
-                layers = resolve_layers(self.scene["layers"], variables)
-                apply_overrides(
-                    self.entry, self.scene["layers"], layers, self.scene["canvas"]
-                )
+                snapshot = self.resolve_snapshot()
+                layers = snapshot["layers"]
                 layout_revision = fingerprint(overrides(self.entry))
-                snapshot = {"canvas": self.scene["canvas"], "layers": layers}
-                if "animation" in self.scene:
-                    snapshot["animation"] = self.scene["animation"]
                 # Install before awaiting the worker: a new dependency can change
                 # during composition and must trigger a follow-up render.
                 self._dependencies = self._collecting
