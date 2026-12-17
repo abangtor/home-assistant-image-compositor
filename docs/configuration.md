@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.31.0**.
+This reference describes **all integration-owned configuration fields in 0.32.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -162,6 +162,7 @@ scene-bound helper overrides; it does not write YAML.
 | Edit objects / Preview add | Explicit browser mode | Add concrete layer JSON; blank parent means root, otherwise existing group ID. Optional before-sibling ID. Preview, not autosave; template references/library declarations still use YAML. |
 | Duplicate selected | Explicit preview action | New root ID required. Snapshot the source-expanded definition with saved properties/numeric position; remap descendant IDs. Concrete independent copy; external entity references/Jinja remain shared references. JSON-incompatible definitions require manual creation. |
 | Delete / Move earlier/later | Explicit draft actions | Delete selected subtree; reorder within current siblings only. Cross-parent moves use the explicit reparent operation; tree drag/drop is available in object mode. Property/position entries for removed IDs remain separately stored/ignored. |
+| Guided object builder | Text / suggested ID / empty content / cyan / 100×60 | Twelve concrete presets: text/icon/static source/group/eight shapes. Build locally, then Preview add and Save objects. Colors/content preserve Jinja; dimensions whole 1–4096 / ≤16 MP, circle square. Type-specific disabled controls, duplicate-ID check and replacement confirmation. Existing assets/scene required; no uploads or library/timeline creation. |
 | Download scene YAML | Explicit read-only download | Expanded saved scene; saved structure → properties → eligible root positions. Jinja/conditions/animation remain live. Includes/components flattened, defaults materialized. Drafts excluded with confirmation; no files/settings written. ≤1 MiB UTF-8, depth ≤64 / 100000 visited values, finite safe YAML, schema round trip + native condition/Jinja syntax validation. Requires fresh source/settings; shares 750 ms preview/export gate. Assets/helper settings excluded; same main-scene directory and new helper without old overrides required. |
 | Reparent / destination controls | Explicit structural draft action | `action: reparent`, `id`, explicit `parent` (null=root), `coordinates: local`, optional `before`. Keep raw local values/IDs, not world placement. Confirm changes to inherited variables/visibility/scaling and root-numeric override applicability; schema/preview must pass. |
 | Desktop tree drag/drop | Object mode only; no saved preference | Top/bottom row quarters place before/after; group center appends inside. Internal drags only, root drop target provided. Cross-parent drops require the same confirmation; explicit controls are keyboard/mobile fallback. No automatic source save. |

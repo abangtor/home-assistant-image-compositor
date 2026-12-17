@@ -1,0 +1,263 @@
+[
+  {
+    "options": {
+      "kind": "text",
+      "id": "new_text"
+    },
+    "layer": {
+      "id": "new_text",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "text": "New text",
+      "text_style": {
+        "color": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "icon",
+      "id": "new_icon"
+    },
+    "layer": {
+      "id": "new_icon",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "icon": "mdi:home",
+      "icon_style": {
+        "color": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "source",
+      "id": "new_source",
+      "value": "preset-art.svg"
+    },
+    "layer": {
+      "id": "new_source",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "source": "preset-art.svg"
+    }
+  },
+  {
+    "options": {
+      "kind": "group",
+      "id": "new_group"
+    },
+    "layer": {
+      "id": "new_group",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "group": {
+        "width": 100,
+        "height": 60,
+        "layers": []
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "rectangle",
+      "id": "new_rectangle"
+    },
+    "layer": {
+      "id": "new_rectangle",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "rectangle",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "rounded_rectangle",
+      "id": "new_rounded_rectangle"
+    },
+    "layer": {
+      "id": "new_rounded_rectangle",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "rounded_rectangle",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "circle",
+      "id": "new_circle"
+    },
+    "layer": {
+      "id": "new_circle",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "circle",
+      "shape_style": {
+        "width": 100,
+        "height": 100,
+        "fill": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "ellipse",
+      "id": "new_ellipse"
+    },
+    "layer": {
+      "id": "new_ellipse",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "ellipse",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00bcd4"
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "line",
+      "id": "new_line"
+    },
+    "layer": {
+      "id": "new_line",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "line",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00000000",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            99,
+            59
+          ]
+        ],
+        "stroke": "#00bcd4",
+        "stroke_width": 4
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "polyline",
+      "id": "new_polyline"
+    },
+    "layer": {
+      "id": "new_polyline",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "polyline",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00000000",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            99,
+            59
+          ]
+        ],
+        "stroke": "#00bcd4",
+        "stroke_width": 4
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "polygon",
+      "id": "new_polygon"
+    },
+    "layer": {
+      "id": "new_polygon",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "polygon",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00bcd4",
+        "points": [
+          [
+            50,
+            0
+          ],
+          [
+            99,
+            59
+          ],
+          [
+            0,
+            59
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "options": {
+      "kind": "arc",
+      "id": "new_arc"
+    },
+    "layer": {
+      "id": "new_arc",
+      "layout": {
+        "left": "50%",
+        "top": "50%"
+      },
+      "shape": "arc",
+      "shape_style": {
+        "width": 100,
+        "height": 60,
+        "fill": "#00000000",
+        "stroke": "#00bcd4",
+        "stroke_width": 4,
+        "start": 0,
+        "end": 270
+      }
+    }
+  }
+]

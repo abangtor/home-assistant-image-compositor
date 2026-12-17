@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.32.0 — Guided object creation
+
+- Create text, MDI icons, local images/SVGs, all eight basic shapes and empty groups
+  through a guided form, preserving literal Jinja in content/color fields.
+- Generate a concrete editable JSON draft locally, then use existing Preview add
+  and confirmed Save objects. No automatic API writes or source changes.
+- Suggest unique IDs, check dimensions/IDs and protect existing unsubmitted JSON
+  before replacing it. Guided input participates in discard guards; type-specific
+  controls explain ignored dimensions and empty/transparent groups.
+- Shared browser fixtures are schema/raster-tested by Python. This is not asset
+  upload, component-instance creation or fileless helper setup.
+
 ## 0.31.0 — Nested canvas selection and transforms
 
 - Opt-in nested bounding-box picking/Alt-click plus tree selection, using measured

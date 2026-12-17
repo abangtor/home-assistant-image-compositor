@@ -751,3 +751,16 @@ restore previous drafts exactly; no-op child movement restores baseline. Unknown
 manual property geometry hides old outlines, and numeric drafts block descendants.
 No child numeric position storage, source mutation, alpha picking or full affine
 ancestor editing is introduced.
+
+
+### Guided concrete object presets
+
+object-presets.js is a pure bounded-definition generator, not a renderer or a
+persistence path. Every preset remains subject to the existing server structural
+journal/schema/native template/private render guards. Shared fixture definitions
+are compared in JS and schema/raster tested in Python; the browser tests the
+local-build → Preview add → Save objects path with the native HA code editor.
+Literal content/colors preserve Jinja; no browser evaluation or source insertion.
+Protect unsubmitted JSON on replacement; guided input shares structural discard
+state. The existing Save confirmation explicitly excludes unsubmitted form/JSON.
+No default scene files, assets, library instances or timelines are silently created.

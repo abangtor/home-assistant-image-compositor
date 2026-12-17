@@ -555,6 +555,8 @@ A minimal valid YAML scene/canvas is still required; this is not fileless setup.
 
 | Control | Behavior |
 | --- | --- |
+| Guided builder | Choose Text, MDI icon, Image/SVG, Group or any basic shape. Set ID, content/color and shape/group dimensions, then Build object draft. Native HA highlighting is available for content/color Jinja. No server call occurs until Preview add. |
+| Suggest unique ID | Generates `new_<type>`, then numbered suffixes against the entire current object tree, including hidden/nested definitions. Server validation remains authoritative. |
 | Add object / New layer (JSON) | Concrete layer mapping with unique ID and one normal content type. Groups may include concrete child layers. Strict JSON, Jinja quoted in strings; normal layer schema applies. No `!include`, `!param` or template-instance declarations in this field. |
 | Parent / Before sibling | Blank parent = scene root, otherwise an existing group ID. Blank before = append (drawn later/above earlier siblings). Before must identify an existing sibling in that target group. |
 | Preview add | Apply this input to the draft journal and privately render it. Unsubmitted new-object text is not included in Save objects; closing/discarding prompts for that text. |
@@ -712,3 +714,36 @@ not a promise that every template value or asset will work at runtime. Oversized
 flattened scenes can fail even when their multi-file source fits include budgets;
 keep using the source files rather than truncating an export. Local download blobs
 are capped at three, released after 60 seconds and on leaving the panel.
+
+
+## Guided object creation
+
+Open **Edit objects → Add object**. Choose a type, enter a unique ID (or use
+**Suggest unique ID**) and adjust the form. **Build object draft** generates the
+concrete JSON below it, without a server request. You may edit that JSON, set the
+existing Parent/Before fields, then choose **Preview add**. Only a successful
+preview enters the structural journal. **Save objects** still requires confirmation.
+Existing scenes, includes and component libraries are never rewritten.
+
+| Field/type | Default and behavior |
+| --- | --- |
+| Object type | Text on opening. Text, MDI icon, static Image/SVG, Group, rectangle, rounded rectangle, circle, ellipse, line, polyline, polygon, arc. |
+| New object ID | Suggested `new_text`; 1–128 trimmed characters. Client rejects a current duplicate; server rechecks all IDs and scene limits. |
+| Text / MDI name / image path | Empty text means `New text`; empty icon means `mdi:home`. Image/SVG needs an existing HA-local path, e.g. `/local/art.svg` or a path relative to the main scene. Jinja strings are preserved, not executed in the browser. No asset upload/download or remote URL support is added. |
+| Primary color | `#00bcd4`; CSS/Jinja string. Text color, icon glyph color, shape fill, or line/polyline/arc stroke. Group/image ignore this field. Invalid runtime colors fail normal preview validation. |
+| Local width/height | `100 × 60`, whole pixels 1–4096 and at most 16 MP. Used only for shapes and group local canvases, not text/icon/image layout resizing. Circle uses width for both axes and disables height. |
+| Placement | Center anchor at `50%`, `50%` in the destination parent. Adjust JSON before preview or use the property/canvas editor after saving. |
+| Lines / polygon / arc | Line/polyline starts with two diagonal points; polygon has three triangle vertices. Stroke presets use 4 px; arc spans 0–270°. Edit generated JSON/property style fields for custom points, angles and stroke widths. |
+| Group | Empty transparent local canvas. Add children with Parent group ID; no placeholder child is invented. |
+
+Build asks before replacing unsubmitted JSON and never changes previewed/saved
+objects. Failed validation and cancelled replacement retain the old JSON and
+form. Unbuilt guided input participates in unsaved/discard warnings. Save objects
+explicitly excludes unsubmitted JSON/guided form input; build/preview first to
+include it. Closing/reopening starts the form from defaults. No automatic retry.
+
+The ordinary full schema, local-asset/SVG safety rules, template syntax checks,
+private render budgets and source/settings/state guards still apply at preview
+and save. Presets do not create reusable component instances or animation timelines;
+use the existing YAML/advanced controls for those. An existing valid scene/helper
+is still required: this adds object-building controls, **not fileless setup**.

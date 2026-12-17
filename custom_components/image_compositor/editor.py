@@ -999,6 +999,11 @@ async def setup_panel(hass, entry):
                     False,
                 ),
                 StaticPathConfig(
+                    "/image_compositor/object-presets.js",
+                    str(Path(__file__).parent / "www/object-presets.js"),
+                    False,
+                ),
+                StaticPathConfig(
                     "/image_compositor/editor.js",
                     str(Path(__file__).parent / "www/editor.js"),
                     False,
@@ -1013,7 +1018,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.31.0",
+            module_url="/image_compositor/editor.js?v=0.32.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

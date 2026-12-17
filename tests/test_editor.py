@@ -254,6 +254,9 @@ async def test_panel_lifecycle_and_native_options_not_hijacked(hass, tmp_path):
             hass, SimpleNamespace(entry_id="second", options={ENABLED: True})
         )
         paths.assert_awaited_once()
+        assert "/image_compositor/object-presets.js" in {
+            item.url_path for item in paths.await_args.args[0]
+        }
     panel = hass.data["frontend_panels"][PANEL].to_response()
     assert panel["require_admin"] and panel["config_panel_domain"] is None
     unload_panel(hass, e)

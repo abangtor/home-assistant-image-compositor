@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { objectPreset } from "../custom_components/image_compositor/www/object-presets.js";
 import { Window } from "happy-dom";
 const window = new Window();
 for (const k of [
@@ -1937,4 +1939,84 @@ test("nested move trusts measured anchors rather than parsing Python numeric syn
   p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
   p.endTransform({ pointerId: 8 });
   assert.equal(p.readPropertyPatch().left, "37.5%");
+});
+
+test("guided presets match shared raster-validated definitions", async () => {
+  const cases = JSON.parse(
+    await readFile(
+      new URL("./fixtures/object-presets.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const c of cases) assert.deepEqual(objectPreset(c.options), c.layer);
+  const text = "{{ states('sensor.temperature') }}";
+  assert.equal(
+    objectPreset({ kind: "text", id: "__proto__", value: text }).text,
+    text,
+  );
+  assert.equal(
+    objectPreset({ kind: "icon", id: "a", color: "{{ color }}" }).icon_style
+      .color,
+    "{{ color }}",
+  );
+  assert.equal(
+    objectPreset({ kind: "circle", id: "a", width: 20, height: 3 }).shape_style
+      .height,
+    20,
+  );
+});
+test("guided presets reject missing IDs/paths, unknown types and excessive dimensions", () => {
+  for (const options of [
+    { kind: "text", id: "" },
+    { kind: "source", id: "a" },
+    { kind: "bad", id: "a" },
+    { kind: "group", id: "a", width: 4096, height: 4096 },
+    { kind: "rectangle", id: "a", width: 0 },
+    { kind: "rectangle", id: "a", height: 1.5 },
+    { kind: "text", id: "a", value: "x".repeat(4097) },
+  ])
+    assert.throws(() => objectPreset(options));
+});
+test("guided build is local, guarded and explicit; duplicate IDs keep the previous draft", async () => {
+  const { p, calls } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  p.el("preset-kind").value = "circle";
+  p.el("preset-id").value = "new_circle";
+  p.el("preset-width").value = "20";
+  p.el("preset-color").value = "{{ color }}";
+  p.buildObjectPreset();
+  const built = p.el("structure-layer").value;
+  assert.equal(JSON.parse(built).shape_style.height, 20);
+  assert.ok(p.structureInputDirty);
+  assert.equal(calls.filter((c) => c.action === "preview_structure").length, 0);
+  p.el("preset-id").value = "root";
+  p.buildObjectPreset();
+  assert.equal(p.el("structure-layer").value, built);
+  assert.match(p.el("structure-status").textContent, /already exists/);
+  p.el("preset-id").value = "other";
+  globalThis.confirm = () => false;
+  p.buildObjectPreset();
+  assert.equal(p.el("structure-layer").value, built);
+  globalThis.confirm = () => true;
+  p.buildObjectPreset();
+  assert.equal(JSON.parse(p.el("structure-layer").value).id, "other");
+});
+test("guided input participates in discard guards and type-specific controls", async () => {
+  const { p } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  p.el("preset-kind").value = "group";
+  p.el("preset-kind").dispatchEvent(new Event("change"));
+  assert.ok(p.unsaved());
+  assert.equal(p.el("preset-value").disabled, true);
+  assert.equal(p.el("preset-width").disabled, false);
+  globalThis.confirm = () => false;
+  p.closeStructure();
+  assert.ok(p.structureMode);
+  p.pending = true;
+  p.form();
+  assert.equal(p.el("preset-build").disabled, true);
+  p.pending = false;
+  globalThis.confirm = () => true;
+  p.closeStructure();
+  assert.equal(p.unsaved(), false);
 });
