@@ -10,6 +10,7 @@ from uuid import uuid4
 import voluptuous as vol
 
 from .scene import load_scene, scene_path
+from .source_locations import source_locations
 from .yaml_loader import MAX_DOCUMENT_BYTES, SceneYamlReader
 
 
@@ -30,7 +31,7 @@ class SourceReader(SceneYamlReader):
         return result
 
 
-def read_sources(root, name):
+def read_sources(root, name, *, locations=True):
     root = Path(root).resolve(strict=True)
     reader = SourceReader(root)
     error = None
@@ -48,6 +49,7 @@ def read_sources(root, name):
         "files": files,
         "source_revision": source_digest(root, reader.documents),
         "error": error,
+        "locations": source_locations(root, reader.documents) if locations else {},
     }
 
 
@@ -62,7 +64,7 @@ def source_digest(root, documents):
 
 def prepare_source_preview(root, name, filename, text, expected):
     root = Path(root).resolve(strict=True)
-    current = read_sources(root, name)
+    current = read_sources(root, name, locations=False)
     if current["source_revision"] != expected:
         raise ValueError("Source files changed; reopen YAML before saving")
     if filename not in current["files"]:

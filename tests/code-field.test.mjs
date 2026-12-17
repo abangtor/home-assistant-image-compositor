@@ -200,3 +200,47 @@ test("a late native mount cannot overwrite the next file or survive removal", as
   assert.equal(el.nativeEditor.value, "new source");
   el.remove();
 });
+
+test("source line reveal selects without editing native text or undo history", async () => {
+  const el = await field("one\nsecond\nthird");
+  let selection,
+    focused = false,
+    events = 0;
+  el.oninput = () => events++;
+  el.nativeEditor.codemirror = {
+    state: {
+      doc: {
+        lines: 3,
+        line: (n) => ({ from: [0, 4, 11][n - 1], to: [3, 10, 16][n - 1] }),
+      },
+    },
+    dispatch: (s) => (selection = s),
+    focus: () => (focused = true),
+  };
+  assert.equal(await el.revealLine(2), true);
+  assert.deepEqual(selection, {
+    selection: { anchor: 4, head: 10 },
+    scrollIntoView: true,
+  });
+  assert.equal(focused, true);
+  assert.equal(events, 0);
+  assert.equal(el.value, "one\nsecond\nthird");
+  assert.equal(await el.revealLine(-1), false);
+  el.remove();
+});
+test("line reveal rejects stale context and plain-text fallback handles CRLF", async () => {
+  const el = await field("one\r\nsecond\rthird");
+  el._native.remove();
+  el._native = undefined;
+  el._input.hidden = false;
+  assert.equal(await el.revealLine(2), true);
+  assert.equal(el._input.selectionStart, 5);
+  assert.equal(el._input.selectionEnd, 11);
+  let finish;
+  el.editorReady = new Promise((r) => (finish = r));
+  const reveal = el.revealLine(3);
+  el._contextKey = "different";
+  finish();
+  assert.equal(await reveal, false);
+  el.remove();
+});

@@ -152,6 +152,46 @@ export class CompositorCodeField extends HTMLElement {
     if (this._native) this._native.focus(options);
     else this._input.focus(options);
   }
+  async revealLine(number) {
+    if (!Number.isInteger(number) || number < 1) return false;
+    const context = this._contextKey,
+      value = this._value;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ready = this.editorReady;
+      await ready;
+      if (this.editorReady === ready) break;
+    }
+    if (
+      !this.isConnected ||
+      this._contextKey !== context ||
+      this._value !== value
+    )
+      return false;
+    const view = this._native?.codemirror;
+    if (view?.state?.doc && view.dispatch) {
+      const line = view.state.doc.line(Math.min(number, view.state.doc.lines));
+      view.dispatch({
+        selection: { anchor: line.from, head: line.to },
+        scrollIntoView: true,
+      });
+      view.focus();
+      return true;
+    }
+    if (this._native) {
+      this._native.focus();
+      return false;
+    }
+    const breaks = [...this._value.matchAll(/\r\n|\r|\n/g)],
+      index = Math.min(number, breaks.length + 1) - 1;
+    const start = index
+      ? breaks[index - 1].index + breaks[index - 1][0].length
+      : 0;
+    const end = breaks[index]?.index ?? this._value.length;
+    this._input.focus();
+    this._input.setSelectionRange(start, end);
+    this._input.scrollTop = index * 21;
+    return true;
+  }
   syncNativeOptions() {
     if (!this._native) return;
     this._native.readOnly = this.disabled || this.readOnly;

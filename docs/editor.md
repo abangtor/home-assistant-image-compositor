@@ -195,6 +195,69 @@ wait for it to complete and refresh. Unsaved edits survive a rejected save; they
 are never blindly retried. Existing unchanged hidden overrides can be retained,
 and Reset all can remove them; hidden roots cannot receive new positions.
 
+## Saved override manager
+
+Open **Saved overrides** in the header to inspect the internal position/property
+values that can mask YAML. Save/discard numeric or inspector drafts and close YAML
+first; these workflows never silently discard each other's changes. The manager
+has its own view; **Close overrides** restores the object tree and preview.
+
+| Control / status | Behavior |
+| --- | --- |
+| Positions / Properties | Separate groups, each with its scene-file binding and stored-entry count. Expand an ID to inspect its read-only JSON value. These are helper options, not scene fields. |
+| Filter override IDs | Case-insensitive browser-only filter. It never limits the scope of Clear all/group clear. |
+| `applies when visible` | Valid entry for a loaded root with a usable binding. Hidden roots can apply later; this is not a claim that pixels currently changed. |
+| `ignored dynamic position` | Numeric override cannot replace the root's current templated/animated position. Property overrides can change this classification. |
+| `inactive binding` / `unknown root` | Saved scene path differs, or the ID is not a loaded root. Such values remain visible and removable. |
+| `invalid` / `ignored invalid group` | Malformed stored payload, or the normal reader rejected the whole group. Valid-looking sibling rows can therefore also be ignored. |
+| Remove position/property override | Confirmation removes only this entry from that group. Removing a numeric entry does not also remove its property entry, or vice versa. Other entries/binding metadata/options remain intact. |
+| Clear position/property overrides | Confirmation removes that entire stored option, including malformed storage. |
+| Clear all saved overrides | Confirmation removes all present position/property groups, regardless of filter. Never affects another helper. |
+| Reload overrides | Reread settings before retrying a rejected/stale action; there is no automatic retry. |
+
+Status uses **loaded root definitions**, not a fresh on-disk scene parse. Reopen or
+reload the scene if definitions changed. Actual current visibility/runtime Jinja
+is not evaluated by inspection. Settings compare-and-swap and the scene lock stop
+stale views from overwriting a later configuration change. Requests require admin,
+an editor-enabled loaded entry, but **not a valid scene or available preview**.
+That lets you clear bad overrides even when a scene cannot render. Removal invokes
+the normal helper reload; underlying YAML errors can become visible afterward.
+No YAML/include files, backups, unrelated settings or other helpers are modified.
+Removal has no local Undo—retain your own HA backup if you need to restore it.
+
+Inspection is bounded: show at most **256 entries/group**, **64 KiB/value**, and
+**256 KiB total displayed value text**, with truncation notices. Non-string or
+oversized IDs require group clear. A malformed group's raw summary is bounded as
+well. Normal renderer storage limits remain unchanged. Values/paths are private
+admin data in this view only; they are not added to entity attributes/diagnostics.
+
+## Find an object's YAML source
+
+Select a root or child and choose **Find in YAML** in Properties. The split editor
+opens with **Object source locations** and **Go to line**. Literal ID occurrences
+are indexed from the exact files loaded for source editing, including nested and
+directory includes. Select a candidate when an ID occurs more than once. Native
+HA code-editor line selection/scrolling is used where available; the plain-text
+fallback also selects lines, including CRLF files. Selection does not edit text,
+clear overrides, flatten components or create an undo-history document change.
+
+Generated/template children often have no literal expanded ID in YAML. Instead,
+navigation offers the nearest enclosing literal instance and its **directly
+referenced shared component definitions**. It does not fabricate a child source
+line or infer ownership from punctuation in an ID. A component body can be shared
+by many instances; editing it can affect all of them. Parameter-generated IDs,
+merge aliases and arbitrary mappings may need manual file/search navigation.
+Locations are syntactic ID occurrences, not proof of which duplicate mapping won
+merge/template precedence. Ordinary aliases point to their original declaration.
+
+Locations reflect the **loaded source bytes**, not an unsaved rewritten document.
+Switching files retains the normal discard confirmation; jumping within an edited
+file is refused until you save/reopen YAML and rebuild its index. No navigation
+operation saves for you. Indexing skips invalid YAML files, avoids repeated alias
+expansion and stops at **4096 locations / 100000 visited nodes / depth 64** with a
+warning; manual file editing remains available. Secret/hidden/out-of-root files
+remain excluded by the existing source reader.
+
 ## Edit all YAML: unrestricted scene properties
 
 Opening **Edit all YAML** switches the workspace to **preview on the left, YAML

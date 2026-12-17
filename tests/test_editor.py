@@ -101,6 +101,8 @@ async def save(hass, e, data, layouts):
         "save_source",
         "preview_properties",
         "preview_source",
+        "overrides",
+        "remove_overrides",
         "save_properties",
     ],
 )
@@ -1168,3 +1170,112 @@ async def test_yaml_preview_availability_gate_and_first_animation_sample(
     assert image.getpixel((320, 64))[3] == 0
     assert c.data is before and not c.scene_available
     assert e.options["availability_template"] == "{{ false }}"
+
+
+async def test_override_manager_auth_settings_guards_and_surgical_removal(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.layout_editor import PROPERTIES
+
+    e = await entry(hass, tmp_path)
+    hass.config_entries.async_update_entry(
+        e,
+        options={
+            **e.options,
+            LAYOUT: {
+                "scene_file": "s.yaml",
+                "layers": {
+                    "room": {"left": 80, "top": 80},
+                    "group": {"left": 90, "top": 10},
+                },
+            },
+            PROPERTIES: {
+                "scene_file": "s.yaml",
+                "layers": {"room": {"left": "50%", "top": "50%"}},
+            },
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    sources = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    options = deepcopy(dict(e.options))
+    live = e.runtime_data.data
+    data = await handle_editor(hass, {"action": "overrides", "entry_id": e.entry_id})
+    assert data["groups"][0]["total"] == 2
+    assert dict(e.options) == options and e.runtime_data.data is live
+    msg = {
+        "action": "remove_overrides",
+        "entry_id": e.entry_id,
+        "settings_revision": data["settings_revision"],
+        "override_targets": [{"kind": "position", "layer_id": "room"}],
+    }
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(hass, {**msg, "settings_revision": "old"})
+    assert (await handle_editor(hass, msg))["saved"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[LAYOUT]["layers"] == {"group": options[LAYOUT]["layers"]["group"]}
+    assert e.options[PROPERTIES] == options[PROPERTIES]
+    assert e.options["quality"] == 85
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(hass, msg)
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == sources
+    assert not list(tmp_path.glob(".*.bak"))
+
+
+async def test_override_manager_can_clear_inactive_malformed_storage_when_yaml_broken(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.layout_editor import PROPERTIES
+
+    e = await entry(hass, tmp_path)
+    object.__setattr__(
+        e,
+        "options",
+        {
+            **e.options,
+            LAYOUT: "bad",
+            PROPERTIES: {
+                "scene_file": "old.yaml",
+                "layers": {"gone": {"left": "{{ bad }}"}},
+            },
+        },
+    )
+    (tmp_path / "s.yaml").write_text("version: [broken")
+    e.runtime_data.reload_scene = True
+    await e.runtime_data.async_refresh()
+    data = await handle_editor(hass, {"action": "overrides", "entry_id": e.entry_id})
+    assert data["groups"][0]["problem"]
+    result = await handle_editor(
+        hass,
+        {
+            "action": "remove_overrides",
+            "entry_id": e.entry_id,
+            "settings_revision": data["settings_revision"],
+            "clear_override_kinds": ["position", "properties"],
+        },
+    )
+    assert result["saved"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert LAYOUT not in e.options and PROPERTIES not in e.options
+    assert not e.runtime_data.last_update_success
+    assert (tmp_path / "s.yaml").read_text() == "version: [broken"
+
+
+async def test_override_manager_requires_explicit_payload_and_preserves_other_settings(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    data = await handle_editor(hass, {"action": "overrides", "entry_id": e.entry_id})
+    before = deepcopy(dict(e.options))
+    with pytest.raises(ValueError, match="explicitly"):
+        await handle_editor(
+            hass,
+            {
+                "action": "remove_overrides",
+                "entry_id": e.entry_id,
+                "settings_revision": data["settings_revision"],
+            },
+        )
+    assert dict(e.options) == before
+    hass.config_entries.async_update_entry(e, options={**e.options, ENABLED: False})
+    with pytest.raises(HomeAssistantError, match="No matching"):
+        await handle_editor(hass, {"action": "overrides", "entry_id": e.entry_id})

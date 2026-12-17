@@ -1081,3 +1081,210 @@ test("YAML override-mode changes and scene loads invalidate in-flight images", a
   assert.equal(p.draftImage, null);
   assert.equal(p.sourceData, null);
 });
+
+function overrideHandler(m, d) {
+  if (m.action === "overrides")
+    return {
+      settings_revision: "settings-one",
+      groups: [
+        {
+          kind: "position",
+          present: true,
+          bound: true,
+          binding: "scene.yaml",
+          total: 1,
+          rows: [
+            {
+              id: "root",
+              value: '{"left":20,"top":30}',
+              status: "applies when visible",
+              removable: true,
+            },
+          ],
+        },
+        {
+          kind: "properties",
+          present: true,
+          bound: false,
+          binding: "old.yaml",
+          total: 1,
+          rows: [
+            {
+              id: "<bad>",
+              value: '{"left":"{{ bad }}"}',
+              status: "inactive binding",
+              removable: true,
+            },
+          ],
+        },
+      ],
+    };
+  if (m.action === "remove_overrides") return { saved: true };
+  return sourceHandler(m, d);
+}
+test("override manager inspects private values, filters and removes only explicitly confirmed entries", async () => {
+  const { p, calls } = await panel(model(), overrideHandler);
+  await p.openOverrides();
+  assert.equal(p.el("workspace").hidden, true);
+  assert.equal(p.el("override-panel").hidden, false);
+  assert.equal(p.el("override-groups").querySelector("bad"), null);
+  assert.match(p.el("override-groups").textContent, /inactive binding/);
+  assert.match(p.el("override-groups").textContent, /{{ bad }}/);
+  p.el("override-search").value = "root";
+  p.el("override-search").dispatchEvent(new Event("input"));
+  assert.equal(p.el("override-groups").querySelectorAll("details").length, 1);
+  const selection = { targets: [{ kind: "position", layer_id: "root" }] };
+  globalThis.confirm = () => false;
+  await p.removeOverrides(selection);
+  assert.equal(calls.filter((c) => c.action === "remove_overrides").length, 0);
+  globalThis.confirm = () => true;
+  await p.removeOverrides(selection);
+  const req = calls.find((c) => c.action === "remove_overrides");
+  assert.equal(req.settings_revision, "settings-one");
+  assert.deepEqual(req.override_targets, selection.targets);
+  assert.equal(req.clear_override_kinds, undefined);
+  assert.equal(p.managerOpen, true);
+  p.closeOverrides();
+  assert.equal(p.el("workspace").hidden, false);
+});
+test("override manager rejects mixed drafts and preserves stale removal failures without retry", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "remove_overrides"
+      ? Promise.reject(new Error("Settings changed"))
+      : overrideHandler(m, d),
+  );
+  p.move("root", 50, 50);
+  await p.openOverrides();
+  assert.equal(p.managerOpen, false);
+  p.travel(false);
+  await p.openOverrides();
+  await p.removeOverrides({ clear: ["properties"] });
+  assert.match(p.el("override-status").textContent, /Settings changed/);
+  assert.equal(calls.filter((c) => c.action === "remove_overrides").length, 1);
+  assert.ok(p.managerData);
+  assert.equal(p.pending, false);
+  p.closeOverrides();
+  await p.openSources();
+  await p.openOverrides();
+  assert.equal(p.managerOpen, false);
+});
+test("override manager clears groups only via explicit selection and ignores late scene responses", async () => {
+  let finish;
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "overrides"
+      ? new Promise((r) => (finish = () => r(overrideHandler(m, d))))
+      : overrideHandler(m, d),
+  );
+  const run = p.openOverrides();
+  await p.load();
+  finish();
+  await run;
+  assert.equal(p.managerOpen, false);
+  assert.equal(p.managerData, null);
+  p._hass.callWS = async (m) => {
+    calls.push(m);
+    return overrideHandler(m, model());
+  };
+  await p.openOverrides();
+  await p.removeOverrides(null);
+  assert.deepEqual(
+    calls.find((c) => c.action === "remove_overrides").clear_override_kinds,
+    ["position", "properties"],
+  );
+});
+
+const sourceWithLocations = (m, d) =>
+  m.action === "sources"
+    ? {
+        ...sourceHandler(m, d),
+        locations: {
+          ids: {
+            root: [
+              {
+                filename: "layers.yaml",
+                line: 2,
+                kind: "instance",
+                template: "badge",
+              },
+            ],
+            child: [{ filename: "layers.yaml", line: 1, kind: "id" }],
+          },
+          templates: {
+            badge: [{ filename: "scene.yaml", line: 1, kind: "template" }],
+          },
+        },
+      }
+    : sourceHandler(m, d);
+test("find in YAML opens include and shared component locations without saving or rewriting IDs", async () => {
+  const { p, calls } = await panel(model(), sourceWithLocations);
+  let line;
+  p.el("source-text").revealLine = async (n) => {
+    line = n;
+    return true;
+  };
+  await p.findSource();
+  assert.equal(p.yamlMode, true);
+  assert.equal(p.sourceFile, "layers.yaml");
+  assert.equal(line, 2);
+  assert.equal(p.sourceTargets.length, 2);
+  assert.equal(p.sourceDirty, false);
+  p.el("source-location").value = "1";
+  await p.revealSource();
+  assert.equal(p.sourceFile, "scene.yaml");
+  assert.equal(line, 1);
+  assert.equal(calls.filter((c) => c.action.startsWith("save")).length, 0);
+  assert.match(p.el("source-location-note").textContent, /Duplicate IDs/);
+});
+test("generated child navigation shows enclosing instance, protects drafts and does not guess child locations", async () => {
+  const m = model();
+  m.object_tree = [
+    {
+      id: "root",
+      kind: "group",
+      children: [
+        {
+          id: "root/part",
+          kind: "shape",
+          root_id: "root",
+          nested: true,
+          children: [],
+        },
+      ],
+    },
+  ];
+  const { p } = await panel(m, sourceWithLocations);
+  p.selectLayer("root/part");
+  p.el("source-text").revealLine = async () => true;
+  await p.findSource();
+  assert.match(p.el("source-location-note").textContent, /Generated object/);
+  assert.equal(p.sourceTargets[0].label, "Enclosing instance: root");
+  editSource(p, "# draft");
+  globalThis.confirm = () => false;
+  p.el("source-location").value = "1";
+  await p.revealSource();
+  assert.equal(p.sourceFile, "layers.yaml");
+  assert.equal(p.el("source-text").value, "# draft");
+  p.el("close-source").click();
+  assert.equal(p.yamlMode, true);
+});
+
+test("source navigation treats prototype-like IDs as data and does not jump into an edited file", async () => {
+  const m = model();
+  m.layers[0].id = "constructor";
+  const { p } = await panel(m, sourceWithLocations);
+  p.el("source-text").revealLine = async () => true;
+  await p.findSource();
+  assert.equal(p.sourceTargets.length, 0);
+  assert.match(p.el("source-location-note").textContent, /No literal/);
+  p.el("close-source").click();
+  p.model.layers[0].id = "root";
+  p.selected = "root";
+  await p.findSource();
+  editSource(p, "# extra line\n# draft");
+  await p.revealSource();
+  assert.match(
+    p.el("source-status").textContent,
+    /changed after source locations/,
+  );
+  assert.ok(p.sourceDirty);
+});

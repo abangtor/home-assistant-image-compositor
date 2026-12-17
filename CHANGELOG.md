@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.25.0 — Saved override manager and source navigation
+
+- Inspect saved numeric/property overrides separately from YAML, including inactive
+  bindings, missing roots, invalid entries and malformed groups. Search IDs, expand
+  raw values, remove one entry, or explicitly clear selected/all groups.
+- Admin/editor-enabled loaded entries only; settings CAS, confirmations and
+  surgical removal preserve unrelated options. No successful render needed for
+  recovery; removal requests the normal helper reload without rewriting YAML.
+- Find in YAML opens the split editor at recorded literal ID/include locations,
+  with choices for duplicate occurrences and directly referenced shared component
+  definitions. Generated children use enclosing instances, never guessed lines.
+- Native/fallback line selection preserves text and undo history. Draft guards
+  prevent losing edits; source navigation itself never writes or removes overrides.
+- Reserve toolbar status space so the first dirty edit does not move the canvas
+  mid-drag when header controls wrap.
+
 ## 0.24.0 — Live unsaved YAML previews
 
 - Render unsaved main/include YAML in the split editor, automatically after a

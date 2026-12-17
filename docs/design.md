@@ -634,3 +634,20 @@ serializes requests, invalidates stale context/version responses and keeps the
 last-good preview on error. `Apply saved overrides` defaults on; source-only mode
 is a rendering comparison and never changes storage. Draft canvas geometry is
 local to YAML mode. Saving remains the existing explicit source CAS/backup path.
+
+
+### Override manager and syntactic source navigation
+
+Admin `overrides`/`remove_overrides` actions share the loaded-editor/scene-lock
+guard. Inspection is bounded and returns raw displayed values/status only to the
+admin. Removal requires settings fingerprint CAS plus explicit targets OR whole
+groups; deep-copy and surgical deletion preserve unselected malformed siblings
+and all unrelated settings. No source parse/render is needed for recovery; normal
+entry option listeners reload the helper after removal.
+
+Source reading can add a bounded PyYAML node-only location index from its exact
+read document bytes. It invokes no tag constructors, never writes source metadata
+into the scene schema and never guesses expanded template provenance. Preview
+freshness reads skip index work. The browser offers literal/enclosing instance and
+direct component locations, using native CodeMirror selection-only dispatch or
+plain textarea selection, with per-context/unsaved-draft guards.

@@ -28,6 +28,7 @@ from .layout_editor import (
     read_revision,
     revision,
 )
+from .override_editor import inspect_overrides, remove_overrides, settings_revision
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
 from .scene import scene_path
@@ -57,6 +58,26 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] in ("overrides", "remove_overrides"):
+        async with c._lock:
+            if (
+                entry.runtime_data is not c
+                or c._stopped
+                or entry.state is not ConfigEntryState.LOADED
+                or not entry.options.get(ENABLED)
+            ):
+                raise HomeAssistantError("Scene/settings changed; reload overrides")
+            if msg["action"] == "overrides":
+                return inspect_overrides(entry, c)
+            if msg.get("settings_revision") != settings_revision(entry):
+                raise HomeAssistantError("Settings changed; reload overrides")
+            options = remove_overrides(
+                entry,
+                msg.get("override_targets", []),
+                msg.get("clear_override_kinds", []),
+            )
+            hass.config_entries.async_update_entry(entry, options=options)
+            return {"saved": True}
     if msg["action"] == "preview_source":
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
@@ -577,6 +598,8 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
                 "validate_source",
                 "save_source",
                 "preview_source",
+                "overrides",
+                "remove_overrides",
                 "preview_properties",
                 "save_properties",
             ]
@@ -593,6 +616,18 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         vol.Optional("source_revision"): str,
         vol.Optional("settings_revision"): str,
         vol.Optional("apply_saved_overrides", default=True): bool,
+        vol.Optional("override_targets"): vol.All(
+            [
+                {
+                    vol.Required("kind"): vol.In(["position", "properties"]),
+                    vol.Required("layer_id"): vol.All(str, vol.Length(min=1, max=1024)),
+                }
+            ],
+            vol.Length(min=1, max=256),
+        ),
+        vol.Optional("clear_override_kinds"): vol.All(
+            [vol.In(["position", "properties"])], vol.Length(min=1, max=2)
+        ),
     }
 )
 @websocket_api.require_admin
@@ -635,7 +670,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.24.0",
+            module_url="/image_compositor/editor.js?v=0.25.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

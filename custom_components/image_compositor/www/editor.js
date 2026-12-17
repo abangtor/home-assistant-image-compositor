@@ -1,4 +1,4 @@
-import "./code-field.js?v=0.22.0";
+import "./code-field.js?v=0.25.0";
 
 // Admin editor: DOM text only. Position overrides and explicit YAML saves are separate.
 export class ImageCompositorEditor extends HTMLElement {
@@ -16,6 +16,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.previewId = 0;
     this.zoom = 1;
     this.sourcePreviewVersion = 0;
+    this.managerRequestId = 0;
     this.collapsedNodes = new Set();
     this.paneWidths = { tree: 220, properties: 340 };
     this.treeHeight = 360;
@@ -69,7 +70,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.built = true;
     this.shadowRoot.innerHTML = `<style>
     :host{container-type:inline-size;display:block;box-sizing:border-box;height:100%;overflow:auto;background:var(--primary-background-color,#f4f6f8);color:var(--primary-text-color,#18212b);font-family:var(--paper-font-body1_-_font-family,Arial)}
-    *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
+    *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215;flex:0 0 100px;min-width:100px;min-height:18px;white-space:nowrap}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
     @container(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}}
     .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
     .inspector{border-top:1px solid var(--divider-color,#ccd2da);margin-top:18px;padding-top:12px}.inspector textarea{display:block;width:100%;min-height:70px;resize:vertical;font:13px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:8px}.inspector button{margin:5px 0;width:100%}aside summary{cursor:pointer;font-weight:600;padding:8px 0}#numeric-controls{margin-top:14px}#numeric-controls>button{width:100%;margin-top:8px}.inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace}.inspector p{white-space:pre-wrap;overflow-wrap:anywhere}aside{align-self:start}
@@ -86,11 +87,12 @@ export class ImageCompositorEditor extends HTMLElement {
 
     .object-pane h2{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px}#tree-count{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:right;font-size:11px;font-weight:400;color:var(--secondary-text-color,#52606d);white-space:nowrap}.tree-search{position:relative}.tree-search input{min-height:30px;height:30px;padding:5px 28px 5px 8px;font-size:12px;margin:0}.tree-search button{position:absolute;inset-inline-end:2px;top:2px;min-height:26px;width:26px;padding:0;border:0;background:transparent;font-size:16px}.tree-search button[hidden]{display:none}.tree-search input::-webkit-search-cancel-button{display:none}.tree-tools{gap:4px;margin-block:6px}.tree-tools button{min-height:28px;height:28px;padding:3px 6px;font-size:11px}.tree-view-tools{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;align-items:center}.tree-view-tools select{width:0;flex:1 1 92px;min-width:92px;min-height:28px;height:28px;padding:3px;font-size:11px}.tree-view-tools button{flex:1 1 86px;min-height:28px;height:28px;font-size:11px;padding:3px 6px;white-space:nowrap}#layers{padding:2px;position:relative}.tree-row{user-select:none;height:26px;min-height:26px;line-height:20px;padding:0 4px;gap:4px;width:100%;overflow:hidden;font-size:12px;border-radius:4px}.tree-row:hover:not([aria-selected=true]){background:var(--secondary-background-color,#edf1f5)}.tree-row[aria-selected=true]{box-shadow:inset 2px 0 currentColor}.tree-row[aria-selected=true]:focus-visible{outline-color:currentColor}.tree-row[aria-selected=true] .tree-child-count{background:transparent;opacity:1;box-shadow:inset 0 0 0 1px #ffffff66}.tree-toggle{flex:0 0 18px;width:18px;min-width:18px;min-height:22px;height:22px;line-height:18px}.tree-toggle[data-forced=true]{opacity:.5;cursor:default}.tree-label mark{color:inherit;background:rgba(127,127,127,.22);font-weight:600;border-radius:2px}.tree-row[aria-selected=true] .tree-label mark{background:transparent;text-decoration:underline}.tree-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0}.tree-type-icon{flex:0 0 14px;width:14px;height:14px;color:inherit;opacity:.8}.tree-state{flex:0 0 16px;width:16px;text-align:center;font:600 12px/20px monospace;opacity:.85}.tree-child-count{flex:0 0 auto;font:10px/16px monospace;padding:0 4px;border-radius:7px;background:var(--divider-color,#ccd2da33);opacity:.85}.tree-row[data-hidden=true]:not([aria-selected=true]) .tree-label{opacity:.6}#workspace[data-tree-density=comfortable] .tree-row{height:38px;min-height:38px;font-size:13px}.tree-selection{margin:6px 0 0;font-size:11px;line-height:1.4;overflow-wrap:anywhere}.tree-selection:empty{display:none}.tree-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#reset-panes{min-height:28px;padding:3px 6px;font-size:11px}
     @media(pointer:coarse){.tree-row{height:34px;min-height:34px;font-size:13px}.tree-toggle{min-height:30px;height:30px;flex-basis:24px;width:24px}#workspace[data-tree-density=comfortable] .tree-row{height:44px;min-height:44px}.tree-tools button,.tree-view-tools select,.tree-view-tools button{min-height:32px;height:32px}.tree-search input{height:34px;min-height:34px}.tree-search button{min-height:30px;height:30px}}
-    .yaml-preview-controls{display:none}.body[data-yaml=true] .yaml-preview-controls{display:contents}
+    #workspace[hidden]{display:none}.override-manager[hidden]{display:none}.override-manager{padding:18px}.override-group{margin:12px 0;padding:12px;border:1px solid var(--divider-color,#ccd2da);border-radius:10px}.override-entry{border-top:1px solid var(--divider-color,#ccd2da);padding:8px 0}.override-entry summary{cursor:pointer;overflow-wrap:anywhere}.override-manager pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;font:12px/1.5 monospace}.override-group h3{margin:0}.override-group p{overflow-wrap:anywhere}.override-manager button{max-width:100%;overflow-wrap:anywhere;white-space:normal}.override-heading{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.source-location{overflow-wrap:anywhere}#source-targets{margin-block:8px}.yaml-preview-controls{display:none}.body[data-yaml=true] .yaml-preview-controls{display:contents}
     </style>
-    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
+    <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button><button id="open-overrides">Saved overrides</button></header>
+    <section id="override-panel" class="override-manager" hidden aria-label="Saved overrides"><h2>Saved overrides</h2><p>These values are stored in this helper, not in YAML. Status is relative to loaded root definitions; hidden layers apply when visible. Removing entries does not rewrite source files. It may reveal YAML errors on the next render.</p><div class="tools"><button id="reload-overrides">Reload overrides</button><button id="clear-overrides">Clear all saved overrides</button><button id="close-overrides">Close overrides</button></div><label for="override-search">Filter override IDs</label><input id="override-search" type="search" placeholder="Search saved IDs…"><div id="override-groups"></div><p id="override-status" role="status"></p></section>
     <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
+    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><button id="find-source">Find in YAML</button><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><div id="source-targets" hidden><label for="source-location">Object source locations</label><select id="source-location"></select><button id="reveal-source">Go to line</button><p id="source-location-note" class="source-location"></p></div><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     for (const id of ["property-left", "property-top", "property-variables"])
       this.el(id).oninput = () => {
         this.propertyDirty = true;
@@ -117,6 +119,14 @@ export class ImageCompositorEditor extends HTMLElement {
       else if (this.propertyDirty) this.propertyAction(true);
     });
     this.el("open-source").onclick = () => this.openSources();
+    this.el("find-source").onclick = () => this.findSource();
+    this.el("reveal-source").onclick = () => this.revealSource();
+    this.el("source-location").onchange = () => this.revealSource();
+    this.el("open-overrides").onclick = () => this.openOverrides();
+    this.el("reload-overrides").onclick = () => this.openOverrides();
+    this.el("close-overrides").onclick = () => this.closeOverrides();
+    this.el("clear-overrides").onclick = () => this.removeOverrides(null);
+    this.el("override-search").oninput = () => this.drawOverrides();
     this.el("source-files").onchange = () => this.selectSource();
     this.el("source-text").oninput = () => {
       if (!this.sourceData) return;
@@ -203,6 +213,7 @@ export class ImageCompositorEditor extends HTMLElement {
         this.move(layer.id, p.left + dx * step, p.top + dy * step);
       };
     this.shadowRoot.addEventListener("keydown", (e) => {
+      if (this.managerOpen) return;
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -333,6 +344,7 @@ export class ImageCompositorEditor extends HTMLElement {
     await this.ready;
   }
   async load(keepYamlMode = false) {
+    this.closeOverrides(true);
     this.cancelSourcePreview(true);
     this.propertyDirty = false;
     this.propertyLayer = null;
@@ -504,7 +516,21 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("refresh").disabled = this.pending;
     this.el("reload").disabled = this.pending || !this.entryId;
     this.el("scenes").disabled = this.pending;
-    this.el("open-source").disabled = this.pending || !this.entryId;
+    this.el("open-source").disabled =
+      this.pending || !this.entryId || this.managerOpen;
+    this.el("open-overrides").disabled =
+      this.pending || !this.entryId || !!this.sourceData;
+    this.el("find-source").disabled =
+      this.pending || !layer || !!this.sourceData;
+    this.el("reload-overrides").disabled = this.pending;
+    this.el("close-overrides").disabled = this.pending;
+    this.el("clear-overrides").disabled =
+      this.pending || !this.managerData?.groups.some((g) => g.present);
+    for (const b of this.el("override-groups").querySelectorAll("button"))
+      b.disabled = this.pending || b.dataset.removable === "false";
+    this.el("reveal-source").disabled =
+      this.pending || !this.sourceTargets?.length;
+    this.el("source-location").disabled = this.pending;
     for (const id of ["source-files", "source-text"])
       this.el(id).disabled = this.pending || !this.sourceData;
     this.el("close-source").disabled = this.pending;
@@ -515,7 +541,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending || !this.sourceData;
     this.el("validate-source").disabled = this.pending || !this.sourceData;
     this.el("save-source").disabled = this.pending || !this.sourceDirty;
-    if (this.sourceData) {
+    if (this.sourceData || this.managerOpen) {
       for (const id of [
         "left",
         "top",
@@ -545,6 +571,7 @@ export class ImageCompositorEditor extends HTMLElement {
   move(id, left, top, record = true) {
     if (
       this.pending ||
+      this.managerOpen ||
       this.sourceData ||
       this.propertyDirty ||
       !this.model?.layers.find((x) => x.id === id)?.editable
@@ -585,6 +612,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (this.propertyDirty) return;
     if (
       this.pending ||
+      this.managerOpen ||
       this.sourceData ||
       this.drag ||
       e.button > 0 ||
@@ -646,6 +674,7 @@ export class ImageCompositorEditor extends HTMLElement {
   reset(all) {
     if (
       this.pending ||
+      this.managerOpen ||
       this.sourceData ||
       this.propertyDirty ||
       this.drag ||
@@ -1399,6 +1428,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.pending ||
       !!this.drag ||
       !!this.sourceData ||
+      this.managerOpen ||
       this.dirty ||
       !supported ||
       !layer.properties_editable;
@@ -1503,6 +1533,271 @@ export class ImageCompositorEditor extends HTMLElement {
       this.form();
     }
     if (saved) await this.load();
+  }
+  closeOverrides(force = false) {
+    if (this.pending && !force) return;
+    this.managerRequestId++;
+    this.managerOpen = false;
+    this.managerData = null;
+    if (this.built) {
+      this.el("override-panel").hidden = true;
+      this.el("workspace").hidden = false;
+      this.form();
+    }
+  }
+  async openOverrides() {
+    if (this.pending || !this.entryId) return;
+    if (this.unsaved() || this.sourceData) {
+      this.status(
+        "Save or discard drafts and close YAML before opening saved overrides.",
+      );
+      return;
+    }
+    const request = ++this.managerRequestId,
+      entry = this.entryId;
+    this.managerOpen = true;
+    this.managerData = null;
+    this.el("override-groups").replaceChildren();
+    this.el("override-panel").hidden = false;
+    this.el("workspace").hidden = true;
+    this.el("override-status").textContent = "Loading saved overrides…";
+    this.pending = true;
+    this.form();
+    try {
+      const result = await this.ws("overrides", { entry_id: entry });
+      if (
+        request !== this.managerRequestId ||
+        entry !== this.entryId ||
+        !this.isConnected
+      )
+        return;
+      this.managerData = result;
+      this.drawOverrides();
+      this.el("override-status").textContent =
+        "Read-only inspection. Remove/Clear always asks for confirmation; YAML stays unchanged.";
+    } catch (e) {
+      if (request === this.managerRequestId)
+        this.el("override-status").textContent =
+          `Could not load: ${e.message || e}. Reload overrides before removing entries.`;
+    } finally {
+      if (request === this.managerRequestId) {
+        this.pending = false;
+        this.form();
+      }
+    }
+  }
+  drawOverrides() {
+    const container = this.el("override-groups");
+    container.replaceChildren();
+    const query = this.el("override-search").value.trim().toLowerCase();
+    for (const group of this.managerData?.groups || []) {
+      const section = document.createElement("section");
+      section.className = "override-group";
+      const header = document.createElement("div");
+      header.className = "override-heading";
+      const heading = document.createElement("h3");
+      heading.textContent = `${group.kind === "position" ? "Positions" : "Properties"} · ${group.total} stored ${group.total === 1 ? "entry" : "entries"}`;
+      header.append(heading);
+      if (group.present) {
+        const clear = document.createElement("button");
+        clear.textContent = `Clear ${group.kind} overrides`;
+        clear.onclick = () => this.removeOverrides({ clear: [group.kind] });
+        header.append(clear);
+      }
+      section.append(header);
+      const note = document.createElement("p");
+      note.textContent = group.present
+        ? `${group.bound ? "Current scene binding" : "Inactive/different binding"}: ${typeof group.binding === "string" ? group.binding : "missing/invalid"}. ${group.problem || ""}`
+        : "No saved overrides.";
+      section.append(note);
+      if (group.raw) {
+        const raw = document.createElement("pre");
+        raw.textContent = group.raw;
+        raw.style.whiteSpace = "pre-wrap";
+        raw.style.overflowWrap = "anywhere";
+        section.append(raw);
+      }
+      for (const row of group.rows.filter((r) =>
+        String(r.id).toLowerCase().includes(query),
+      )) {
+        const details = document.createElement("details");
+        details.className = "override-entry";
+        const title = document.createElement("summary");
+        title.textContent = `${row.id} · ${row.status}`;
+        const value = document.createElement("pre");
+        value.textContent = row.value;
+        const remove = document.createElement("button");
+        remove.textContent = `Remove ${group.kind} override: ${row.id}`;
+        remove.dataset.removable = String(row.removable !== false);
+        remove.disabled = this.pending || row.removable === false;
+        remove.onclick = () =>
+          this.removeOverrides({
+            targets: [{ kind: group.kind, layer_id: row.id }],
+          });
+        details.append(title, value, remove);
+        section.append(details);
+      }
+      if (group.rows.some((row) => row.value_omitted)) {
+        const note = document.createElement("p");
+        note.textContent =
+          "Some values are omitted by the display budget; entries can still be removed.";
+        section.append(note);
+      }
+      if (group.total > group.rows.length) {
+        const note = document.createElement("p");
+        note.textContent = `Showing first ${group.rows.length} entries; clear the group to remove omitted entries.`;
+        section.append(note);
+      }
+      container.append(section);
+    }
+    this.form();
+  }
+  async removeOverrides(selection) {
+    if (this.pending || !this.managerOpen || !this.managerData) return;
+    const payload = selection?.targets
+      ? { override_targets: selection.targets }
+      : {
+          clear_override_kinds:
+            selection?.clear ||
+            this.managerData.groups.filter((g) => g.present).map((g) => g.kind),
+        };
+    if (!(
+      payload.override_targets?.length || payload.clear_override_kinds?.length
+    ))
+      return;
+    const label = selection?.targets
+      ? selection.targets.map((t) => `${t.kind}: ${t.layer_id}`).join(", ")
+      : `${payload.clear_override_kinds.join(" and ")} override groups`;
+    if (
+      !confirm(
+        `Remove ${label}? This cannot be undone here. YAML stays unchanged; the helper reloads and its output may change or expose a YAML error.`,
+      )
+    )
+      return;
+    const request = this.managerRequestId,
+      entry = this.entryId;
+    this.pending = true;
+    this.form();
+    let saved = false;
+    try {
+      await this.ws("remove_overrides", {
+        entry_id: entry,
+        settings_revision: this.managerData.settings_revision,
+        ...payload,
+      });
+      if (request !== this.managerRequestId || entry !== this.entryId) return;
+      saved = true;
+      this.status(
+        "Saved overrides removed. Helper reload requested; YAML files are unchanged.",
+      );
+    } catch (e) {
+      if (request === this.managerRequestId)
+        this.el("override-status").textContent =
+          `Not removed: ${e.message || e}. No automatic retry; reload overrides.`;
+    } finally {
+      if (request === this.managerRequestId) {
+        this.pending = false;
+        this.form();
+      }
+    }
+    if (saved) {
+      await this.load();
+      await this.openOverrides();
+    }
+  }
+  async findSource() {
+    if (this.pending || this.managerOpen || this.unsaved()) {
+      this.status("Save or discard drafts before navigating to YAML.");
+      return;
+    }
+    const node = this.selectedObject();
+    if (!node) return;
+    const chain = [],
+      byId = new Map(this.allTreeNodes().map((n) => [n.id, n]));
+    let ancestor = byId.get(node.id);
+    while (ancestor) {
+      chain.push(ancestor.id);
+      ancestor = byId.get(ancestor.parent);
+    }
+    const entry = this.entryId,
+      before = this.sourceData;
+    await this.openSources();
+    if (
+      this.sourceData === before ||
+      !this.sourceData ||
+      !this.yamlMode ||
+      entry !== this.entryId
+    )
+      return;
+    const index = this.sourceData.locations || {},
+      targets = [],
+      seen = new Set();
+    const add = (loc, label) => {
+      if (
+        !Object.hasOwn(this.sourceData.files, loc.filename) ||
+        !Number.isInteger(loc.line) ||
+        loc.line < 1
+      )
+        return;
+      const key = `${loc.filename}:${loc.line}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      targets.push({ ...loc, label });
+    };
+    const locationsFor = (map, key) =>
+      map && Object.hasOwn(map, key) && Array.isArray(map[key]) ? map[key] : [];
+    for (const id of chain.length ? chain : [node.id]) {
+      const locations = locationsFor(index.ids, id);
+      for (const loc of locations) {
+        add(
+          loc,
+          `${id === node.id ? "ID occurrence" : "Enclosing instance"}: ${id}`,
+        );
+        for (const definition of locationsFor(index.templates, loc.template))
+          add(definition, `Shared component: ${loc.template}`);
+      }
+    }
+    this.sourceTargets = targets;
+    this.el("source-location").replaceChildren();
+    for (const [i, target] of targets.entries()) {
+      const option = document.createElement("option");
+      option.value = String(i);
+      option.textContent = `${target.label} · ${target.filename}:${target.line}`;
+      this.el("source-location").append(option);
+    }
+    this.el("source-targets").hidden = false;
+    const exact = !!locationsFor(index.ids, node.id).length;
+    this.el("source-location-note").textContent = targets.length
+      ? exact
+        ? "Literal ID locations. Duplicate IDs/aliases may have several occurrences; choose the intended source. Shared component edits affect every instance."
+        : "Generated object: showing its enclosing instance and shared component definitions, not a guessed standalone child definition."
+      : "No literal source location found. Choose an included file manually; generated IDs may come from parameters/components.";
+    if (index.warnings?.length)
+      this.el("source-location-note").textContent +=
+        " " + index.warnings.slice(0, 3).join(" ");
+    if (targets.length) await this.revealSource();
+  }
+  async revealSource() {
+    if (this.pending || !this.sourceData) return;
+    const target =
+      this.sourceTargets?.[Number(this.el("source-location").value)];
+    if (!target) return;
+    if (this.sourceDirty && target.filename === this.sourceFile) {
+      this.el("source-status").textContent =
+        "This draft changed after source locations were indexed. Save/reopen YAML before jumping to a line; edits retained.";
+      return;
+    }
+    if (target.filename !== this.sourceFile) {
+      this.el("source-files").value = target.filename;
+      this.selectSource();
+      if (target.filename !== this.sourceFile) return;
+    }
+    const field = this.el("source-text"),
+      context = field.contextKey;
+    const revealed = await field.revealLine(target.line);
+    if (this.sourceData && field.contextKey === context)
+      this.el("source-status").textContent =
+        `${target.filename}:${target.line} · ${revealed ? "Source line selected" : "Use the native editor's Go to line control"}. No files changed.`;
   }
   cancelSourcePreview(resetImage = false) {
     clearTimeout(this.sourcePreviewTimer);
@@ -1630,7 +1925,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.fit();
   }
   async openSources() {
-    if (this.pending || !this.entryId) return;
+    if (this.pending || this.managerOpen || !this.entryId) return;
     if (this.dirty || this.propertyDirty) {
       this.status(
         "Save or discard position/property edits before opening YAML.",
@@ -1647,6 +1942,8 @@ export class ImageCompositorEditor extends HTMLElement {
     try {
       const data = await this.ws("sources", { entry_id: this.entryId });
       this.sourceData = data;
+      this.sourceTargets = [];
+      this.el("source-targets").hidden = true;
       this.sourceEditorEpoch = (this.sourceEditorEpoch || 0) + 1;
       this.sourceDirty = false;
       this.el("source-files").replaceChildren();

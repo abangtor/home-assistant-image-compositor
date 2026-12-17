@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.24.0**.
+This reference describes **all integration-owned configuration fields in 0.25.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -162,6 +162,11 @@ scene-bound helper overrides; it does not write YAML.
 | Native editor tools | Installed HA version | HA syntax highlighting, line numbers, indentation, folding, entity/icon completion, search/replace, copy/fullscreen and native text history. Wrapping and toolbar enabled. |
 | Native editor save / read-only | Existing guarded actions | Ctrl/Cmd+S confirms YAML/property Save. Pending/child locks preserved; per-file/layer history isolated. No automatic source normalization or schema migration. |
 | Code editor fallback | Labelled plain-text field + Retry | Native component loaded through HA helpers, no CDN/resource installation. Failed/late loading retains draft and save guards. No persisted editor-library preference. |
+| Saved overrides | Explicit admin view; no new HA/YAML option | Inspect position/property storage, binding and loaded-root status. Works with broken/unavailable scenes. Other drafts must be saved/discarded and YAML closed first. |
+| Override ID filter / value disclosure | Empty filter; values collapsed | Browser-only, case-insensitive ID search. Read-only JSON values; no direct `.storage` editing. At most 256 displayed entries per group, 64 KiB per displayed value and 256 KiB total value text; oversized/omitted entries remain removable through group clear. |
+| Remove / Clear overrides | Explicit confirmed action | Remove one position/property entry independently, or clear a selected group/all present groups. Settings revision guard; preserve every unselected value/option. Normal helper reload, no YAML writes or render requirement. No editor undo or automatic retry. |
+| Find in YAML | Explicit action on selected root/child | Open split mode with file/line choices indexed from the current graph. Exact literal IDs, duplicates, enclosing instances and directly referenced shared component definitions; no guessed generated-child location. |
+| Object source locations / Go to line | Loaded-source navigation; no saved option | Select a candidate and reveal its 1-based line in the native/fallback code editor, without text edits/history entries. Existing unsaved file-switch confirmation; edited same-file line targets require save/reopen to refresh locations. Bounded index: 4096 locations, 100000 visited nodes, depth 64; aliases not expanded repeatedly. |
 | Edit all YAML | Explicit source mode | Preview-left/YAML-right workspace; hide tree/property sidebars, stack on narrow panels, Close restores normal panes. All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
 | Validate YAML | Read-only validation | Complete draft scene schema, conditions and Jinja syntax; no runtime asset/template guarantees. |
 | Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
