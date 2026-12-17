@@ -15,6 +15,132 @@ async def test_form(hass):
     assert result["step_id"] == "user"
 
 
+async def start_blank(hass, tmp_path, **extra):
+    hass.config.config_dir = str(tmp_path)
+    return await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": "user"},
+        data={
+            "name": "New scene",
+            "scene_file": "image_compositor/new.yaml",
+            "create_blank_scene": True,
+            **extra,
+        },
+    )
+
+
+async def test_blank_scene_complete_setup_and_editor_build_without_manual_yaml(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.editor import handle_editor
+
+    result = await start_blank(hass, tmp_path, entity_types=["image", "camera"])
+    assert result["step_id"] == "blank" and not list(tmp_path.iterdir())
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "width": 64.0,
+            "height": 32.0,
+            "background": "#00000000",
+            "enable_visual_editor": True,
+        },
+    )
+    assert result["step_id"] == "create_confirm" and not list(tmp_path.iterdir())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    e = result["result"]
+    assert e.options["enable_visual_editor"] and e.options["entity_types"] == [
+        "image",
+        "camera",
+    ]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("image.new_scene") and hass.states.get("camera.new_scene")
+    path = tmp_path / "image_compositor/new.yaml"
+    original = path.read_bytes()
+    data = await handle_editor(hass, {"action": "get", "entry_id": e.entry_id})
+    assert data["ready"] and data["layers"] == []
+    preview = await handle_editor(
+        hass,
+        {
+            "action": "preview_structure",
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "structure_operations": [],
+            "structure_edit": {"action": "add", "layer": {"id": "hello", "text": "Hi"}},
+        },
+    )
+    e.runtime_data._editor_preview_at = 0
+    await handle_editor(
+        hass,
+        {
+            "action": "save_structure",
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "structure_operations": preview["operations"],
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.scene["layers"][0]["id"] == "hello"
+    assert path.read_bytes() == original  # Editor still uses non-destructive overrides.
+
+
+async def test_blank_cancel_and_validation_do_not_write(hass, tmp_path):
+    result = await start_blank(hass, tmp_path)
+    for width, height, color in [
+        (1.5, 10, "#00000000"),
+        (4096, 4096, "#00000000"),
+        (10, 10, "red"),
+    ]:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"width": width, "height": height, "background": color}
+        )
+        assert result["errors"] == {"base": "invalid_blank_canvas"}
+        assert not list(tmp_path.iterdir())
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "width": 10,
+            "height": 10,
+            "background": "#123456",
+            "enable_visual_editor": False,
+        },
+    )
+    assert result["step_id"] == "create_confirm"
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "filename,error",
+    [
+        ("outside.yaml", "invalid_new_scene_path"),
+        ("image_compositor/.hidden.yaml", "invalid_new_scene_path"),
+        ("image_compositor/nested/new.yaml", "invalid_new_scene_path"),
+    ],
+)
+async def test_blank_path_scope(hass, tmp_path, filename, error):
+    result = await start_blank(hass, tmp_path, scene_file=filename)
+    assert result["errors"] == {"scene_file": error}
+    assert not list(tmp_path.iterdir())
+
+
+async def test_blank_file_appearing_after_confirmation_is_never_overwritten(
+    hass, tmp_path
+):
+    result = await start_blank(hass, tmp_path)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"width": 10, "height": 10, "background": "#00000000"}
+    )
+    (tmp_path / "image_compositor").mkdir()
+    path = tmp_path / "image_compositor/new.yaml"
+    path.write_text("# Existing user content\n")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "create_confirm" and result["errors"] == {
+        "base": "new_scene_exists"
+    }
+    assert path.read_text() == "# Existing user content\n"
+
+
 async def test_create_entry(hass, tmp_path):
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "image_compositor").mkdir()
@@ -92,7 +218,11 @@ async def test_file_validation_and_preserved_input(hass, tmp_path):
         data=data,
     )
     assert result["errors"] == {"scene_file": "file_not_found"}
-    assert result["data_schema"]({}) == {**data, "entity_types": ["image"]}
+    assert result["data_schema"]({}) == {
+        **data,
+        "entity_types": ["image"],
+        "create_blank_scene": False,
+    }
     (tmp_path / "missing.yaml").write_text(
         "version: 1\ncanvas: {width: 2, height: 2}\nlayers:\n"
         "  - {id: bad, source: '{{ invalid( }}'}\n"

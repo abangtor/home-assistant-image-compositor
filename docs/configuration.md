@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.32.0**.
+This reference describes **all integration-owned configuration fields in 0.33.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -63,15 +63,24 @@ is allowed only when the parent row says it is optional.
 | Option / UI label | Type | Default | Behavior and restrictions |
 | --- | --- | --- | --- |
 | `name` — Scene name | Text | `Floorplan` | Nonblank after trimming. Names the logical scene device and new output entities. Renaming an existing scene preserves registered entity IDs. |
-| `scene_file` — Scene YAML file | Text path | `image_compositor/floorplan.yaml` | Relative to HA's config directory, e.g. `/config/image_compositor/floorplan.yaml`. Must already exist and end in `.yaml`/`.yml`; no absolute paths, `..`, URLs, backslashes or NULs. The same normalized scene-file path cannot be configured twice. Not templated. |
+| `scene_file` — Scene YAML file | Text path | `image_compositor/floorplan.yaml` | Relative to HA's config directory, e.g. `/config/image_compositor/floorplan.yaml`. Existing-file mode requires it to exist and end in `.yaml`/`.yml`; no absolute paths, `..`, URLs, backslashes or NULs. The same normalized scene-file path cannot be configured twice. Not templated. |
+| `create_blank_scene` — Create a new blank scene file | Checkbox; setup only, not stored | `false` | New helpers only. Defers creation to a separate final confirmation. New targets restricted to `image_compositor/<stem>.yaml`/`.yml`, ASCII alphanumeric first character then letters/digits/underscore/hyphen, stem 1–64 chars. No hidden/secrets names or subfolders. Existing targets and symlink directory/targets refused. No overwrite. |
+| Blank canvas `width` / `height` | Number selectors, whole pixels | `1600` / `900` | Each 1–4096; ≤16 megapixels. Used for generated scene canvas, not output resizing. Invalid/fractional/non-finite dimensions fail without writing. |
+| Blank canvas `background` | Hex text | `#00000000` | Exactly 6 or 8 hex digits prefixed `#`. Transparent by default. Static, not Jinja. |
+| Blank canvas `enable_visual_editor` | Checkbox | `true` in new blank wizard | Stored as the normal editor helper option. Untick to leave it disabled; enable later through Configure. |
 | `entity_types` — Output entities | Checkbox list | `[image]` | Select `image`, `camera`, or both; at least one is required. Both outputs share composition/clip caching, but have independent resolutions. Also editable in Configure. |
 | `entity_type` — legacy setting | Single text value | Legacy fallback: `image` | **No new UI field.** Older entries used `image` or `camera`. It is read only when `entity_types` is absent, and removed when the selection is next saved. Do not add it to scene YAML. |
 
-Setup checks YAML, native condition configuration, Jinja syntax, timeline and
+Existing-file setup checks YAML, native condition configuration, Jinja syntax, timeline and
 sequence structure before confirmation. Source files, generated icon values and
 current template results are checked when rendering. The summary shows the
 canvas, layer count, declared timeline and number of input sequence pictures;
-conditions can mean fewer layers are active at runtime.
+conditions can mean fewer layers are active at runtime. Blank setup instead confirms
+a generated empty scene and creates its source only when submitted. No files or
+directories are created on cancellation before that final submission. New files
+are owner-only (`0600`); source directory must be real, not a symlink. Failed setup
+after creation may leave the file: reuse it through existing-file mode, never an
+automatic overwrite. Existing-file reconfiguration never creates files.
 
 Deselecting an existing output disables its registry entry instead of deleting
 IDs, names or customizations. Selecting it again clears integration-owned disables.

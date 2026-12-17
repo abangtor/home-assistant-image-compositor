@@ -3,17 +3,19 @@
   "config": {
     "step": {
       "user": {
-        "title": "Choose your image scene",
-        "description": "Render a local YAML scene as an image entity, a camera entity, or both. YAML structure, conditions and template syntax are checked before setup.\n\n{error}",
+        "title": "Choose or create your image scene",
+        "description": "Use an existing local YAML scene, or explicitly create a blank scene in image_compositor/ and build it in the editor. Select one or both outputs.\n\n{error}",
         "data": {
           "name": "Scene name",
           "scene_file": "Scene YAML file",
-          "entity_types": "Output entities"
+          "entity_types": "Output entities",
+          "create_blank_scene": "Create a new blank scene file"
         },
         "data_description": {
           "name": "Used for the scene device and its output entities.",
-          "scene_file": "Relative to your Home Assistant configuration directory, for example image_compositor/floorplan.yaml. Create the file before continuing.",
-          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share cached scene/clip rendering and encoding settings."
+          "scene_file": "Relative to the HA configuration directory. New files must use image_compositor/<name>.yaml (simple filenames, no subfolders). Existing-file mode retains normal scene path support.",
+          "entity_types": "Tick Image, Camera, or both. At least one is required. Both outputs share cached scene/clip rendering and encoding settings.",
+          "create_blank_scene": "Off: load an existing file. On: choose canvas settings, then explicitly confirm creation. No existing file is overwritten."
         }
       },
       "reconfigure": {
@@ -33,6 +35,23 @@
       "confirm": {
         "title": "Ready to add {name}",
         "description": "**File:** `{scene_file}`\n\n**Outputs:** {outputs}\n\n**Canvas:** {width} × {height} pixels\n\n**Layers:** {layers}\n\n**Timeline:** {animation}\n\n**Sequence pictures:** {sequence_frames}\n\nYAML, conditions and template syntax passed validation. Image files and current template values are checked during rendering; failures appear in each output entity’s render_error attribute. Continue to apply this scene."
+      },
+      "blank": {
+        "title": "Blank canvas settings",
+        "description": "No files have been written. Choose whole-pixel dimensions (1–4096, at most 16 megapixels). Use a 6- or 8-digit hex background; #00000000 is transparent. The editor is enabled by default.\n\n{error}",
+        "data": {
+          "width": "Canvas width",
+          "height": "Canvas height",
+          "background": "Background color",
+          "enable_visual_editor": "Enable visual layout editor"
+        },
+        "data_description": {
+          "enable_visual_editor": "Start building through the Image Compositor sidebar after setup. Editor changes are stored in helper settings, not the generated YAML."
+        }
+      },
+      "create_confirm": {
+        "title": "Create {name}?",
+        "description": "**New file:** `{scene_file}`\n\n**Canvas:** {width} × {height}\n\n**Outputs:** {outputs}\n\n**Editor:** {editor}\n\nSubmit to create an empty scene file and helper. The file will have owner-only permissions and existing targets/symlinks are refused. Cancelling before this screen is submitted writes nothing. If setup fails after file creation, the file may remain; it will not be overwritten on retry. Open the Image Compositor sidebar, then Edit objects → Add object to build your scene."
       }
     },
     "error": {
@@ -42,7 +61,11 @@
       "file_not_found": "File not found. Create the YAML file inside your Home Assistant configuration directory first.",
       "cannot_read": "Home Assistant cannot read this file. Check its permissions.",
       "invalid_scene": "The scene YAML, conditions or templates are invalid. See the details above.",
-      "no_outputs_selected": "Select at least one output: Image, Camera, or both."
+      "no_outputs_selected": "Select at least one output: Image, Camera, or both.",
+      "new_scene_exists": "The new file target already exists. Choose another filename or use existing-file mode. Nothing was overwritten.",
+      "invalid_new_scene_path": "New files must use image_compositor/<name>.yaml or .yml, with a simple 1–64 character filename (letters, digits, underscore or hyphen), no hidden or secrets filename.",
+      "cannot_create_scene": "Cannot create the new scene. Check directory permissions and ensure image_compositor is a real directory, not a file or symlink. An incomplete file may need manual recovery.",
+      "invalid_blank_canvas": "Invalid blank canvas. Use whole dimensions 1–4096, at most 16 megapixels, and a 6/8-digit hex background."
     },
     "abort": {
       "already_configured": "This scene file is already configured.",

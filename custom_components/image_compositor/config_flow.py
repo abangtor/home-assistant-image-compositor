@@ -1,6 +1,6 @@
 """Validated scene setup, reconfiguration and rendering settings."""
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import voluptuous as vol
@@ -13,6 +13,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.template import Template
 
 from .animation import durations
+from .blank_scene import blank_scene, check_blank_target, create_blank_scene
 from .const import (
     CONF_AVAILABILITY_TEMPLATE,
     CONF_CAMERA_HEIGHT,
@@ -72,20 +73,25 @@ def output_selector():
     )
 
 
-def scene_form(values):
-    return vol.Schema(
-        {
-            vol.Required(
-                CONF_NAME, default=values.get(CONF_NAME, "Floorplan")
-            ): selector.TextSelector(),
-            vol.Required(
-                CONF_SCENE_FILE, default=values.get(CONF_SCENE_FILE, DEFAULT_SCENE_FILE)
-            ): selector.TextSelector({"type": selector.TextSelectorType.TEXT}),
-            vol.Required(
-                CONF_ENTITY_TYPES, default=values.get(CONF_ENTITY_TYPES, ["image"])
-            ): output_selector(),
-        }
-    )
+def scene_form(values, allow_create=False):
+    fields = {
+        vol.Required(
+            CONF_NAME, default=values.get(CONF_NAME, "Floorplan")
+        ): selector.TextSelector(),
+        vol.Required(
+            CONF_SCENE_FILE, default=values.get(CONF_SCENE_FILE, DEFAULT_SCENE_FILE)
+        ): selector.TextSelector({"type": selector.TextSelectorType.TEXT}),
+        vol.Required(
+            CONF_ENTITY_TYPES, default=values.get(CONF_ENTITY_TYPES, ["image"])
+        ): output_selector(),
+    }
+    if allow_create:
+        fields[
+            vol.Optional(
+                "create_blank_scene", default=values.get("create_blank_scene", False)
+            )
+        ] = selector.BooleanSelector()
+    return vol.Schema(fields)
 
 
 class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -137,6 +143,24 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ]
                 if duplicates:
                     errors[CONF_SCENE_FILE] = "already_configured"
+                elif step_id == "user" and values.get("create_blank_scene") is True:
+                    try:
+                        await self.hass.async_add_executor_job(
+                            check_blank_target, Path(self.hass.config.config_dir), path
+                        )
+                    except FileExistsError:
+                        errors[CONF_SCENE_FILE] = "new_scene_exists"
+                    except ValueError:
+                        errors[CONF_SCENE_FILE] = "invalid_new_scene_path"
+                    except OSError:
+                        errors[CONF_SCENE_FILE] = "cannot_create_scene"
+                    else:
+                        self._pending = {CONF_NAME: name, CONF_SCENE_FILE: path}
+                        self._pending_options = output_options(
+                            {CONF_ENTITY_TYPES: list(outputs)}
+                        )
+                        self._blank_values = {}
+                        return await self.async_step_blank()
                 else:
                     try:
                         scene, _, _ = await async_prepare_scene(self.hass, path)
@@ -180,9 +204,94 @@ class ImageCompositorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         return await self.async_step_confirm()
         return self.async_show_form(
             step_id=step_id,
-            data_schema=scene_form(values),
+            data_schema=scene_form(values, allow_create=step_id == "user"),
             errors=errors,
             description_placeholders={"error": detail},
+        )
+
+    async def async_step_blank(self, user_input=None):
+        errors, detail = {}, ""
+        if user_input is not None:
+            self._blank_values.update(user_input)
+            try:
+                if type(user_input.get(ENABLED, True)) is not bool:
+                    raise ValueError("Editor selection must be a checkbox")
+                self._blank_scene = blank_scene(
+                    user_input["width"], user_input["height"], user_input["background"]
+                )
+            except (ValueError, TypeError, OverflowError, vol.Invalid) as err:
+                errors["base"], detail = "invalid_blank_canvas", str(err)
+            else:
+                self._pending_options[ENABLED] = user_input.get(ENABLED, True)
+                return await self.async_step_create_confirm()
+        values = {
+            "width": 1600,
+            "height": 900,
+            "background": "#00000000",
+            ENABLED: True,
+            **self._blank_values,
+        }
+        return self.async_show_form(
+            step_id="blank",
+            errors=errors,
+            description_placeholders={"error": detail},
+            data_schema=vol.Schema(
+                {
+                    vol.Required(k, default=values[k]): selector.NumberSelector(
+                        {
+                            "min": 1,
+                            "max": 4096,
+                            "step": 1,
+                            "mode": selector.NumberSelectorMode.BOX,
+                        }
+                    )
+                    for k in ("width", "height")
+                }
+                | {
+                    vol.Required(
+                        "background", default=values["background"]
+                    ): selector.TextSelector(),
+                    vol.Required(
+                        ENABLED, default=values[ENABLED]
+                    ): selector.BooleanSelector(),
+                }
+            ),
+        )
+
+    async def async_step_create_confirm(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            await self.async_set_unique_id(self._pending[CONF_SCENE_FILE])
+            self._abort_if_unique_id_configured()
+            try:
+                await self.hass.async_add_executor_job(
+                    create_blank_scene,
+                    Path(self.hass.config.config_dir),
+                    self._pending[CONF_SCENE_FILE],
+                    self._blank_scene,
+                )
+            except FileExistsError:
+                errors["base"] = "new_scene_exists"
+            except (OSError, ValueError, vol.Invalid):
+                errors["base"] = "cannot_create_scene"
+            else:
+                return self.async_create_entry(
+                    title=self._pending[CONF_NAME],
+                    data=self._pending,
+                    options=self._pending_options,
+                )
+        return self.async_show_form(
+            step_id="create_confirm",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            description_placeholders={
+                "name": self._pending[CONF_NAME],
+                "scene_file": self._pending[CONF_SCENE_FILE],
+                "width": str(self._blank_scene["canvas"]["width"]),
+                "height": str(self._blank_scene["canvas"]["height"]),
+                "outputs": " + ".join(self._pending_options[CONF_ENTITY_TYPES]),
+                "editor": "Enabled" if self._pending_options[ENABLED] else "Disabled",
+            },
         )
 
     async def async_step_confirm(self, user_input=None):

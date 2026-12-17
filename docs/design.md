@@ -764,3 +764,18 @@ Literal content/colors preserve Jinja; no browser evaluation or source insertion
 Protect unsubmitted JSON on replacement; guided input shares structural discard
 state. The existing Save confirmation explicitly excludes unsubmitted form/JSON.
 No default scene files, assets, library instances or timelines are silently created.
+
+
+### Blank-scene onboarding
+
+Setup-only create_blank_scene branches from user flow, never reconfigure. Validate
+name/path/outputs and check target read-only, then collect bounded static canvas
+settings and editor checkbox. Only create_confirm writes, after unique-ID check.
+Blank scenes use normal source YAML, not a second internal scene store. Restrict
+new names to direct children of image_compositor with simple stems. Pin real
+config/subdirectory fds, use O_NOFOLLOW/O_DIRECTORY and final O_CREAT|O_EXCL mode0600.
+No arbitrary parent creation, overwrite or automatic deletion on later setup error.
+Keep the file fd open during partial-write cleanup identity comparison to prevent
+inode recycling; unlink only this created inode. Confirmation cannot promise a
+whole HA-entry/filesystem transaction; document residual files and existing-mode
+recovery. Other helpers/source/include files and existing reconfiguration untouched.

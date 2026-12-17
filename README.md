@@ -37,7 +37,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Bounded persistent asset/layer/group/font caches, normal-blend fast paths and
   detailed read-only rendering/cache metrics. [Performance guide](docs/performance.md).
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
-- Validated setup with scene summary, editable settings and reconfiguration.
+- Validated existing-file setup or explicitly create a blank canvas with editor
+  enabled, without preparing YAML manually. No existing files are overwritten.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
 - Static native-grid roots/groups and eligible nested children have measured canvas
   selection, proportional resize and rotation. Child Move handles use local coordinates;
@@ -68,7 +69,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.32.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.33.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.
@@ -85,11 +86,14 @@ On **2026.10 or older**, use HACS instead (subject to this integration's minimum
 1. Settings → Marketplace → menu → Custom repositories.
 2. Add `https://github.com/abangtor/home-assistant-image-compositor` as **Integration**.
 3. Download **Image Compositor**. Restart if requested (required for updates).
-4. Create `/config/image_compositor/floorplan.yaml` (example below).
+4. Either prepare `/config/image_compositor/floorplan.yaml` (example below), or
+   choose **Create a new blank scene file** during setup.
 5. Settings → Devices & services → Add integration → **Image Compositor**.
 6. Enter a name, e.g. `Floorplan`, tick **Image**, **Camera**, or both, and enter
    `image_compositor/floorplan.yaml`.
-7. Review canvas size/layer count and confirm. Missing files, invalid YAML, native
+7. For a blank scene, choose canvas settings and confirm file/helper creation, then
+   open the **Image Compositor** sidebar → **Edit objects → Add object**. For existing
+   files, review canvas size/layer count and confirm. Missing files, invalid YAML, native
    conditions and Jinja syntax errors are caught before saving. Image sources and
    current template results are checked during rendering.
 

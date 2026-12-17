@@ -551,7 +551,8 @@ Open **Edit objects** after saving/discarding other drafts and closing YAML or t
 override manager. The tree remains selectable, with a first-frame structural
 preview; property/canvas editing is locked until you Save/Close this mode. This
 mode stores a **scene-bound structural journal** in HA helper options, not YAML.
-A minimal valid YAML scene/canvas is still required; this is not fileless setup.
+A valid base scene is required; the new blank-scene setup wizard can generate it
+without hand-written YAML. Storage is not fileless.
 
 | Control | Behavior |
 | --- | --- |
@@ -745,5 +746,35 @@ include it. Closing/reopening starts the form from defaults. No automatic retry.
 The ordinary full schema, local-asset/SVG safety rules, template syntax checks,
 private render budgets and source/settings/state guards still apply at preview
 and save. Presets do not create reusable component instances or animation timelines;
-use the existing YAML/advanced controls for those. An existing valid scene/helper
-is still required: this adds object-building controls, **not fileless setup**.
+use the existing YAML/advanced controls for those. A valid scene/helper is required;
+the blank-scene setup wizard can generate its base file. This is **not fileless
+storage**: editor overrides still apply on top of that base file.
+
+
+## Start without a hand-written YAML file
+
+Add a new Image Compositor helper through HA's normal integration setup. Enter a
+name and unused `image_compositor/<name>.yaml` filename, select outputs and tick
+**Create a new blank scene file**. Choose dimensions/background and leave the
+editor enabled if you want to build immediately. Only the final **Create** step
+writes a new file and adds the helper. Cancelling earlier writes nothing.
+
+Then open the **Image Compositor** sidebar → **Edit objects → Add object**. Build,
+preview and save objects normally. The generated YAML contains only the base
+canvas and an empty layer list; editor additions live in this helper's saved
+structural/property/position settings. Keep the base file. Export the effective
+scene when you need ordinary flattened YAML containing those saved additions.
+
+Creation is intentionally narrow: one simple filename directly inside a real
+`image_compositor/` directory under HA config. The directory is created only at
+final confirmation if absent. Directory/file symlinks, existing files/directories,
+hidden/secrets names and escaping paths are refused. Files use mode `0600`.
+Exclusive creation protects against a target appearing after the first check.
+Existing-file mode/reconfiguration retain their normal path support and never
+create files. No assets, includes or animation timelines are generated.
+
+If final file creation succeeds but HA setup later fails, the file may remain.
+Choose existing-file mode to reuse/repair it; retries never overwrite it. Partial
+write faults attempt cleanup only for the newly created inode, and may leave the
+new directory or a recoverable file if the filesystem itself fails. This is not
+an asset-upload feature or in-place journal compaction.

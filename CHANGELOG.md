@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.33.0 — Create blank scenes during setup
+
+- Explicit new-helper path creates an empty canvas without hand-written YAML and
+  enables the visual editor by default. Choose dimensions, background and outputs.
+- No writes until final confirmation; existing-file setup/reconfiguration unchanged.
+- Restrict generated files to image_compositor/simple-name.yaml or .yml, refuse
+  existing/symlink targets and use exclusive owner-only creation. Bounded canvas
+  validation, concurrent creation and partial-write cleanup covered by tests.
+- Build using the existing editor; preserve its non-destructive helper overrides
+  on top of the generated base file. No fileless store/assets upload or automatic
+  cleanup if later HA setup fails; existing-file recovery is documented.
+
 ## 0.32.0 — Guided object creation
 
 - Create text, MDI icons, local images/SVGs, all eight basic shapes and empty groups
