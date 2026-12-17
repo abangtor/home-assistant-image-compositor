@@ -81,9 +81,12 @@ export class ImageCompositorEditor extends HTMLElement {
     @media(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     @container(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     image-compositor-code-field{display:block;width:100%;min-width:0}.inspector image-compositor-code-field{--code-mirror-min-height:100px;--code-mirror-max-height:280px;--code-field-min-height:100px}.source image-compositor-code-field{--code-mirror-min-height:55vh;--code-mirror-max-height:65vh;--code-field-min-height:55vh}
+
+    .object-pane h2{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px}#tree-count{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:right;font-size:11px;font-weight:400;color:var(--secondary-text-color,#52606d);white-space:nowrap}.tree-search{position:relative}.tree-search input{min-height:30px;height:30px;padding:5px 28px 5px 8px;font-size:12px;margin:0}.tree-search button{position:absolute;inset-inline-end:2px;top:2px;min-height:26px;width:26px;padding:0;border:0;background:transparent;font-size:16px}.tree-search button[hidden]{display:none}.tree-search input::-webkit-search-cancel-button{display:none}.tree-tools{gap:4px;margin-block:6px}.tree-tools button{min-height:28px;height:28px;padding:3px 6px;font-size:11px}.tree-view-tools{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;align-items:center}.tree-view-tools select{width:0;flex:1 1 92px;min-width:92px;min-height:28px;height:28px;padding:3px;font-size:11px}.tree-view-tools button{flex:1 1 86px;min-height:28px;height:28px;font-size:11px;padding:3px 6px;white-space:nowrap}#layers{padding:2px;position:relative}.tree-row{user-select:none;height:26px;min-height:26px;line-height:20px;padding:0 4px;gap:4px;width:100%;overflow:hidden;font-size:12px;border-radius:4px}.tree-row:hover:not([aria-selected=true]){background:var(--secondary-background-color,#edf1f5)}.tree-row[aria-selected=true]{box-shadow:inset 2px 0 currentColor}.tree-row[aria-selected=true]:focus-visible{outline-color:currentColor}.tree-row[aria-selected=true] .tree-child-count{background:transparent;opacity:1;box-shadow:inset 0 0 0 1px #ffffff66}.tree-toggle{flex:0 0 18px;width:18px;min-width:18px;min-height:22px;height:22px;line-height:18px}.tree-toggle[data-forced=true]{opacity:.5;cursor:default}.tree-label mark{color:inherit;background:rgba(127,127,127,.22);font-weight:600;border-radius:2px}.tree-row[aria-selected=true] .tree-label mark{background:transparent;text-decoration:underline}.tree-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0}.tree-type-icon{flex:0 0 14px;width:14px;height:14px;color:inherit;opacity:.8}.tree-state{flex:0 0 16px;width:16px;text-align:center;font:600 12px/20px monospace;opacity:.85}.tree-child-count{flex:0 0 auto;font:10px/16px monospace;padding:0 4px;border-radius:7px;background:var(--divider-color,#ccd2da33);opacity:.85}.tree-row[data-hidden=true]:not([aria-selected=true]) .tree-label{opacity:.6}#workspace[data-tree-density=comfortable] .tree-row{height:38px;min-height:38px;font-size:13px}.tree-selection{margin:6px 0 0;font-size:11px;line-height:1.4;overflow-wrap:anywhere}.tree-selection:empty{display:none}.tree-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#reset-panes{min-height:28px;padding:3px 6px;font-size:11px}
+    @media(pointer:coarse){.tree-row{height:34px;min-height:34px;font-size:13px}.tree-toggle{min-height:30px;height:30px;flex-basis:24px;width:24px}#workspace[data-tree-density=comfortable] .tree-row{height:44px;min-height:44px}.tree-tools button,.tree-view-tools select,.tree-view-tools button{min-height:32px;height:32px}.tree-search input{height:34px;min-height:34px}.tree-search button{min-height:30px;height:30px}}
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
-    <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects</h2><label for="search">Search objects</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><div class="tree-tools"><button id="expand-tree">Expand all</button><button id="collapse-tree">Collapse all</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-note">Groups contain nested layers. Child properties are inspectable; edit children in YAML.</p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
     <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     for (const id of ["property-left", "property-top", "property-variables"])
       this.el(id).oninput = () => {
@@ -145,7 +148,15 @@ export class ImageCompositorEditor extends HTMLElement {
       this.zoom = Number(this.el("zoom").value);
       this.fit();
     };
-    this.el("search").oninput = () => this.layerOptions();
+    this.el("search").oninput = () => this.layerOptions(true);
+    this.el("search").onkeydown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.clearTreeSearch();
+      }
+    };
+    this.el("clear-tree-search").onclick = () => this.clearTreeSearch();
+    this.el("reveal-selected").onclick = () => this.revealSelected();
     for (const axis of ["x", "y"])
       this.el("center-" + axis).onclick = () => {
         const layer = this.model?.layers.find((l) => l.id === this.selected);
@@ -230,6 +241,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.move(layer.id, p.left + key[0] * step, p.top + key[1] * step);
     };
     this.setupPaneResizing();
+    this.setupTreeView();
     this.el("expand-tree").onclick = () => {
       this.collapsedNodes.clear();
       this.layerOptions();
@@ -498,6 +510,7 @@ export class ImageCompositorEditor extends HTMLElement {
       for (const marker of this.markers?.values() || []) marker.disabled = true;
     }
     this.updateCodeFields();
+    this.updateTreeSummary();
     this.el("layer-note").textContent = layer?.nested
       ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. Local properties are read-only; edit in YAML.`
       : layer
@@ -922,8 +935,90 @@ export class ImageCompositorEditor extends HTMLElement {
           : -1;
     });
   }
-  layerOptions() {
+  setupTreeView() {
+    let density = "compact";
+    try {
+      const saved = JSON.parse(
+        window.localStorage.getItem("image-compositor-editor-tree-view-v1") ||
+          "{}",
+      );
+      if (["compact", "comfortable"].includes(saved.density))
+        density = saved.density;
+    } catch {
+      /* Optional browser preference. */
+    }
+    this.el("workspace").dataset.treeDensity = density;
+    this.el("tree-density").value = density;
+    this.el("tree-density").onchange = () => {
+      const choice = this.el("tree-density").value;
+      if (!["compact", "comfortable"].includes(choice)) return;
+      this.el("workspace").dataset.treeDensity = choice;
+      try {
+        window.localStorage.setItem(
+          "image-compositor-editor-tree-view-v1",
+          JSON.stringify({ density: choice }),
+        );
+      } catch {
+        /* Editing does not require storage. */
+      }
+    };
+  }
+  clearTreeSearch() {
+    this.el("search").value = "";
+    this.layerOptions(true);
+    this.el("search").focus();
+  }
+  treeLabel(node) {
+    if (!node.parent) return node.id;
+    for (const separator of ["/", ".", "::", "__"]) {
+      const prefix = node.parent + separator;
+      if (node.id.startsWith(prefix) && node.id.length > prefix.length)
+        return node.id.slice(prefix.length);
+    }
+    return node.id;
+  }
+  treeIcon(kind) {
+    const paths = {
+      group: "M3 7h6l2 2h10v11H3z M3 7V4h7l2 3",
+      text: "M4 5h16 M12 5v15 M8 20h8",
+      shape: "M12 3 22 12 12 21 2 12z",
+      icon: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M8 10h.01 M16 10h.01 M8 15q4 3 8 0",
+      source: "M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M16 8h.01",
+      frames: "M3 4h18v16H3z M7 4v16 M17 4v16 M3 9h4 M3 15h4 M17 9h4 M17 15h4",
+      animated_source: "M4 3v18l17-9z",
+      layer: "M3 5h18v14H3z M7 9h10 M7 14h6",
+    };
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "tree-type-icon");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute(
+      "d",
+      Object.hasOwn(paths, kind) ? paths[kind] : paths.layer,
+    );
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.6");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+    return svg;
+  }
+  updateTreeSummary() {
+    if (!this.built) return;
+    const selected = this.selectedObject();
+    this.el("reveal-selected").disabled = !selected;
+    this.el("tree-selection").textContent = selected
+      ? `Selected: ${selected.id}`
+      : "Select an object to inspect it.";
+  }
+  layerOptions(resetScroll = false) {
+    const scroll = this.el("tree-scroll"),
+      previousTop = scroll.scrollTop;
+    const focused = this.shadowRoot.activeElement?.nodeId;
     const q = this.el("search").value.trim().toLowerCase();
+    const all = this.allTreeNodes();
     const matches = (n) =>
       n.id.toLowerCase().includes(q) || (n.children || []).some(matches);
     const items = [];
@@ -938,21 +1033,62 @@ export class ImageCompositorEditor extends HTMLElement {
     walk(this.treeRoots());
     this.el("layers").replaceChildren();
     this.treeItems = items;
+    const roots = new Map((this.model?.layers || []).map((n) => [n.id, n]));
+    const siblingCounts = new Map(),
+      siblingPositions = new Map();
+    for (const node of items)
+      siblingCounts.set(node.parent, (siblingCounts.get(node.parent) || 0) + 1);
+    const directMatches = q
+      ? all.filter((n) => n.id.toLowerCase().includes(q)).length
+      : 0;
+    this.el("tree-count").textContent = q
+      ? `${directMatches} match${directMatches === 1 ? "" : "es"} · ${items.length} shown`
+      : `${all.length} object${all.length === 1 ? "" : "s"}`;
+    this.el("tree-count").title = this.el("tree-count").textContent;
+    this.el("clear-tree-search").hidden = !this.el("search").value;
+    const hasGroups = all.some((node) => node.children?.length);
+    for (const id of ["expand-tree", "collapse-tree"]) {
+      this.el(id).disabled = !!q || !hasGroups;
+      this.el(id).title = q
+        ? "Clear search to change group expansion"
+        : hasGroups
+          ? id === "expand-tree"
+            ? "Expand all groups"
+            : "Collapse all groups"
+          : "This scene has no groups";
+    }
     for (const node of items) {
+      const root = roots.get(node.id);
+      const templated =
+        !!root?.properties &&
+        [root.properties.left, root.properties.top].some(
+          (v) => typeof v === "string" && /\{[\{%#]/.test(v),
+        );
+      const state = node.nested
+        ? "Nested child; edit in YAML"
+        : root?.visible === false
+          ? "Not visible in the current preview"
+          : root?.editable
+            ? "Editable root"
+            : root?.properties_editable
+              ? templated
+                ? "Jinja position; use the inspector"
+                : "Use the property inspector"
+              : "Read-only position";
       const row = document.createElement("div");
       row.className = "tree-row";
       row.nodeId = node.id;
       row.setAttribute("role", "treeitem");
       row.setAttribute("aria-level", String(node.level));
-      const siblings = items.filter((item) => item.parent === node.parent);
-      row.setAttribute(
-        "aria-posinset",
-        String(siblings.findIndex((item) => item.id === node.id) + 1),
-      );
-      row.setAttribute("aria-setsize", String(siblings.length));
+      const position = (siblingPositions.get(node.parent) || 0) + 1;
+      siblingPositions.set(node.parent, position);
+      row.setAttribute("aria-posinset", String(position));
+      row.setAttribute("aria-setsize", String(siblingCounts.get(node.parent)));
       row.setAttribute("aria-label", node.id);
-      row.title = `${node.id} · ${node.kind}${node.nested ? " · nested; edit in YAML" : ""}`;
-      row.style.paddingInlineStart = `${(node.level - 1) * 16 + 4}px`;
+      row.setAttribute("aria-description", `${node.kind}. ${state}`);
+      row.title = `${node.id}\n${node.kind} · ${state}`;
+      row.dataset.hidden = String(root?.visible === false);
+      row.style.paddingInlineStart = `${Math.min(node.level - 1, 8) * 12 + 4}px`;
       const toggle = document.createElement("span");
       toggle.className = "tree-toggle";
       toggle.setAttribute("aria-hidden", "true");
@@ -963,50 +1099,114 @@ export class ImageCompositorEditor extends HTMLElement {
           String(!!q || !this.collapsedNodes.has(node.id)),
         );
         toggle.textContent = q || !this.collapsedNodes.has(node.id) ? "▾" : "▸";
+        toggle.dataset.forced = String(!!q);
+        toggle.title = q
+          ? "Clear search to collapse matching branches"
+          : "Expand or collapse group";
         toggle.onclick = (e) => {
           e.stopPropagation();
           this.toggleTree(node.id);
         };
-      } else toggle.textContent = "·";
+      }
       const label = document.createElement("span");
       label.className = "tree-label";
-      label.textContent = node.id;
-      const kind = document.createElement("span");
-      kind.className = "tree-kind";
-      const root = this.model?.layers.find((l) => l.id === node.id);
-      kind.textContent = node.nested
-        ? `${node.kind} · YAML`
-        : root?.editable
-          ? node.kind
-          : root?.properties_editable
-            ? `${node.kind} · Jinja`
-            : `${node.kind} · read-only`;
-      row.append(toggle, label, kind);
+      const display = this.treeLabel(node),
+        hit = q ? display.toLowerCase().indexOf(q) : -1;
+      if (hit < 0) label.textContent = display;
+      else {
+        const mark = document.createElement("mark");
+        mark.textContent = display.slice(hit, hit + q.length);
+        label.append(
+          document.createTextNode(display.slice(0, hit)),
+          mark,
+          document.createTextNode(display.slice(hit + q.length)),
+        );
+      }
+      row.append(toggle, this.treeIcon(node.kind), label);
+      if (hasChildren) {
+        const count = document.createElement("span");
+        count.className = "tree-child-count";
+        count.textContent = String(node.children.length);
+        count.title = `${node.children.length} direct children`;
+        count.setAttribute("aria-hidden", "true");
+        row.append(count);
+      }
+      if (!root?.editable) {
+        const status = document.createElement("span");
+        status.className = "tree-state";
+        status.textContent = node.nested
+          ? "↳"
+          : root?.visible === false
+            ? "◌"
+            : root?.properties_editable
+              ? templated
+                ? "ƒ"
+                : "•"
+              : "⊘";
+        status.title = state;
+        status.setAttribute("aria-hidden", "true");
+        row.append(status);
+      }
       row.onclick = () => {
-        if (this.selectLayer(node.id)) row.focus();
+        if (this.selectLayer(node.id)) row.focus({ preventScroll: true });
       };
       row.onkeydown = (e) => this.treeKey(e, node);
       this.el("layers").append(row);
     }
     if (!items.length) {
       const empty = document.createElement("p");
-      empty.textContent = q ? "No matching objects." : "No scene objects.";
+      empty.textContent = q
+        ? "No matching objects. Clear search to show all."
+        : "No scene objects.";
       this.el("layers").append(empty);
     }
     this.syncTreeSelection();
+    this.updateTreeSummary();
+    scroll.scrollTop = resetScroll ? 0 : previousTop;
+    if (focused && items.some((n) => n.id === focused))
+      this.focusTree(focused, false);
+  }
+  revealSelected(focus = true) {
+    const all = this.allTreeNodes(),
+      node = all.find((n) => n.id === this.selected);
+    if (!node) return;
+    const byId = new Map(all.map((n) => [n.id, n]));
+    let parent = node.parent;
+    while (parent) {
+      this.collapsedNodes.delete(parent);
+      parent = byId.get(parent)?.parent;
+    }
+    this.el("search").value = "";
+    this.layerOptions();
+    if (focus) this.focusTree(node.id);
+    else this.scrollTreeRow(node.id);
+  }
+  scrollTreeRow(id) {
+    const row = Array.from(
+      this.el("layers").querySelectorAll('[role="treeitem"]'),
+    ).find((n) => n.nodeId === id);
+    if (!row) return;
+    const scroller = this.el("tree-scroll"),
+      top = row.offsetTop,
+      bottom = top + row.offsetHeight;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (bottom > scroller.scrollTop + scroller.clientHeight)
+      scroller.scrollTop = bottom - scroller.clientHeight;
   }
   toggleTree(id) {
+    if (this.el("search").value.trim()) return;
     if (this.collapsedNodes.has(id)) this.collapsedNodes.delete(id);
     else this.collapsedNodes.add(id);
     this.layerOptions();
     this.focusTree(id);
   }
-  focusTree(id) {
+  focusTree(id, scroll = true) {
     const rows = Array.from(
       this.el("layers").querySelectorAll('[role="treeitem"]'),
     );
     rows.forEach((row) => (row.tabIndex = row.nodeId === id ? 0 : -1));
-    rows.find((row) => row.nodeId === id)?.focus();
+    rows.find((row) => row.nodeId === id)?.focus({ preventScroll: true });
+    if (scroll) this.scrollTreeRow(id);
   }
   treeKey(e, node) {
     const items = this.treeItems || [],
@@ -1017,13 +1217,21 @@ export class ImageCompositorEditor extends HTMLElement {
     else if (e.key === "Home") target = items[0]?.id;
     else if (e.key === "End") target = items.at(-1)?.id;
     else if (e.key === "ArrowRight") {
-      if (node.children?.length && this.collapsedNodes.has(node.id))
+      if (
+        node.children?.length &&
+        !this.el("search").value.trim() &&
+        this.collapsedNodes.has(node.id)
+      )
         this.toggleTree(node.id);
       else
         target =
           items[index + 1]?.parent === node.id ? items[index + 1].id : null;
     } else if (e.key === "ArrowLeft") {
-      if (node.children?.length && !this.collapsedNodes.has(node.id))
+      if (
+        node.children?.length &&
+        !this.el("search").value.trim() &&
+        !this.collapsedNodes.has(node.id)
+      )
         this.toggleTree(node.id);
       else target = node.parent;
     } else if (e.key === "Enter" || e.key === " ") {
@@ -1125,7 +1333,10 @@ export class ImageCompositorEditor extends HTMLElement {
     if (id !== this.selected) this.propertyDirty = false;
     if (!this.allTreeNodes().some((n) => n.id === id)) return false;
     this.selected = id;
+    if (!this.treeItems?.some((node) => node.id === id))
+      this.revealSelected(false);
     this.form();
+    this.scrollTreeRow(id);
     return true;
   }
   propertyForm(layer) {

@@ -132,6 +132,45 @@ try {
         {},
         { timeout: 60000 },
       );
+    const firstRow = page.getByRole("treeitem", {
+      name: "room-icon",
+      exact: true,
+    });
+    const compactBox = await firstRow.boundingBox();
+    assert.ok(
+      compactBox.height <= (name === "desktop" ? 28 : 36),
+      JSON.stringify(compactBox),
+    );
+    await page
+      .getByLabel("Tree row density", { exact: true })
+      .selectOption("comfortable");
+    const comfortableBox = await firstRow.boundingBox();
+    assert.ok(comfortableBox.height >= (name === "desktop" ? 37 : 43));
+    await page
+      .getByLabel("Tree row density", { exact: true })
+      .selectOption("compact");
+    const label = firstRow.locator(".tree-label"),
+      originalLabel = await label.textContent();
+    await label.evaluate(
+      (el) => (el.textContent = "very_long_object_name_".repeat(12)),
+    );
+    assert.ok(
+      await page.evaluate(() => {
+        const el = window.panel.el("tree-scroll");
+        return el.scrollWidth <= el.clientWidth + 1;
+      }),
+    );
+    await label.evaluate(
+      (el, value) => (el.textContent = value),
+      originalLabel,
+    );
+    assert.equal(
+      await page
+        .getByRole("treeitem", { name: "room-icon.label", exact: true })
+        .locator(".tree-label")
+        .textContent(),
+      "label",
+    );
     const stage = page.locator("#stage"),
       marker = page.getByRole("button", {
         name: "Position room-icon",

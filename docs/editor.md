@@ -77,7 +77,36 @@ The tree uses the actual group structure, not separators in IDs. Its ordering
 matches scene draw order. Child IDs remain unchanged; repeated template components
 keep their normal expanded IDs. Object labels are DOM text, never executable HTML.
 Read-only nesting is deliberate: sidebar/root saves do not silently change a parent
-when a child is selected. Narrow trees scroll horizontally for long IDs.
+when a child is selected. Long labels truncate to fit the pane; full IDs remain in row tooltips and the
+selection footer. Root IDs are unchanged, and child labels only omit a literal
+parent prefix for display.
+
+## Compact tree presentation and navigation
+
+The default tree is **Compact**: **26 px** rows on desktop, **34 px** with a coarse
+pointer/touchscreen. Choose **Comfortable** for **38 px** desktop / **44 px** touch
+rows. Density is saved separately under browser-local
+`image-compositor-editor-tree-view-v1` as `{ "density": "compact" }` or
+`{ "density": "comfortable" }`; invalid/unavailable storage falls back to Compact.
+It never writes HA settings, scene files or draft text. Reset pane sizes affects
+pane dimensions, not this separate density preference.
+
+| Tree aid | Behavior |
+| --- | --- |
+| Type icon | Small inline icon distinguishes groups, text, shapes, MDI icons, image/SVG sources, sequences and animated sources. No downloaded tree-icon library. |
+| Group count | Number of **direct children**, not the count of all descendants or active devices. |
+| Status | Compact indicators for Jinja/property-inspector positions, read-only children/positions and objects missing from the current preview. Hover or focus/select for full ID and descriptive state. Objects remain selectable for inspection. |
+| Names | Single-line ellipsis instead of horizontal overflow. Child labels may omit an exact parent-plus-separator prefix; source identity and API targets never change. The footer shows the complete selected ID. |
+| Search | Case-insensitive ID filter; matching visible name fragments highlighted. Count distinguishes **direct ID matches** from **shown rows**, which can include ancestors. Empty filter shows the full object count, including collapsed/conditional children. |
+| Clear / Escape | Clear search and return focus to it. Filtering temporarily opens matching ancestor paths without modifying collapse choices. Expand/collapse controls are disabled while a filter forces paths open (and for scenes without groups). |
+| Reveal selected | Clear search, expand only the selected object's ancestors, focus and scroll its row within the tree. Does not select another object or discard a Jinja draft. |
+| Marker selection | If an accepted selection is hidden by a filter/collapse, reveal its ancestor path automatically. Existing unsaved-property confirmation still gates changing the selection. |
+| Focus and scrolling | Keep scrolling inside the tree; keyboard navigation and row focus do not intentionally jump the whole page. Rebuilding expansion/search results retains tree scroll unless clearing/changing the filter. |
+
+Dense rows still retain keyboard focus/selection indicators and exact accessible
+IDs. SVG type icons and match highlighting use fixed paths / DOM text nodes, never
+untrusted HTML. Hidden/read-only statuses are hints about the editor/current
+preview, not controls that change entity states or scene conditions.
 
 ## Position controls
 

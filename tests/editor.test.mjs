@@ -290,7 +290,10 @@ test("search grid markers zoom alignment and nudge", async () => {
   p.el("search").value = "dynamic";
   p.el("search").dispatchEvent(new Event("input"));
   assert.equal(p.el("layers").querySelectorAll('[role="treeitem"]').length, 1);
-  assert.match(p.el("layers").textContent, /read-only/);
+  assert.match(
+    treeRow(p, "dynamic").getAttribute("aria-description"),
+    /Read-only/,
+  );
   p.el("grid").checked = true;
   p.el("grid").dispatchEvent(new Event("change"));
   assert.equal(p.el("stage").dataset.grid, "true");
@@ -768,4 +771,100 @@ test("native editor-save uses the existing explicit YAML confirmation once", asy
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(calls.filter((c) => c.action === "save_source").length, 1);
+});
+
+test("compact tree density is browser-local and does not save or discard drafts", async () => {
+  window.localStorage.removeItem("image-compositor-editor-tree-view-v1");
+  const { p, calls } = await panel(treeModel());
+  assert.equal(p.el("workspace").dataset.treeDensity, "compact");
+  p.selectLayer("dynamic");
+  p.el("property-left").value = "{{ custom }}";
+  p.el("property-left").dispatchEvent(new Event("input"));
+  const count = calls.length;
+  p.el("tree-density").value = "comfortable";
+  p.el("tree-density").dispatchEvent(new Event("change"));
+  assert.equal(p.el("workspace").dataset.treeDensity, "comfortable");
+  assert.equal(calls.length, count);
+  assert.ok(p.propertyDirty);
+  assert.equal(p.el("property-left").value, "{{ custom }}");
+  assert.deepEqual(
+    JSON.parse(
+      window.localStorage.getItem("image-compositor-editor-tree-view-v1"),
+    ),
+    { density: "comfortable" },
+  );
+  const next = await panel();
+  assert.equal(next.p.el("tree-density").value, "comfortable");
+  window.localStorage.removeItem("image-compositor-editor-tree-view-v1");
+});
+
+test("short child labels retain exact IDs, type icons, counts and accessible states", async () => {
+  const { p } = await panel(treeModel());
+  const child = treeRow(p, "root.child");
+  assert.equal(child.querySelector(".tree-label").textContent, "child");
+  assert.equal(child.getAttribute("aria-label"), "root.child");
+  assert.match(child.title, /root.child/);
+  assert.equal(
+    treeRow(p, "root").querySelector(".tree-child-count").textContent,
+    "1",
+  );
+  assert.ok(treeRow(p, "dynamic").querySelector("svg"));
+  assert.equal(
+    treeRow(p, "dynamic").querySelector(".tree-state").textContent,
+    "ƒ",
+  );
+  assert.match(treeRow(p, "dynamic").getAttribute("aria-description"), /Jinja/);
+  p.selectLayer("root.child");
+  assert.match(p.el("tree-selection").textContent, /root.child/);
+});
+
+test("reveal selected clears filters and opens ancestors without losing a draft", async () => {
+  const { p, calls } = await panel(treeModel());
+  p.selectLayer("root.child.leaf");
+  p.el("collapse-tree").click();
+  p.el("search").value = "dynamic";
+  p.layerOptions(true);
+  const count = calls.length;
+  p.el("reveal-selected").click();
+  assert.equal(p.el("search").value, "");
+  assert.ok(treeRow(p, "root.child.leaf"));
+  assert.equal(p.shadowRoot.activeElement.nodeId, "root.child.leaf");
+  assert.equal(calls.length, count);
+  p.selectLayer("dynamic");
+  p.el("property-left").value = "{{ draft }}";
+  p.el("property-left").dispatchEvent(new Event("input"));
+  p.el("search").value = "root";
+  p.layerOptions();
+  p.revealSelected();
+  assert.equal(p.el("property-left").value, "{{ draft }}");
+  assert.ok(p.propertyDirty);
+});
+
+test("search counts, clear shortcut and forced branches preserve collapse choices", async () => {
+  const { p } = await panel(treeModel());
+  p.el("collapse-tree").click();
+  const collapsed = [...p.collapsedNodes];
+  p.el("search").value = "leaf";
+  p.layerOptions(true);
+  assert.equal(p.el("tree-count").textContent, "1 match · 3 shown");
+  assert.equal(p.el("collapse-tree").disabled, true);
+  assert.equal(
+    treeRow(p, "root.child.leaf").querySelector("mark").textContent,
+    "leaf",
+  );
+  p.toggleTree("root");
+  assert.deepEqual([...p.collapsedNodes], collapsed);
+  p.el("search").dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.equal(p.el("search").value, "");
+  assert.equal(p.treeItems.length, 2);
+  assert.equal(p.el("tree-count").textContent, "4 objects");
+  assert.equal(p.el("clear-tree-search").hidden, true);
+  p.el("search").value = "nonexistent";
+  p.layerOptions();
+  assert.match(p.el("layers").textContent, /No matching objects/);
+  assert.equal(p.el("clear-tree-search").hidden, false);
+  p.el("clear-tree-search").click();
+  assert.equal(p.treeItems.length, 2);
 });

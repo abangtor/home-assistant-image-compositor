@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.23.0 — Compact, more usable object tree
+
+- Reduce default rows to 26 px on desktop / 34 px on touch; offer a browser-local
+  Comfortable option (38 / 44 px) without changing scene or helper settings.
+- Add type icons, compact status indicators and group child counts. Fit long
+  names with ellipsis; shorten only actual child ID prefixes for display, keeping
+  exact IDs in accessible labels, tooltips, selection details and API requests.
+- Add highlighted search, accurate match/shown counts, clear/Escape and Reveal
+  selected; preserve ancestor/collapse choices, dirty drafts and page scroll.
+- Keep selection visible within the tree, prevent ineffective expansion during
+  filtering, and build sibling metadata in a linear pass for larger hierarchies.
+
 ## 0.22.0 — Native Home Assistant code editors
 
 - Replace YAML source, Jinja position and JSON-variable textareas with HA's own

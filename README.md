@@ -41,7 +41,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
 - Optional admin visual layout editor: unsaved draft previews, undo/redo, root-anchor
   dragging, search, zoom/grid, keyboard/nudge/numeric controls and guarded overrides
-  without rewriting YAML/includes/templates. A resizable left **object tree** shows groups and children; both sidebars and
+  without rewriting YAML/includes/templates. A resizable left **object tree** shows groups and children with compact rows,
+  type icons, highlighted search and selected-object reveal; both sidebars and
   the tree height are resizable. The right-hand **Position & Jinja** inspector
   edits templated positions and layer variables with explicit preview/save/reset. Separate validated, backed-up **Edit all
   YAML** mode edits every scene property and existing include. All editable code fields
@@ -52,7 +53,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.22.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.23.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

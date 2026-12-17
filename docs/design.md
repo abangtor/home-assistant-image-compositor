@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.22.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.23.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 
@@ -597,3 +597,19 @@ Tests use the checksum-pinned official HA 20251203.3 frontend wheel in a local
 browser fixture. Its runtime is bootstrapped without HA startup; original editor
 chunk dependencies and JSON assets are served locally. The wheel and generated
 assets remain test-only and are never packaged into the integration.
+
+
+### Compact object-tree view (0.23.0)
+
+Density is a bounded browser-local enum, independent of scene/source settings and
+pane dimensions. Compact desktop/touch metrics keep a consistent single-line row;
+Comfortable increases hit targets. Fixed SVG type icons, direct-child counts and
+short status symbols free label space. Exact IDs stay in model, ARIA, tooltips and
+save requests; only display labels can omit an actual parent's literal prefix.
+
+Filter counts distinguish actual ID matches from shown ancestor rows. Search
+forces matching paths open without mutating collapse choices; expansion commands
+are disabled until cleared. Reveal selected unfilters and expands only ancestors,
+keeps drafts intact, and scrolls the tree rather than the page. Root selection
+still uses the same property-draft discard guard. Sibling counts/positions and
+root lookup use maps, avoiding quadratic visible-row metadata construction.

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.22.0**.
+This reference describes **all integration-owned configuration fields in 0.23.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -167,6 +167,9 @@ scene-bound helper overrides; it does not write YAML.
 | Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
 | Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Children are inspected read-only, not silently redirected to root saves. |
+| Tree density | Browser default `compact` | `26 px` desktop / `34 px` touch rows; `comfortable` is `38` / `44 px`. Stored only as browser-local `image-compositor-editor-tree-view-v1.density`; no HA/YAML option or draft persistence. |
+| Tree labels / status | Compact type/status icons and direct-child counts | Long names ellipsize; actual child prefix may be omitted visually. Full IDs stay in title/accessible label/selection footer and API requests. |
+| Tree search / Reveal selected | Case-insensitive IDs; empty default | Highlight matches, distinguish direct matches from shown ancestor rows, Clear/Escape, reveal selected ancestor path without discarding drafts. Expansion controls disabled while search forces paths open. |
 | Left tree / Right sidebar widths | Browser defaults `220 px` / `340 px` | Draggable and keyboard-resizable dividers, min `160` / `240`, max `560` each, further constrained by workspace space. No HA or YAML settings changed. |
 | Tree height | Browser default `360 px` | Bottom drag/keyboard handle; min `120`, max `900`, capped by `65vh` wide / `45vh` stacked. |
 | Pane keyboard / Reset | Arrow `10 px`; Shift `50 px`; Home default | Vertical divider arrows move the divider; bottom handle uses Up/Down. Reset pane sizes restores all defaults without discarding drafts. |
