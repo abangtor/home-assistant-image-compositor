@@ -31,7 +31,12 @@ from .layout_editor import (
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
 from .scene import scene_path
-from .source_editor import read_sources, validate_source, write_source
+from .source_editor import (
+    prepare_source_preview,
+    read_sources,
+    validate_source,
+    write_source,
+)
 
 PANEL = "image-compositor-editor"
 
@@ -52,6 +57,20 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] == "preview_source":
+        now = hass.loop.time()
+        if getattr(c, "_editor_preview_busy", False) or now < getattr(
+            c, "_editor_preview_at", 0
+        ):
+            raise HomeAssistantError(
+                "Preview busy; wait before requesting another draft"
+            )
+        c._editor_preview_busy = True
+        c._editor_preview_at = now + 0.75
+        try:
+            return await handle_source_preview(hass, entry, c, msg)
+        finally:
+            c._editor_preview_busy = False
     if msg["action"] in ("sources", "validate_source", "save_source"):
         from .coordinator import async_compile_scene
 
@@ -367,11 +386,103 @@ async def handle_scene(hass, entry, c, msg):
         }
 
 
-async def handle_properties(hass, entry, c, msg, stale, fresh):
-    """Validate/render root expression overrides without touching live caches/files."""
+async def resolve_editor_snapshot(hass, entry, candidate, path, layouts):
+    """Private resolver only: no live listeners, output bytes, timers or caches."""
     from .coordinator import CompositorCoordinator, async_compile_scene
     from .dependencies import SceneDependencies, condition_dependencies
+    from .scene import walk_layers
 
+    candidate, _, checks = await async_compile_scene(hass, candidate, path)
+    resolver = CompositorCoordinator(hass, entry)
+    resolver.scene, resolver._checks = candidate, checks
+    resolver._collecting = SceneDependencies()
+    resolver._collecting.entities.update(candidate["watch_entities"])
+    for layer, _ in walk_layers(candidate["layers"]):
+        dependencies, templates = condition_dependencies(layer["conditions"])
+        resolver._collecting.entities.update(dependencies.entities)
+        resolver._collecting.domains.update(dependencies.domains)
+        resolver._collecting.all_states |= dependencies.all_states
+        resolver._condition_templates.append(templates)
+    return resolver.resolve_snapshot(layouts), resolver._collecting
+
+
+def dependency_revision(hass, dependencies):
+    return fingerprint(
+        sorted(
+            (state.entity_id, state.as_dict())
+            for state in hass.states.async_all()
+            if dependencies.matches(state.entity_id)
+        )
+    )
+
+
+async def handle_source_preview(hass, entry, c, msg):
+    """Render one in-memory source-file draft against its full include graph."""
+    lock = hass.data.setdefault(DOMAIN + "_source_lock", asyncio.Lock())
+    async with lock, c._lock:
+        settings = fingerprint((entry.data, entry.options)).hex()
+        if (
+            entry.runtime_data is not c
+            or c._stopped
+            or entry.state is not ConfigEntryState.LOADED
+            or not entry.options.get(ENABLED)
+            or msg.get("settings_revision") != settings
+        ):
+            raise HomeAssistantError("Scene/settings changed; reopen YAML")
+        if any(key not in msg for key in ("filename", "text", "source_revision")):
+            raise HomeAssistantError("File, text and source revision are required")
+        args = (
+            c.root,
+            entry.data["scene_file"],
+            msg["filename"],
+            msg["text"],
+            msg["source_revision"],
+        )
+        candidate, path, graph = await hass.async_add_executor_job(
+            prepare_source_preview, *args
+        )
+        use_overrides = msg.get("apply_saved_overrides", True)
+        properties = property_overrides(entry) if use_overrides else {}
+        layouts = overrides(entry) if use_overrides else {}
+        candidate = apply_properties(candidate, properties)
+        snapshot, dependencies = await resolve_editor_snapshot(
+            hass, entry, candidate, path, layouts
+        )
+        before = dependency_revision(hass, dependencies)
+        result = await hass.async_add_executor_job(
+            render_preview,
+            c.root,
+            entry.data["scene_file"],
+            snapshot,
+            {node["id"]: node for node in snapshot["layers"]},
+            {},
+        )
+        _, _, after_graph = await hass.async_add_executor_job(
+            prepare_source_preview, *args
+        )
+        if (
+            entry.runtime_data is not c
+            or c._stopped
+            or entry.state is not ConfigEntryState.LOADED
+            or not entry.options.get(ENABLED)
+            or fingerprint((entry.data, entry.options)).hex() != settings
+            or graph != after_graph
+            or dependency_revision(hass, dependencies) != before
+        ):
+            raise HomeAssistantError(
+                "Source/state/settings changed during YAML preview; refresh"
+            )
+        return {
+            **result,
+            "canvas": dict(snapshot["canvas"]),
+            "apply_saved_overrides": use_overrides,
+            "property_override_count": len(properties),
+            "position_override_count": len(layouts),
+        }
+
+
+async def handle_properties(hass, entry, c, msg, stale, fresh):
+    """Validate/render root expression overrides without touching live caches/files."""
     if stale or msg.get("expected_revision") != revision(entry, c):
         raise HomeAssistantError(
             "Scene/settings changed; refresh before editing properties"
@@ -402,34 +513,13 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
     path = await hass.async_add_executor_job(
         scene_path, c.root, entry.data["scene_file"]
     )
-    candidate, _, checks = await async_compile_scene(hass, candidate, path)
-    # Build a resolver only: no listeners, subscriptions, timers or live renderer.
-    resolver = CompositorCoordinator(hass, entry)
-    resolver.scene, resolver._checks = candidate, checks
-    resolver._collecting = SceneDependencies()
-    from .scene import walk_layers
-
-    resolver._condition_templates = [
-        condition_dependencies(layer["conditions"])[1]
-        for layer, _ in walk_layers(candidate["layers"])
-    ]
     state_revision = c._state_revision
     layouts = dict(overrides(entry))
-    # Inspector positions supersede old numeric overrides for this root only.
     layouts.pop(identifier, None)
-    snapshot = resolver.resolve_snapshot(layouts)
-
-    def dependency_revision():
-        # Include new Jinja dependencies that the live scene does not watch yet.
-        return fingerprint(
-            sorted(
-                (state.entity_id, state.state, repr(state.attributes))
-                for state in hass.states.async_all()
-                if resolver._collecting.matches(state.entity_id)
-            )
-        )
-
-    dependency_before = dependency_revision()
+    snapshot, dependencies = await resolve_editor_snapshot(
+        hass, entry, candidate, path, layouts
+    )
+    dependency_before = dependency_revision(hass, dependencies)
     # The snapshot is already resolved: do not restore raw Jinja during preview.
     resolved_definitions = {node["id"]: node for node in snapshot["layers"]}
     result = await hass.async_add_executor_job(
@@ -451,7 +541,7 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         or msg.get("expected_revision") != revision(entry, c)
         or fresh_after != fresh
         or c._state_revision != state_revision
-        or dependency_revision() != dependency_before
+        or dependency_revision(hass, dependencies) != dependency_before
     ):
         raise HomeAssistantError(
             "Scene/state/settings changed during property preview; refresh"
@@ -486,6 +576,7 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
                 "sources",
                 "validate_source",
                 "save_source",
+                "preview_source",
                 "preview_properties",
                 "save_properties",
             ]
@@ -501,6 +592,7 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         vol.Optional("text"): vol.All(str, vol.Length(max=1024 * 1024)),
         vol.Optional("source_revision"): str,
         vol.Optional("settings_revision"): str,
+        vol.Optional("apply_saved_overrides", default=True): bool,
     }
 )
 @websocket_api.require_admin
@@ -543,7 +635,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.23.0",
+            module_url="/image_compositor/editor.js?v=0.24.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

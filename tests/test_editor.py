@@ -100,6 +100,7 @@ async def save(hass, e, data, layouts):
         "validate_source",
         "save_source",
         "preview_properties",
+        "preview_source",
         "save_properties",
     ],
 )
@@ -909,3 +910,261 @@ async def test_object_tree_contains_real_groups_and_readonly_child_properties(
     assert set(child["properties"]) == {"left", "top", "variables"}
     with pytest.raises(HomeAssistantError):
         await property_action(hass, e, "save_properties", child["id"], {"left": "20%"})
+
+
+async def source_preview(hass, e, filename, text, **extra):
+    e.runtime_data._editor_preview_at = 0
+    sources = await handle_editor(hass, {"action": "sources", "entry_id": e.entry_id})
+    return await handle_editor(
+        hass,
+        {
+            "action": "preview_source",
+            "entry_id": e.entry_id,
+            "filename": filename,
+            "text": text,
+            "source_revision": sources["source_revision"],
+            "settings_revision": sources["settings_revision"],
+            **extra,
+        },
+    )
+
+
+def preview_image(result):
+    from base64 import b64decode
+
+    return Image.open(BytesIO(b64decode(result["png"])))
+
+
+async def test_yaml_draft_include_isolation_and_canvas(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    c = e.runtime_data
+    files = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    options = deepcopy(dict(e.options))
+    live = (c.data, c.renderer, c.scene, c.editor_snapshot)
+    result = await source_preview(
+        hass,
+        e,
+        "layers.yaml",
+        files["layers.yaml"].decode().replace("fill: red", "fill: blue"),
+    )
+    assert preview_image(result).getpixel((20, 10)) == (0, 0, 255, 255)
+    assert result["canvas"]["width"] == 100 and result["width"] == 100
+    assert result["apply_saved_overrides"] is True
+    assert all(
+        a is b for a, b in zip(live, (c.data, c.renderer, c.scene, c.editor_snapshot))
+    )
+    assert dict(e.options) == options
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+    assert not list(tmp_path.glob(".*.bak"))
+    changed = files["s.yaml"].decode().replace("width: 100", "width: 200")
+    result = await source_preview(hass, e, "s.yaml", changed)
+    assert result["canvas"]["width"] == 200
+    assert preview_image(result).size == (200, 50)
+
+
+async def test_yaml_preview_optional_saved_positions_and_properties(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    from custom_components.image_compositor.layout_editor import PROPERTIES
+
+    hass.config_entries.async_update_entry(
+        e,
+        options={
+            **e.options,
+            LAYOUT: {
+                "scene_file": "s.yaml",
+                "layers": {"room": {"left": 80, "top": 80}},
+            },
+            PROPERTIES: {
+                "scene_file": "s.yaml",
+                "layers": {"room": {"left": "50%", "top": "50%", "variables": {}}},
+            },
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    live = e.runtime_data.data
+    text = (tmp_path / "layers.yaml").read_text()
+    result = await source_preview(hass, e, "layers.yaml", text)
+    assert result["position_override_count"] == result["property_override_count"] == 1
+    assert preview_image(result).getpixel((80, 40)) == (255, 0, 0, 255)
+    result = await source_preview(
+        hass, e, "layers.yaml", text, apply_saved_overrides=False
+    )
+    assert result["position_override_count"] == result["property_override_count"] == 0
+    assert preview_image(result).getpixel((20, 10)) == (255, 0, 0, 255)
+    assert e.runtime_data.data is live
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "version: 1\ncanvas: {width: -1, height: 50}\nlayers: []",
+        (
+            "version: 1\ncanvas: {width: 100, height: 50}\n"
+            'layers: [{id: bad, text: "{{ broken( }}}"}]'
+        ),
+        (
+            "version: 1\ncanvas: {width: 100, height: 50}\n"
+            "layers: [{id: bad, source: missing.png}]"
+        ),
+    ],
+)
+async def test_yaml_preview_invalid_draft_never_changes_live(hass, tmp_path, text):
+    e = await entry(hass, tmp_path)
+    before = e.runtime_data.data
+    files = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    with pytest.raises((ValueError, HomeAssistantError, vol.Invalid)):
+        await source_preview(hass, e, "s.yaml", text)
+    assert e.runtime_data.data is before
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+    assert not e.runtime_data._editor_preview_busy
+
+
+async def test_yaml_preview_repairs_broken_scene_only_in_memory(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    path = tmp_path / "s.yaml"
+    good = path.read_text()
+    path.write_text("version: [broken")
+    e.runtime_data.reload_scene = True
+    await e.runtime_data.async_refresh()
+    assert not e.runtime_data.last_update_success
+    result = await source_preview(hass, e, "s.yaml", good)
+    assert preview_image(result).getpixel((20, 10)) == (255, 0, 0, 255)
+    assert path.read_text() == "version: [broken"
+    assert not e.runtime_data.last_update_success
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"source_revision": "old"},
+        {"settings_revision": "old"},
+        {"filename": "outside.yaml"},
+        {"filename": "../outside.yaml"},
+        {"filename": "secrets.yaml"},
+    ],
+)
+async def test_yaml_preview_rejects_stale_or_outside_files(hass, tmp_path, extra):
+    e = await entry(hass, tmp_path)
+    with pytest.raises((ValueError, HomeAssistantError)):
+        await source_preview(
+            hass,
+            e,
+            extra.get("filename", "s.yaml"),
+            (tmp_path / "s.yaml").read_text(),
+            **{k: v for k, v in extra.items() if k != "filename"},
+        )
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "state",
+        "template",
+        "same_state",
+        "new_include",
+        "source",
+        "settings",
+        "unrelated",
+    ],
+)
+async def test_yaml_preview_worker_freshness_checks(hass, tmp_path, kind):
+    import asyncio
+    from threading import Event
+
+    from custom_components.image_compositor import editor as module
+
+    e = await entry(hass, tmp_path)
+    (tmp_path / "new.yaml").write_text("- id: fresh\n  text: Fresh\n")
+    hass.states.async_set("light.new_draft", "on")
+    candidate = (
+        "version: 1\ncanvas: {width: 100, height: 50}\nlayers: !include new.yaml\n"
+    )
+    if kind in ("state", "same_state"):
+        candidate = (
+            "version: 1\ncanvas: {width: 100, height: 50}\nlayers: [{id: new, "
+            "text: hello, conditions: [{condition: state, "
+            "entity_id: light.new_draft, state: 'on'}]}]"
+        )
+    elif kind == "template":
+        candidate = (
+            "version: 1\ncanvas: {width: 100, height: 50}\n"
+            "layers: [{id: new, text: \"{{ states('light.new_draft') }}\"}]"
+        )
+    entered, finish = Event(), Event()
+    original = module.render_preview
+
+    def delayed(*args):
+        entered.set()
+        assert finish.wait(5)
+        return original(*args)
+
+    with patch.object(module, "render_preview", delayed):
+        task = hass.async_create_task(source_preview(hass, e, "s.yaml", candidate))
+        try:
+            for _ in range(100):
+                if entered.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            if task.done():
+                await task
+            assert entered.is_set()
+            if kind in ("state", "template"):
+                hass.states.async_set("light.new_draft", "off")
+            elif kind == "same_state":
+                hass.states.async_set("light.new_draft", "on", force_update=True)
+            elif kind == "new_include":
+                (tmp_path / "new.yaml").write_text("- id: fresh\n  text: Changed\n")
+            elif kind == "source":
+                (tmp_path / "layers.yaml").write_text("[]\n")
+            elif kind == "settings":
+                # Avoid scheduling a helper reload while testing an in-flight request.
+                object.__setattr__(e, "options", {**e.options, "quality": 80})
+            else:
+                e.runtime_data._state_revision += 1
+                hass.states.async_set("sensor.unrelated", "99")
+        finally:
+            finish.set()
+        if kind == "unrelated":
+            assert (await task)["width"] == 100
+        else:
+            with pytest.raises((HomeAssistantError, ValueError), match="changed"):
+                await task
+
+
+async def test_yaml_preview_shared_busy_and_rate_guard(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    c = e.runtime_data
+    c._editor_preview_busy = True
+    with pytest.raises(HomeAssistantError, match="busy"):
+        await handle_editor(hass, {"action": "preview_source", "entry_id": e.entry_id})
+    c._editor_preview_busy = False
+    await source_preview(hass, e, "layers.yaml", (tmp_path / "layers.yaml").read_text())
+    with pytest.raises(HomeAssistantError, match="busy"):
+        await handle_editor(hass, {"action": "preview", "entry_id": e.entry_id})
+
+
+async def test_yaml_preview_availability_gate_and_first_animation_sample(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    hass.config_entries.async_update_entry(
+        e, options={**e.options, "availability_template": "{{ false }}"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    c = e.runtime_data
+    before = c.data
+    candidate = (
+        "version: 1\ncanvas: {width: 1600, height: 800}\n"
+        "animation: {duration: 2, fps: 24}\nlayers:\n"
+        "- id: animated\n  shape: rectangle\n"
+        "  shape_style: {width: 50, height: 50, fill: blue}\n"
+        "  layout: {top: 100}\n  animate: {left: {from: 100, to: 500}}\n"
+    )
+    result = await source_preview(hass, e, "s.yaml", candidate)
+    image = preview_image(result)
+    assert image.size == (1024, 512)
+    assert image.n_frames == 1
+    assert image.getpixel((64, 64)) == (0, 0, 255, 255)
+    assert image.getpixel((320, 64))[3] == 0
+    assert c.data is before and not c.scene_available
+    assert e.options["availability_template"] == "{{ false }}"

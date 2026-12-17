@@ -155,9 +155,10 @@ Auto preview enabled replaces it with a clearly labeled **unsaved draft**. Save
 remains a separate confirmed action. Each new edit invalidates older preview
 responses, so a slow response cannot overwrite a newer draft or another scene.
 
-Drafts use the latest successfully resolved scene/conditions/state snapshot, with
+**Numeric position drafts** use the latest successfully resolved scene/conditions/state snapshot, with
 current unsaved root positions applied to a private copy. No new template calls,
-device services or file writes happen in draft composition. An independent
+device services or file writes happen in numeric draft composition. Property and
+YAML drafts resolve templates/conditions independently; see below. An independent
 worker renderer uses the normal asset-path, source/SVG and composition budgets;
 it does not touch the live renderer's cached bytes, timestamp or counters.
 
@@ -168,7 +169,7 @@ it does not touch the live renderer's cached bytes, timestamp or counters.
 | Decoding | Source images/sequences/containers still use normal bounded decoding; first-sample composition does not guarantee first-frame-only file decoding. Large artwork can still be expensive. |
 | Encoding | Static transparent PNG; at most **6 MiB** encoded data. Temporary renderer asset LRU at most **8 MiB**, reuse cache off; normal scratch/source budgets still apply. |
 | Requests | Server permits only one preview in flight per scene, with at least **750 ms** between starts, across all editors. A second panel/manual rapid click can receive “Preview busy”; wait before trying again. No automatic retry after a failed request. |
-| Freshness | Source/settings CAS, successful current render, available native output and matching watched-state revision required. Source and state checked again after the worker; stale results are rejected. |
+| Freshness | Numeric drafts require source/settings CAS, a successful current render, available native output and a matching watched-state revision. Property drafts check their resolved dependencies too. YAML drafts use the full source-graph and candidate dependency checks described below and do not require a successful live output. |
 
 If entities/conditions change while editing, refresh to get a current snapshot;
 that discards local edits only after confirmation. Preview errors keep edits and
@@ -199,9 +200,10 @@ and Reset all can remove them; hidden roots cannot receive new positions.
 Opening **Edit all YAML** switches the workspace to **preview on the left, YAML
 on the right**. The object tree, property sidebar and their dividers are hidden.
 At viewport/panel widths of 1000 px or less, preview and YAML stack vertically.
-The preview is the **saved output**, not an automatically rendered YAML draft.
-Position markers are hidden; normal output updates can still appear through the
-helper entity. **Validate YAML** checks the draft; only **Save YAML** writes it.
+Initially the preview shows **saved output**. Editing replaces it with an
+**unsaved YAML preview** after a one-second pause, or use **Preview YAML** to
+render on demand. Position markers are hidden. **Validate YAML** checks the draft;
+only **Save YAML** writes it.
 Saving keeps the split workspace open. **Close YAML** restores the tree, property
 sidebar and their preferred widths; unsaved drafts require discard confirmation.
 
@@ -215,10 +217,42 @@ would destroy aliases, components or template relationships.
 | --- | --- |
 | YAML file | Main scene or an existing referenced include. Switch prompts before discarding edits. Invalid scenes expose the readable portion of their include graph so you can repair them. |
 | YAML source | Exact decoded source text, editable with native text undo/redo. Every supported field can be changed: canvas, variables, reusable component defaults/parameters, layers, nested groups, width, rotation, opacity, text/icon/shape/SVG styling, conditions, tracks and frame sequences. Add/remove/reorder layers here. |
+| Preview YAML | Render the selected file's exact unsaved text in place of its on-disk version within the complete include graph, without saving. Re-evaluates current Jinja/conditions and checks assets with a private first-frame renderer. Works even if the saved scene is broken or unavailable. |
+| Auto-preview YAML | Checked by default for each panel session; wait **1000 ms** after the latest text edit, validation or override-mode change. One request at a time; edits during rendering queue the latest draft, not every keystroke. A failed unchanged draft is not automatically retried. |
+| Apply saved overrides | Checked by default for each panel session. Apply the helper's saved position and property overrides to the candidate; uncheck for **source-only** output. Status reports considered override entry counts (not necessarily matched/visible layers). This comparison never removes or saves overrides. |
 | Validate YAML | Substitute this one draft into the complete include graph **in memory**, then check scene schema, native condition configuration and Jinja syntax. No file or helper changes. Runtime values, source assets and render success are not guaranteed. |
 | Save YAML | Explicit confirmation; validates again, checks raw-byte include-graph/settings revisions, creates a private backup, atomically replaces **only this file**, and requests this helper's reload. This is distinct from Save positions. |
 | Close YAML | Discard prompt if dirty; closes source mode. Position controls are disabled while source mode is open to avoid mixed draft loss. |
 | Ctrl/Cmd+S | With dirty YAML, opens the YAML-save confirmation. Otherwise normal position-save behavior. |
+
+### YAML preview safety and limits
+
+Only the currently selected file is an unsaved draft. Other includes are read from
+disk, including new references introduced by that draft; switching files still
+requires discarding unsaved text. This is not a multi-file draft transaction.
+The preview uses its draft canvas dimensions, without changing the helper canvas
+or output settings. It obeys the **1024 px / first-sample / PNG / temporary-cache**
+limits in the [preview table](#draft-previews-and-resource-limits), and shares the
+750 ms server request gate with position/property previews. The editor stays
+editable while a render runs.
+
+The server rechecks settings, exact original graph bytes, the candidate graph
+(including newly referenced files), and entities/domains actually used by the
+candidate's templates/conditions/watch list after rendering. It rejects changed
+results rather than publishing a stale preview. YAML/settings conflicts require
+reopening YAML; for a state-only change, request another preview. Client-side
+versions also discard late responses after an edit, file/mode/scene change or
+close. Turning auto-preview off cancels pending work but not a request already
+being processed. No automatic refresh is subscribed to entity changes in source
+mode: edit or click Preview YAML to sample current states again.
+
+Invalid YAML, Jinja or runtime assets keep your text and the **last successful
+preview**, clearly marked as failed/out of date (or saved output if no draft has
+succeeded). A rendered preview is not a save. Templates are evaluated in the
+normal restricted HA context; no device service calls, live render/cache mutation,
+listener registration, helper option edits or source/backup writes occur. Admin
+source previews intentionally bypass the helper availability gate so unavailable
+scenes can be repaired; they do not change that gate or make outputs available.
 
 These source APIs are admin-only and require an editor-enabled loaded entry, but
 not a successful render, so broken YAML can be repaired. Existing files only;

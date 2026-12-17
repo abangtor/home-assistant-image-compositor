@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0 — Live unsaved YAML previews
+
+- Render unsaved main/include YAML in the split editor, automatically after a
+  one-second typing pause or explicitly with Preview YAML. Jinja, conditions,
+  component definitions and the draft canvas resolve independently of live output.
+- Compare source-only output with saved property/position overrides. No files,
+  options, live caches or helper availability are changed by previewing.
+- Bound preview work and reject changed include graphs/settings/dependencies and
+  late browser responses; keep text and the last good image on errors.
+- Saved broken/unavailable scenes can be previewed in memory before committing a
+  repair. Save YAML remains a separate confirmed backed-up single-file action.
+
 ## 0.23.0 — Compact, more usable object tree
 
 - Reduce default rows to 26 px on desktop / 34 px on touch; offer a browser-local

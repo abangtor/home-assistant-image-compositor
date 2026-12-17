@@ -37,7 +37,7 @@ ${nativeRoot ? `try{await import('/frontend_latest/native-bootstrap.js');}catch(
 ${nativeRoot ? `window.loadCardHelpers=async()=>({createCardElement:()=>({constructor:{getConfigElement:()=>import('/frontend_latest/native-bootstrap.js')}})});` : ""}
 const model={entry_id:'a',title:'Living room floorplan',revision:'one',state_revision:1,canvas:{width:1000,height:500},entity_id:'image.mock',ready:true,stale:false,overrides:{},layers:[{id:'room-icon',editable:true,visible:true,left:20,top:30,base_left:20,base_top:30,anchor:'center'},{id:'phone-position',editable:false,visible:true,left:65,top:40,base_left:null,base_top:null,anchor:'center',properties_editable:true,properties:{left:'{{ room_x }}%',top:'{{ room_y }}%',variables:{room_x:65,room_y:40}},source_properties:{left:'{{ room_x }}%',top:'{{ room_y }}%',variables:{room_x:65,room_y:40}}}]};
 model.object_tree=[{id:'room-icon',kind:'group',root_id:'room-icon',children:[{id:'room-icon.label',kind:'text',nested:true,root_id:'room-icon',properties:{left:'50%',top:'50%',variables:{}},children:[]}]},{id:'phone-position',kind:'icon',root_id:'phone-position',children:[]}];
-window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one'};if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
+window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one'};if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'||m.action==='preview_source'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,canvas:{width:1000,height:500},apply_saved_overrides:m.apply_saved_overrides!==false,property_override_count:0,position_override_count:Object.keys(model.overrides||{}).length};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
 </script>`;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="#e8eef4"/><path d="M30 30H970V470H30ZM350 30V470M650 30V300H970M30 300H350" fill="none" stroke="#526778" stroke-width="12"/><circle cx="200" cy="150" r="35" fill="#1976d2"/><text x="500" y="440" font-size="28">Synthetic layout preview</text></svg>';
@@ -597,6 +597,48 @@ try {
       ),
       0,
     );
+    // Auto-preview the exact in-memory source while the code editor stays usable.
+    await page.waitForFunction(() => window.panel.sourcePreviewFrame);
+    assert.match(
+      await page.locator("#preview-status").textContent(),
+      /Unsaved YAML preview/,
+    );
+    assert.equal(
+      await page.getByLabel("YAML source", { exact: true }).isEditable(),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter((c) => c.action === "save_source").length,
+      ),
+      0,
+    );
+    await page.getByLabel("Auto-preview YAML", { exact: true }).uncheck();
+    await page.getByLabel("Apply saved overrides", { exact: true }).uncheck();
+    assert.match(
+      await page.locator("#preview-status").textContent(),
+      /out of date/,
+    );
+    await page
+      .getByRole("button", { name: "Preview YAML", exact: true })
+      .click();
+    await page.waitForFunction(() => !window.panel.sourcePreviewBusy);
+    assert.match(
+      await page.locator("#preview-status").textContent(),
+      /source only/,
+    );
+    assert.equal(
+      await page.evaluate(
+        () =>
+          window.calls.filter((c) => c.action === "preview_source").at(-1)
+            .apply_saved_overrides,
+      ),
+      false,
+    );
+    await page.screenshot({
+      path: out + "/" + name + "-yaml-live.png",
+      fullPage: true,
+    });
     if (nativeRoot)
       await page.getByLabel("YAML source", { exact: true }).press("Control+s");
     else

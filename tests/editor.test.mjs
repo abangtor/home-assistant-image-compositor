@@ -423,6 +423,16 @@ function sourceHandler(m, d) {
       source_revision: "raw-one",
       settings_revision: "settings-one",
     };
+  if (m.action === "preview_source")
+    return {
+      png: "AA==",
+      width: 100,
+      height: 50,
+      canvas: { width: 100, height: 50 },
+      apply_saved_overrides: m.apply_saved_overrides,
+      property_override_count: 0,
+      position_override_count: 0,
+    };
   if (m.action === "validate_source") return { valid: true };
   if (m.action === "save_source") return { backup: ".scene.yaml.backup.bak" };
 }
@@ -738,7 +748,7 @@ test("YAML mode uses a separate workspace and restores panes with discard protec
   assert.equal(p.el("source-panel").parentElement, p.el("workspace"));
   assert.equal(p.el("workspace").dataset.yaml, "true");
   assert.equal(p.el("source-panel").hidden, false);
-  assert.match(p.el("preview-help").textContent, /saved output/);
+  assert.match(p.el("preview-help").textContent, /unsaved edits/);
   p.el("source-text").value += "\n# draft";
   p.el("source-text").dispatchEvent(new Event("input"));
   globalThis.confirm = () => false;
@@ -867,4 +877,207 @@ test("search counts, clear shortcut and forced branches preserve collapse choice
   assert.equal(p.el("clear-tree-search").hidden, false);
   p.el("clear-tree-search").click();
   assert.equal(p.treeItems.length, 2);
+});
+
+function editSource(p, text) {
+  p.el("source-text").value = text;
+  p.el("source-text").dispatchEvent(new Event("input"));
+}
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("YAML draft preview sends exact include text without saves or blocking typing", async () => {
+  let finish;
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "preview_source"
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : sourceHandler(m, d),
+  );
+  await p.openSources();
+  p.el("auto-preview-source").checked = false;
+  p.el("source-files").value = "layers.yaml";
+  p.selectSource();
+  const text =
+    "# exact include\n- id: lamp\n  text: '{{ states(\"sensor.temp\") }}'\n";
+  editSource(p, text);
+  const run = p.requestSourcePreview();
+  assert.equal(p.el("source-text").disabled, false);
+  assert.equal(p.el("preview-source").disabled, true);
+  assert.equal(p.pending, false);
+  const request = calls.at(-1);
+  assert.deepEqual(request, {
+    type: "image_compositor/editor",
+    action: "preview_source",
+    entry_id: "a",
+    filename: "layers.yaml",
+    text,
+    source_revision: "raw-one",
+    settings_revision: "settings-one",
+    apply_saved_overrides: true,
+  });
+  finish({ ...sourceHandler(request), canvas: { width: 40, height: 100 } });
+  await run;
+  assert.equal(p.sourceDirty, true);
+  assert.equal(p.model.canvas.width, 100);
+  assert.equal(p.sourcePreviewCanvas.width, 40);
+  assert.match(p.el("preview").src, /data:image\/png;base64/);
+  assert.match(p.el("preview-status").textContent, /Unsaved YAML preview/);
+  assert.equal(
+    calls.filter((c) =>
+      ["save", "save_properties", "save_source"].includes(c.action),
+    ).length,
+    0,
+  );
+  p.el("close-source").click();
+  assert.equal(p.sourcePreviewCanvas, null);
+  assert.match(p.el("preview").src, /image_proxy/);
+});
+
+test("YAML previews reject stale responses after edit, file switch and close", async () => {
+  let finish;
+  const { p } = await panel(model(), (m, d) =>
+    m.action === "preview_source"
+      ? new Promise((resolve) => {
+          finish = () => resolve(sourceHandler(m));
+        })
+      : sourceHandler(m, d),
+  );
+  await p.openSources();
+  p.el("auto-preview-source").checked = false;
+  let run = p.requestSourcePreview();
+  editSource(p, "# newer draft");
+  finish();
+  await run;
+  assert.equal(p.draftImage, null);
+  run = p.requestSourcePreview();
+  globalThis.confirm = () => false;
+  p.el("source-files").value = "layers.yaml";
+  p.selectSource();
+  assert.equal(p.sourceFile, "scene.yaml");
+  finish();
+  await run;
+  assert.ok(p.sourcePreviewFrame);
+  run = p.requestSourcePreview();
+  globalThis.confirm = () => true;
+  p.el("source-files").value = "layers.yaml";
+  p.selectSource();
+  finish();
+  await run;
+  assert.equal(p.draftImage, null);
+  run = p.requestSourcePreview();
+  p.el("close-source").click();
+  finish();
+  await run;
+  assert.equal(p.draftImage, null);
+  assert.equal(p.yamlMode, false);
+});
+
+test("YAML source-only comparison, errors and bad responses preserve last successful draft", async () => {
+  let fail = false,
+    bad = false;
+  const { p, calls } = await panel(model(), (m, d) => {
+    if (m.action !== "preview_source") return sourceHandler(m, d);
+    if (fail) throw new Error("Invalid Jinja");
+    return bad
+      ? { png: "bad?", canvas: { width: 20, height: 20 } }
+      : sourceHandler(m);
+  });
+  await p.openSources();
+  p.el("auto-preview-source").checked = false;
+  p.el("source-preview-overrides").checked = false;
+  p.el("source-preview-overrides").dispatchEvent(new Event("change"));
+  editSource(p, "# candidate");
+  await p.requestSourcePreview();
+  assert.equal(calls.at(-1).apply_saved_overrides, false);
+  assert.match(p.el("preview-status").textContent, /source only/);
+  const last = p.draftImage;
+  fail = true;
+  await p.requestSourcePreview();
+  assert.equal(p.draftImage, last);
+  assert.match(
+    p.el("preview-status").textContent,
+    /Last successful draft retained/,
+  );
+  assert.equal(p.el("source-text").value, "# candidate");
+  assert.ok(p.sourceDirty);
+  fail = false;
+  bad = true;
+  await p.requestSourcePreview();
+  assert.equal(p.draftImage, last);
+  assert.match(
+    p.el("source-status").textContent,
+    /Invalid YAML preview response/,
+  );
+});
+
+test("YAML auto preview debounces, queues one new draft and does not retry failures", async () => {
+  let finish,
+    failure = false;
+  const { p, calls } = await panel(model(), (m, d) => {
+    if (m.action !== "preview_source") return sourceHandler(m, d);
+    if (failure) throw new Error("Invalid draft");
+    return new Promise((resolve) => {
+      finish = () => resolve(sourceHandler(m));
+    });
+  });
+  await p.openSources();
+  editSource(p, "# first");
+  await tick(300);
+  editSource(p, "# second");
+  await tick(750);
+  assert.equal(calls.filter((c) => c.action === "preview_source").length, 0);
+  await tick(350);
+  assert.equal(calls.at(-1).text, "# second");
+  editSource(p, "# third");
+  await tick(1100);
+  assert.equal(calls.filter((c) => c.action === "preview_source").length, 1);
+  finish();
+  await tick();
+  failure = true;
+  await tick(1100);
+  assert.equal(calls.filter((c) => c.action === "preview_source").length, 2);
+  assert.match(p.el("source-status").textContent, /Invalid draft/);
+  await tick(1100);
+  assert.equal(calls.filter((c) => c.action === "preview_source").length, 2);
+  editSource(p, "# cancel pending");
+  p.el("auto-preview-source").checked = false;
+  p.el("auto-preview-source").dispatchEvent(new Event("change"));
+  await tick(1100);
+  assert.equal(calls.filter((c) => c.action === "preview_source").length, 2);
+});
+
+test("YAML draft image can repair missing live model without mutating helper readiness", async () => {
+  const { p } = await panel(model(), sourceHandler);
+  await p.openSources();
+  p.el("auto-preview-source").checked = false;
+  p.model = null;
+  await p.requestSourcePreview();
+  assert.match(p.el("preview").src, /data:image\/png;base64/);
+  assert.equal(p.model, null);
+});
+
+test("YAML override-mode changes and scene loads invalidate in-flight images", async () => {
+  let finish;
+  const { p } = await panel(model(), (m, d) =>
+    m.action === "preview_source"
+      ? new Promise((resolve) => {
+          finish = () => resolve(sourceHandler(m));
+        })
+      : sourceHandler(m, d),
+  );
+  await p.openSources();
+  p.el("auto-preview-source").checked = false;
+  let run = p.requestSourcePreview();
+  p.el("source-preview-overrides").checked = false;
+  p.el("source-preview-overrides").dispatchEvent(new Event("change"));
+  finish();
+  await run;
+  assert.equal(p.draftImage, null);
+  run = p.requestSourcePreview();
+  await p.load();
+  finish();
+  await run;
+  assert.equal(p.draftImage, null);
+  assert.equal(p.sourceData, null);
 });

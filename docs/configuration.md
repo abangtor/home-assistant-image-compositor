@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.23.0**.
+This reference describes **all integration-owned configuration fields in 0.24.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -165,6 +165,9 @@ scene-bound helper overrides; it does not write YAML.
 | Edit all YAML | Explicit source mode | Preview-left/YAML-right workspace; hide tree/property sidebars, stack on narrow panels, Close restores normal panes. All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
 | Validate YAML | Read-only validation | Complete draft scene schema, conditions and Jinja syntax; no runtime asset/template guarantees. |
 | Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
+| Preview YAML | Explicit action; no saved option | Render the selected unsaved main/include file against the whole graph and current Jinja/conditions. Private first-frame PNG, longest side 1024 px; no source/options/live-cache changes. Saved successful output/availability is not required. |
+| Auto-preview YAML | Boolean; default `true` per panel session | Browser-only toggle; debounce `1000 ms` after edits/validation/override-mode changes. One flight per panel and shared 750 ms scene server gate. Failure retains edits/last-good image, without retrying unchanged text. |
+| Apply saved overrides | Boolean; default `true` per panel session | Compare candidate with saved property and position overrides or source-only. Never changes stored overrides. Draft canvas dimensions affect only this preview. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
 | Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Children are inspected read-only, not silently redirected to root saves. |
 | Tree density | Browser default `compact` | `26 px` desktop / `34 px` touch rows; `comfortable` is `38` / `44 px`. Stored only as browser-local `image-compositor-editor-tree-view-v1.density`; no HA/YAML option or draft persistence. |
@@ -185,7 +188,7 @@ scene-bound helper overrides; it does not write YAML.
 | Markers | Boolean; default `true` | Toggle anchor visibility without changing layout. |
 | Zoom | `Fit` (default), `150%`, `200%`, `300%` | Scroll inside enlarged preview; Fit constrains portrait height. Browser-only view preference. |
 
-Save requires admin access, a current successful preview, matching settings/source
+Numeric position Save requires admin access, a current successful preview, matching settings/source
 revision and explicit layouts. It does not blindly retry or alter device states.
 Reset removes overrides, not YAML values; Save applies it. HA-native config-entry
 storage/backups retain saved positions. Diagnostics redact IDs/path bindings and

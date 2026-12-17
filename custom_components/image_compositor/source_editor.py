@@ -44,14 +44,23 @@ def read_sources(root, name):
         str(p.relative_to(root)): raw.decode("utf-8-sig")
         for p, raw in reader.documents.items()
     }
+    return {
+        "files": files,
+        "source_revision": source_digest(root, reader.documents),
+        "error": error,
+    }
+
+
+def source_digest(root, documents):
+    """Hash exact candidate graph bytes, including newly referenced includes."""
     digest = sha256()
-    for path, raw in sorted(reader.documents.items()):
+    for path, raw in sorted(documents.items()):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(b"\0" + sha256(raw).digest())
-    return {"files": files, "source_revision": digest.hexdigest(), "error": error}
+    return digest.hexdigest()
 
 
-def validate_source(root, name, filename, text, expected):
+def prepare_source_preview(root, name, filename, text, expected):
     root = Path(root).resolve(strict=True)
     current = read_sources(root, name)
     if current["source_revision"] != expected:
@@ -66,7 +75,12 @@ def validate_source(root, name, filename, text, expected):
     path = scene_path(root, filename)
     reader = SourceReader(root, {path: raw})
     scene = load_scene(root, name, reader)
-    return scene, scene_path(root, name)
+    return scene, scene_path(root, name), source_digest(root, reader.documents)
+
+
+def validate_source(root, name, filename, text, expected):
+    scene, path, _ = prepare_source_preview(root, name, filename, text, expected)
+    return scene, path
 
 
 def write_source(root, name, filename, text, expected):

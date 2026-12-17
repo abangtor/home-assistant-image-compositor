@@ -613,3 +613,24 @@ are disabled until cleared. Reveal selected unfilters and expands only ancestors
 keeps drafts intact, and scrolls the tree rather than the page. Root selection
 still uses the same property-draft discard guard. Sibling counts/positions and
 root lookup use maps, avoiding quadratic visible-row metadata construction.
+
+
+### Unsaved YAML preview isolation
+
+`preview_source` uses the existing admin/editor gate and shared per-scene preview
+rate/busy guard, then the source lock and coordinator lock. `SourceReader` loads
+one in-memory file replacement against the actual include graph. Exact-byte
+original/candidate graph hashes protect newly referenced includes as well as the
+loaded graph. A private resolver compiles conditions/Jinja and collects candidate
+entity/domain/all-state dependencies (including static condition entities and
+explicit watchers). A private bounded still renderer samples frame zero. After
+worker completion, graph/settings/runtime and candidate dependencies are checked
+again. No listener, live cache/output or source/option write is made. Availability
+does not gate admin repair previews. This is a one-file draft, not a transaction
+across multiple unsaved includes.
+
+The browser debounces YAML changes for 1000 ms, allows typing during requests,
+serializes requests, invalidates stale context/version responses and keeps the
+last-good preview on error. `Apply saved overrides` defaults on; source-only mode
+is a rendering comparison and never changes storage. Draft canvas geometry is
+local to YAML mode. Saving remains the existing explicit source CAS/backup path.
