@@ -667,15 +667,17 @@ Editor-enabled coordinators retain raw pre-compilation effective fields separate
 from native HA Template conditions. Metadata is bounded and per-node; child saves
 use globally unique actual IDs and parent-group units. The browser synchronizes
 quick controls with a JSON patch and makes minimal mapping diffs without walking
-inherited JS keys. No child handles or scene/component structural mutation.
+inherited JS keys. Property patches do not mutate structure; structural editing
+and nested graphical support are described in their later sections.
 
 
 ### Canvas transforms
 
-RenderedFrame retains a small root-only first-sample raster geometry map, mapped
-back from the working grid. It is editor metadata, never entity attributes or
+RenderedFrame retains bounded first-sample raster measurements: compatible root
+records mapped back from the working grid, plus eligible native-grid descendants. It is editor metadata, never entity attributes or
 diagnostics. Interactive handles require fresh native-grid output and conservative
-static/untemplated eligibility; nested objects use the inspector. Geometry follows
+static/untemplated eligibility. Unsafe nested geometry stays inspector-only; see
+Nested graphical editing below. Geometry follows
 Pillow's fixed-size rotation crop, not CSS expanded rotated bounding boxes.
 
 Gestures create existing property drafts only, preserving stored numeric anchors
@@ -728,3 +730,24 @@ Do not auto-reset or compact overrides; export is a download, not persistence.
 New helper/same-main-directory guidance avoids duplicate journal application and
 broken relative assets. UI guards drafts with explicit saved-only confirmation,
 rejects superseded/disconnected responses and bounds/revokes local Blob URLs.
+
+
+### Nested graphical editing
+
+measure_canvas derives child boxes from existing first-sample plans, even when a
+cached group skips draw_node. Compose parent offsets and independent X/Y raster
+scales; retain immediate-parent mapping and renderer-resolved base anchors, never
+reparse Python numeric syntax in JS or infer ancestry from IDs. Native
+only and conservative fully contained/unrotated ancestor chains: do not guess
+inverse rotation/clipping/reduced-grid rounding. Root records stay compatible.
+Raw metadata checks ancestor geometry expressions/tracks and own dynamic content;
+ignore descendant content when deciding a fixed-canvas group's own geometry.
+Hidden/stale/unavailable/budgeted records never grant gestures. Metadata is bounded
+by existing128-node/depth scene limits and never enters entity state/diagnostics.
+Frontend picking is opt-in/Alt or tree selection. Child Move/Resize/Rotate use the
+same guarded property pipeline; convert deltas/angles to parent units, preserve
+untouched axes, ignore root-only numeric entries for children. Gesture snapshots
+restore previous drafts exactly; no-op child movement restores baseline. Unknown
+manual property geometry hides old outlines, and numeric drafts block descendants.
+No child numeric position storage, source mutation, alpha picking or full affine
+ancestor editing is introduced.

@@ -1,0 +1,200 @@
+"""Measured child geometry follows actual group raster sizing and clipping."""
+
+from copy import deepcopy
+from io import BytesIO
+
+import pytest
+from PIL import Image
+
+from custom_components.image_compositor.renderer import SceneRenderer
+from custom_components.image_compositor.scene import validate_scene
+
+
+def scene(group=None):
+    return validate_scene(
+        {
+            "version": 1,
+            "canvas": {"width": 200, "height": 120},
+            "layers": [
+                {
+                    "id": "parent",
+                    "group": group
+                    or {
+                        "width": 40,
+                        "height": 20,
+                        "layers": [
+                            {
+                                "id": "unrelated-id",
+                                "shape": "rectangle",
+                                "shape_style": {
+                                    "width": 10,
+                                    "height": 4,
+                                    "fill": "red",
+                                },
+                            }
+                        ],
+                    },
+                    "layout": {
+                        "left": 10,
+                        "top": 10,
+                        "width": 80,
+                        "anchor": "top_left",
+                    },
+                }
+            ],
+        }
+    )
+
+
+def test_scaled_child_uses_raster_plan_not_namespace_or_source_dimensions(tmp_path):
+    frame = SceneRenderer(tmp_path, tmp_path).render(scene())
+    child = frame.layer_geometry["unrelated-id"]
+    assert child == {
+        "left": 40,
+        "top": 26,
+        "width": 20,
+        "height": 8,
+        "rotation": 0,
+        "native": True,
+        "parent_left": 10,
+        "parent_top": 10,
+        "scale_x": 2,
+        "scale_y": 2,
+        "anchor_left": 20,
+        "anchor_top": 10,
+    }
+    # Resizing uses Lanczos; measure the solid center, not antialiased edge pixels.
+    image = Image.open(BytesIO(frame.content))
+    assert image.getpixel((50, 30))[:3] == (255, 0, 0)
+    assert image.getpixel((50, 30))[3] > 230
+
+
+def test_nested_parent_scale_products_and_offsets(tmp_path):
+    data = scene(
+        {
+            "width": 40,
+            "height": 20,
+            "layers": [
+                {
+                    "id": "inner",
+                    "layout": {"left": 10, "top": 4, "width": 10, "anchor": "top_left"},
+                    "group": {
+                        "width": 20,
+                        "height": 10,
+                        "layers": [
+                            {
+                                "id": "deep",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 4, "height": 2},
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    records = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert records["inner"]["left"] == 30 and records["inner"]["top"] == 18
+    assert records["deep"]["scale_x"] == 1 and records["deep"]["scale_y"] == 1
+    assert records["deep"]["left"] == 38 and records["deep"]["top"] == 22
+    assert records["deep"]["width"] == 4 and records["deep"]["height"] == 2
+
+
+def test_group_height_rounding_keeps_independent_scale_axes(tmp_path):
+    data = scene(
+        {
+            "width": 3,
+            "height": 2,
+            "layers": [
+                {
+                    "id": "dot",
+                    "shape": "rectangle",
+                    "shape_style": {"width": 1, "height": 1},
+                    "layout": {"left": 1, "top": 1, "anchor": "top_left"},
+                }
+            ],
+        }
+    )
+    data["layers"][0]["layout"]["width"] = 5
+    geometry = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry["dot"]
+    assert geometry["scale_x"] == pytest.approx(5 / 3)
+    assert geometry["scale_y"] == 1.5
+    assert geometry["left"] == pytest.approx(10 + 5 / 3)
+    assert geometry["top"] == 11.5
+
+
+@pytest.mark.parametrize(
+    "change", ["rotated", "child_clipped", "group_clipped", "off_canvas"]
+)
+def test_unsafe_nested_measurements_are_not_offered(tmp_path, change):
+    data = scene()
+    group = data["layers"][0]
+    if change == "rotated":
+        group["rotation"] = 30
+    elif change == "child_clipped":
+        group["group"]["layers"][0]["layout"]["left"] = 0
+    elif change == "group_clipped":
+        group["layout"]["left"] = -1
+    else:
+        group["layout"]["left"] = 500
+    geometry = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert "parent" in geometry and "unrelated-id" not in geometry
+
+
+def test_child_own_rotation_does_not_disable_its_raster_box(tmp_path):
+    data = scene()
+    data["layers"][0]["group"]["layers"][0]["rotation"] = 45
+    geometry = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert geometry["unrelated-id"]["rotation"] == 45
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_cached_group_and_dirty_reuse_retain_child_measurements(tmp_path, dirty):
+    data = scene()
+    data["layers"].append(
+        validate_scene(
+            {
+                "version": 1,
+                "canvas": data["canvas"],
+                "layers": [{"id": "other", "text": "A"}],
+            }
+        )["layers"][0]
+    )
+    renderer = SceneRenderer(tmp_path, tmp_path, dirty_rendering=dirty)
+    before = renderer.render(data)
+    data = deepcopy(data)
+    data["layers"][-1]["text"] = "B"
+    after = renderer.render(data)
+    if not dirty:
+        assert after.render_metrics["cache_hits"]["group"] > 0
+    else:
+        assert after.render_metrics["dirty_frames"] > 0
+    assert before.layer_geometry["unrelated-id"] == after.layer_geometry["unrelated-id"]
+    assert renderer.render(data).layer_geometry == after.layer_geometry
+
+
+def test_reduced_grid_only_exposes_scene_scaled_root_measurements(tmp_path):
+    frame = SceneRenderer(
+        tmp_path,
+        tmp_path,
+        output_sizes={"image": (100, 60)},
+        render_at_output_resolution=True,
+    ).render(scene())
+    assert set(frame.layer_geometry) == {"parent"}
+    assert not frame.layer_geometry["parent"]["native"]
+
+
+def test_frame_zero_child_measurements_are_not_last_animation_pose(tmp_path):
+    data = scene()
+    data["animation"] = {"duration": 1, "fps": 2, "loop": False}
+    data["layers"][0]["animate"] = {"left": {"from": 10, "to": 20}}
+    frame = SceneRenderer(tmp_path, tmp_path).render(validate_scene(data))
+    assert frame.layer_geometry["unrelated-id"]["parent_left"] == 10
+
+
+@pytest.mark.parametrize("raw", ["1_0", "٢٥%"])
+def test_local_anchors_use_renderer_numeric_syntax_without_js_reparsing(tmp_path, raw):
+    data = scene()
+    data["layers"][0]["group"]["layers"][0]["layout"]["left"] = raw
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    assert frame.layer_geometry["unrelated-id"]["anchor_left"] == 10

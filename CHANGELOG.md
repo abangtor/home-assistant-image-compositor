@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.31.0 — Nested canvas selection and transforms
+
+- Opt-in nested bounding-box picking/Alt-click plus tree selection, using measured
+  frame-zero geometry through static unrotated and fully contained group chains.
+- Move/resize/rotate eligible children in immediate-parent coordinates, accounting
+  for cumulative and unequal X/Y scales. Preserve untouched position axes/IDs.
+- Child gestures create existing guarded property drafts, with local snapping,
+  exact cancellation and explicit Preview/Save. Ignored old root numeric overrides
+  are not transported into nested edits. Numeric-position undo stays separate.
+- Keep rotated/dynamic/clipped ancestors, dynamic own content/geometry and reduced
+  grids inspector-only with explanatory reasons. Fixed group bounds no longer
+  become read-only just because descendants have dynamic content.
+- Measurements survive cached-group/dirty rendering without extra raster work;
+  no source/include/template rewriting, entity metadata or new cache budget.
+
 ## 0.30.0 — Effective-scene YAML export
 
 - Download the expanded scene with saved structural/property/position changes

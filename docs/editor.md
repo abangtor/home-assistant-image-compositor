@@ -77,7 +77,8 @@ The tree uses the actual group structure, not separators in IDs. Its ordering
 matches scene draw order. Child IDs remain unchanged; repeated template components
 keep their normal expanded IDs. Object labels are DOM text, never executable HTML.
 Nested property saves target the selected child ID, never silently change its parent.
-Canvas drag handles remain root-only. Long labels truncate to fit the pane; full IDs remain in row tooltips and the
+Numeric anchor dragging remains root-only. Eligible static children have separate
+Move/Resize/Rotate property handles. Long labels truncate to fit the pane; full IDs remain in row tooltips and the
 selection footer. Root IDs are unchanged, and child labels only omit a literal
 parent prefix for display.
 
@@ -114,7 +115,7 @@ preview, not controls that change entity states or scene conditions.
 | --- | --- |
 | Scene | Choose an editor-enabled loaded scene; confirm before discarding unsaved edits. |
 | Numbered anchor | Drag an editable root anchor; `center` or `top_left` keeps its normal YAML meaning. A group moves as one object. The marker follows immediately; an isolated **draft image** updates after the gesture and a short pause, without saving. |
-| Search objects / Objects tree | Filter the hierarchy by ID, retaining matching ancestors; select a root or nested child. Groups expand/collapse. Nested properties edit in local group coordinates through the inspector; canvas handles remain root-only. Includes/component-expanded IDs are supported. |
+| Search objects / Objects tree | Filter the hierarchy by ID, retaining matching ancestors; select a root or nested child. Groups expand/collapse. Nested properties edit in local group coordinates through the inspector; eligible child canvas handles use the same property draft/save workflow. Includes/component-expanded IDs are supported. |
 | Left / Top (%) | Set each coordinate from `0–100%` of the **declared canvas**, independent of image/camera output sizes. Editing one axis preserves the other coordinate's precision. |
 | Drag snap (%) | Temporary browser setting, default `0.5`; `0` means free dragging, positive values through `10` snap to that percent grid. Not stored in YAML or HA options. |
 | Arrow keys | On a focused marker: move 1%; Shift+arrow: 0.1%. Independent of the nudge-step input. |
@@ -490,25 +491,51 @@ remain those in the [preview table](#draft-previews-and-resource-limits).
 ## Canvas selection, resize and rotation
 
 Click a rendered root's measured rectangular raster bounds to select it (topmost
-draw order wins). This is bounding-box selection, not alpha/pixel hit testing.
-The selected root shows a dashed **unrotated** raster box and, when eligible,
-Resize and Rotate controls. Rotation in the compositor is clipped inside this
+draw order wins). Enable **Pick nested objects** (off by default), Alt-click, or
+select a child in the tree to edit eligible descendants. Nested picking follows
+the actual hierarchy in reverse paint order, never ID prefixes. This is bounding-box selection, not alpha/pixel hit testing.
+The selected object shows a dashed **unrotated** raster box and, when eligible,
+Resize and Rotate controls. Nested objects also have a Move grip. Rotation in the compositor is clipped inside this
 fixed box, not an expanded CSS-rotated rectangle. Groups resize as whole images.
 
 | Control | Behavior |
 | --- | --- |
-| Resize | Proportional width, preserving native aspect ratio and center/top-left anchor. It writes `fields.layout.width` in scene pixels, not group dimensions. Shift snaps to 10 pixels; normal 4096-side/16 MP limits bound the draft. |
+| Move (nested) | Drag the upper-left grip. Writes changed axes as local `left`/`top` percentages in the immediate parent group, without rewriting untouched axes. Anchor clamps to 0–100%; Shift snaps to 10 local pixels. Uses Save properties, not Save positions. |
+| Resize | Proportional width, preserving raster aspect ratio and center/top-left anchor. Writes `fields.layout.width` in immediate-parent pixels (scene pixels for roots), not group dimensions. Shift snaps to 10 local pixels; normal 4096-side/16 MP limits bound the draft. |
 | Rotate | Clockwise angular delta around raster center; Shift snaps to 15 degrees. Writes `fields.rotation`. |
 | Pointer cancel / Escape | Restore the exact pre-gesture property draft, including previous unsaved transforms. No server writes. |
 | Preview / Save properties | Gestures update outline/property fields only. Explicit preview renders unsaved pixels; confirmed Save properties persists through the existing guarded pipeline. Not numeric-position Undo/Redo. |
 
-Handles currently require **static root geometry**, a current successful native-grid
-render and bounded editable metadata. Templated content/geometry and position,
-width or rotation tracks are conservatively protected; experimental reduced-grid
-renders and nested children have no transform handles. Use the property inspector
-for these cases. Native renderer measurements cover fonts, MDI, SVG, images,
-shapes and groups without browser size guesses. Selection may show frame-zero
-bounds for an animated root, but does not promise current playback hit testing.
+Handles require static own content/geometry, a current successful **native-grid**
+render and bounded editable metadata. Templated content/geometry and own position,
+width or rotation tracks are conservatively protected. A group's fixed local canvas
+still has stable bounds when only descendants' content is dynamic.
+
+For children, **every ancestor group must have static, unrotated geometry and be
+fully contained in its parent/canvas**. The child raster must also be fully
+contained. Scaled groups and multiple group levels are supported, including
+independently rounded X/Y scales. Pointer deltas, proportional resize and angular
+deltas are converted back into parent-local coordinates. Child rotation itself is
+supported; rotating a group makes its descendants inspector-only. Templated or
+animated ancestor positions/width/rotation, hidden/clipped content and reduced-grid
+renders stay inspector-only, with a reason in the selected object's note.
+
+Moving/resizing into clipping can remove handles after the next save/refresh; use
+the inspector to recover. Bounding boxes are logical raster extents, not alpha
+hit-tests or a pixel-perfect account of Lanczos edge fringes. Tiny children may be
+easier to edit with zoom or the inspector. When the preview has room, small-object
+grips are spaced apart and kept inside the preview; this does not enlarge the
+measured dashed box. Resize uses pointer deltas, so padded grips still enlarge
+right/down. Measurements survive group/dirty-cache
+reuse and describe frame zero, not the current phase of a live camera animation.
+Native renderer measurements cover fonts, MDI, SVG, images, shapes and groups
+without browser size guesses. Geometry is private metadata, not entity attributes
+or diagnostics. Numeric root movement stays a separate workflow; nested gestures
+never resurrect an ignored old root-position override.
+
+Manual property drafts with unknown geometry hide stale outlines/handles until
+saved/refreshed. Canvas gesture drafts retain their own outline. Save/undo numeric
+root drafts before editing descendants. Refresh after external asset changes.
 
 Keyboard activation of a handle opens its corresponding inspector field.
 Save/undo numeric drafts before transforming. Existing saved numeric anchors are

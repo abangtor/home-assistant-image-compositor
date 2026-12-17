@@ -33,6 +33,7 @@ from .layout_editor import (
     read_revision,
     revision,
 )
+from .numeric import number
 from .override_editor import inspect_overrides, remove_overrides, settings_revision
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
@@ -335,6 +336,75 @@ def object_metadata(entry, c, stale):
     return result
 
 
+def dynamic_graphics(value):
+    """Iterative scan also tolerates shared/cyclic safe-YAML variable containers."""
+    pending, seen = [value], set()
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str) and is_template_string(item):
+            return True
+        if isinstance(item, (dict, list)) and id(item) not in seen:
+            seen.add(id(item))
+            pending.extend(item.values() if isinstance(item, dict) else item)
+    return False
+
+
+def static_canvas_content(layer):
+    """Group intrinsic bounds are fixed, independent of descendant content."""
+    fields = {k: v for k, v in layer.items() if k not in ("conditions", "variables")}
+    if "group" in fields:
+        fields["group"] = {k: v for k, v in fields["group"].items() if k != "layers"}
+    return not dynamic_graphics(fields) and not any(
+        k in layer.get("animate", {}) for k in ("left", "top", "width", "rotation")
+    )
+
+
+def nested_canvas_metadata(c, metadata, ready):
+    """Attach local-space gestures only when every ancestor mapping is stable."""
+    effective = getattr(c, "editor_effective", None) or c.scene
+
+    def walk(nodes, ancestors=()):
+        for layer in nodes:
+            if ancestors:
+                node = metadata[layer["id"]]
+                geometry = c.data.layer_geometry.get(layer["id"]) if ready else None
+                if not ready:
+                    reason = "Preview unavailable or stale; refresh first."
+                elif not node.get("properties_editable"):
+                    reason = "Inspector metadata unavailable; use Edit all YAML."
+                elif any(
+                    dynamic_graphics([p["layout"], p["rotation"]])
+                    or any(
+                        k in p.get("animate", {})
+                        for k in ("left", "top", "width", "rotation")
+                    )
+                    for p in ancestors
+                ):
+                    reason = "Templated or animated ancestor geometry; use inspector."
+                elif any(number(p["rotation"]) % 360 for p in ancestors):
+                    reason = "Rotated ancestor; use inspector."
+                elif (
+                    c.data.layer_geometry.get(ancestors[0]["id"], {}).get("native")
+                    is False
+                ):
+                    reason = "Native-grid measurements required; use inspector."
+                elif not geometry:
+                    reason = "Object/ancestor hidden or clipped; use inspector."
+                elif not static_canvas_content(layer):
+                    reason = "Templated content or animated geometry; use inspector."
+                else:
+                    reason = None
+                node.update(
+                    geometry=geometry,
+                    transform_editable=reason is None,
+                    canvas_reason=reason,
+                )
+            if "group" in layer:
+                walk(layer["group"]["layers"], (*ancestors, layer))
+
+    walk(effective["layers"])
+
+
 async def handle_scene(hass, entry, c, msg):
     async with c._lock:
         if not c.scene:
@@ -502,29 +572,16 @@ async def handle_scene(hass, entry, c, msg):
             root["geometry"] = geometry
             layer = definitions[root["id"]]
 
-            def dynamic(value):
-                if isinstance(value, dict):
-                    return any(dynamic(v) for v in value.values())
-                if isinstance(value, list):
-                    return any(dynamic(v) for v in value)
-                return isinstance(value, str) and is_template_string(value)
-
             root["transform_editable"] = bool(
                 geometry
                 and geometry["native"]
                 and root.get("properties_editable")
-                and not dynamic(
-                    {
-                        k: v
-                        for k, v in layer.items()
-                        if k not in ("conditions", "variables")
-                    }
-                )
-                and not any(
-                    k in layer.get("animate", {})
-                    for k in ("left", "top", "width", "rotation")
-                )
+                and static_canvas_content(layer)
             )
+            metadata[root["id"]].update(
+                geometry=geometry, transform_editable=root["transform_editable"]
+            )
+        nested_canvas_metadata(c, metadata, ready and not stale)
         return {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -956,7 +1013,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.30.0",
+            module_url="/image_compositor/editor.js?v=0.31.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

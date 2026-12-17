@@ -39,8 +39,9 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Image and Camera checkboxes: enable either or both through HA's authenticated proxies.
 - Validated setup with scene summary, editable settings and reconfiguration.
 - Per-scene Render now / Reload scene buttons and privacy-conscious diagnostics.
-- Static native-grid roots/groups have renderer-measured selection, proportional resize
-  and rotation handles; transformations remain explicit property drafts.
+- Static native-grid roots/groups and eligible nested children have measured canvas
+  selection, proportional resize and rotation. Child Move handles use local coordinates;
+  all transforms remain explicit property drafts, never automatic source rewrites.
 - Add concrete objects, duplicate definitions, delete subtrees and reorder siblings
   through a non-destructive structural journal, with preview/confirmed saves.
   Reparent with explicit local-coordinate semantics; desktop drag/drop and
@@ -65,7 +66,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.30.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.31.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

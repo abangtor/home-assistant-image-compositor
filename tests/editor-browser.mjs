@@ -816,6 +816,107 @@ try {
       await page.evaluate(() => window.panel.selected),
       "room-icon.label",
     );
+    // Add measured child metadata only here, after earlier root/mobile checks.
+    await page.evaluate(() => {
+      const p = window.panel,
+        n = p.model.object_tree[0].children[0];
+      n.geometry = {
+        left: 160,
+        top: 135,
+        width: 80,
+        height: 30,
+        rotation: 0,
+        native: true,
+        parent_left: 100,
+        parent_top: 100,
+        scale_x: 1,
+        scale_y: 1,
+        anchor_left: 100,
+        anchor_top: 50,
+      };
+      n.transform_editable = true;
+      p.form();
+    });
+    const nestedSavesBefore = await page.evaluate(
+      () => window.calls.filter((c) => c.action === "save_properties").length,
+    );
+    const mover = page.getByRole("button", {
+      name: "Move room-icon.label",
+      exact: true,
+    });
+    await mover.scrollIntoViewIfNeeded();
+    const moveBox = await mover.boundingBox(),
+      mx = moveBox.x + moveBox.width / 2,
+      my = moveBox.y + moveBox.height / 2;
+    const childGrips = [
+      moveBox,
+      await page
+        .getByRole("button", { name: "Resize room-icon.label", exact: true })
+        .boundingBox(),
+      await page
+        .getByRole("button", { name: "Rotate room-icon.label", exact: true })
+        .boundingBox(),
+    ];
+    for (let i = 0; i < childGrips.length; i++)
+      for (let j = i + 1; j < childGrips.length; j++) {
+        const a = childGrips[i],
+          b = childGrips[j];
+        assert.ok(
+          a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y,
+          "Child grip touch targets overlap",
+        );
+      }
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: mx, y: my, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: mx + 8, y: my + 3, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await client.detach();
+    } else {
+      await page.mouse.move(mx, my);
+      await page.mouse.down();
+      await page.mouse.move(mx + 8, my + 3, { steps: 3 });
+      await page.mouse.up();
+    }
+    assert.equal(await page.evaluate(() => window.panel.propertyDirty), true);
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter((c) => c.action === "save_properties").length,
+      ),
+      nestedSavesBefore,
+    );
+    const movedPatch = await page.evaluate(() =>
+      JSON.parse(window.panel.el("property-patch").value),
+    );
+    assert.ok(Number(movedPatch.left.slice(0, -1)) > 50);
+    assert.ok(Number(movedPatch.top.slice(0, -1)) > 50);
+    await page.screenshot({
+      path: out + "/" + name + "-nested-transform.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Save properties", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.pending && !window.panel.propertyDirty,
+    );
+    const savedChildMove = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "save_properties").at(-1),
+    );
+    assert.equal(savedChildMove.layer_id, "room-icon.label");
+    assert.equal(savedChildMove.properties.left, movedPatch.left);
     await page.evaluate(() => window.panel.selectLayer("room-icon"));
     const resize = page.getByRole("button", {
       name: "Resize room-icon",

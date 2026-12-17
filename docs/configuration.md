@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.30.0**.
+This reference describes **all integration-owned configuration fields in 0.31.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -191,7 +191,7 @@ scene-bound helper overrides; it does not write YAML.
 | Auto-preview YAML | Boolean; default `true` per panel session | Browser-only toggle; debounce `1000 ms` after edits/validation/override-mode changes. One flight per panel and shared 750 ms scene server gate. Failure retains edits/last-good image, without retrying unchanged text. |
 | Apply saved overrides | Boolean; default `true` per panel session | Compare candidate with saved property and position overrides or source-only. Never changes stored overrides. Draft canvas dimensions affect only this preview. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
-| Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Child properties edit their own ID in parent-group units; numeric canvas handles remain root-only. Never redirect a child save to its parent. |
+| Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Child properties edit their own ID in parent-group units; numeric anchors remain root-only; eligible static children have local property Move/Resize/Rotate grips. Never redirect a child save to its parent. |
 | Tree density | Browser default `compact` | `26 px` desktop / `34 px` touch rows; `comfortable` is `38` / `44 px`. Stored only as browser-local `image-compositor-editor-tree-view-v1.density`; no HA/YAML option or draft persistence. |
 | Tree labels / status | Compact type/status icons and direct-child counts | Long names ellipsize; actual child prefix may be omitted visually. Full IDs stay in title/accessible label/selection footer and API requests. |
 | Tree search / Reveal selected | Case-insensitive IDs; empty default | Highlight matches, distinguish direct matches from shown ancestor rows, Clear/Escape, reveal selected ancestor path without discarding drafts. Expansion controls disabled while search forces paths open. |
@@ -207,7 +207,9 @@ scene-bound helper overrides; it does not write YAML.
 | Auto preview | Boolean; default `true` | Temporary browser control. Debounce `850 ms` after editing/drag end; Preview draft requests explicitly. No changes to live output/options. |
 | Draft PNG limits | Longest side `1024 px`, encoded `6 MiB` | Private first-animation-sample composition; normal asset budgets. One in-flight request per scene; minimum `750 ms` between starts. Independent `8 MiB` asset LRU, reuse cache off. |
 | Grid | Boolean; default `false` | Temporary editor-only grid at `10%` intervals. Not saved into output. |
-| Markers | Boolean; default `true` | Toggle anchor visibility without changing layout. |
+| Markers | Boolean; default `true` | Toggle anchors, selection outlines and transform grips without changing layout. |
+| Pick nested objects | Boolean; default `false` per panel session | Bounding-box pick children in reverse paint order; Alt-click also works. Tree selection always supports children. No YAML/HA setting. |
+| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static unrotated fully contained ancestors/child required; inverse X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
 | Zoom | `Fit` (default), `150%`, `200%`, `300%` | Scroll inside enlarged preview; Fit constrains portrait height. Browser-only view preference. |
 
 Numeric position Save requires admin access, a current successful preview, matching settings/source

@@ -161,7 +161,7 @@ export class ImageCompositorEditor extends HTMLElement {
     @media(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
     @container(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
 
-    .body[data-yaml=true]{grid-template-columns:minmax(0,1fr) minmax(320px,1fr);gap:18px}.body[data-yaml=true]>.object-pane,.body[data-yaml=true]>.pane-divider,.body[data-yaml=true]>#properties-pane{display:none}.body[data-yaml=true] main{grid-column:1;padding-inline:0}.body[data-yaml=true]>.source{grid-column:2;margin:0;min-width:0}.body[data-yaml=true] .marker{display:none}.body[data-yaml=true] #draft,.body[data-yaml=true] #auto-preview-control,.body[data-yaml=true] #markers-control{display:none}.body[data-yaml=true][data-stacked=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true][data-stacked=true]>.source{grid-column:1}.body[data-yaml=true] .source textarea{min-height:55vh}.body[data-yaml=true] .source h2{margin-top:0}
+    .body[data-yaml=true]{grid-template-columns:minmax(0,1fr) minmax(320px,1fr);gap:18px}.body[data-yaml=true]>.object-pane,.body[data-yaml=true]>.pane-divider,.body[data-yaml=true]>#properties-pane{display:none}.body[data-yaml=true] main{grid-column:1;padding-inline:0}.body[data-yaml=true]>.source{grid-column:2;margin:0;min-width:0}.body[data-yaml=true] .marker{display:none}.body[data-yaml=true] #draft,.body[data-yaml=true] #auto-preview-control,.body[data-yaml=true] #markers-control,.body[data-yaml=true] #nested-pick-control{display:none}.body[data-yaml=true][data-stacked=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true][data-stacked=true]>.source{grid-column:1}.body[data-yaml=true] .source textarea{min-height:55vh}.body[data-yaml=true] .source h2{margin-top:0}
     @media(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     @container(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     image-compositor-code-field{display:block;width:100%;min-width:0}.inspector image-compositor-code-field{--code-mirror-min-height:100px;--code-mirror-max-height:280px;--code-field-min-height:100px}.source image-compositor-code-field{--code-mirror-min-height:55vh;--code-mirror-max-height:65vh;--code-field-min-height:55vh}
@@ -174,7 +174,7 @@ export class ImageCompositorEditor extends HTMLElement {
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button><button id="open-overrides">Saved overrides</button><button id="open-structure">Edit objects</button><button id="export-scene" title="Download expanded scene with saved editor changes; does not write YAML or include assets">Download scene YAML</button></header>
     <section id="override-panel" class="override-manager" hidden aria-label="Saved overrides"><h2>Saved overrides</h2><p>These values are stored in this helper, not in YAML. Status is relative to loaded root definitions; hidden layers apply when visible. Removing entries does not rewrite source files. It may reveal YAML errors on the next render.</p><div class="tools"><button id="reload-overrides">Reload overrides</button><button id="clear-overrides">Clear all saved overrides</button><button id="close-overrides">Close overrides</button></div><label for="override-search">Filter override IDs</label><input id="override-search" type="search" placeholder="Search saved IDs…"><div id="override-groups"></div><p id="override-status" role="status"></p></section>
-    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft operation</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft operation</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label id="nested-pick-control" title="Select nested objects by measured bounds; Alt-click also works"><input type="checkbox" id="nested-pick">Pick nested objects</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
     <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><button id="find-source">Find in YAML</button><details id="property-inspector" class="inspector"><summary>Layer properties &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><div id="full-properties"><details><summary>Appearance</summary><div id="appearance-fields"></div><label for="property-anchor">Anchor</label><select id="property-anchor"><option value="center">Center</option><option value="top_left">Top left</option></select><label for="property-blend">Blend mode</label><select id="property-blend"><option value="normal">Normal</option><option value="lighten">Lighten</option><option value="screen">Screen</option><option value="multiply">Multiply</option><option value="add">Add</option></select></details><details><summary>Content, styles &amp; SVG</summary><p>JSON fields for this object. Edit text/icon/source, shapes, styles, image sequences, SVG targets, or group width/height. Group children and IDs remain in YAML.</p><label for="property-content">Content and style fields (JSON)</label><image-compositor-code-field id="property-content" language="yaml" label="Content and style fields (JSON)"></image-compositor-code-field></details><details><summary>Conditions &amp; animation</summary><label for="property-conditions">Conditions (JSON list)</label><image-compositor-code-field id="property-conditions" language="yaml" label="Conditions (JSON list)"></image-compositor-code-field><label for="property-animation">Animation tracks (JSON object)</label><image-compositor-code-field id="property-animation" language="yaml" label="Animation tracks (JSON object)"></image-compositor-code-field></details><details><summary>Full override patch</summary><p>Advanced JSON: fields merges layer properties; unset is a list of key paths removed before merging. Existing left/top/variables keys remain supported. IDs, group children and scene-wide settings are not editable here.</p><label for="property-patch">Layer override patch (JSON)</label><image-compositor-code-field id="property-patch" language="yaml" label="Layer override patch (JSON)"></image-compositor-code-field></details></div><details><summary>Definition before property overrides</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><div id="source-targets" hidden><label for="source-location">Object source locations</label><select id="source-location"></select><button id="reveal-source">Go to line</button><p id="source-location-note" class="source-location"></p></div><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     this.propertyControlIds = [
       "property-left",
@@ -729,6 +729,8 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.model?.revision ||
       this.model?.stale;
     this.el("scenes").disabled = this.pending;
+    this.el("nested-pick").disabled =
+      this.pending || !!this.sourceData || this.structureMode;
     this.el("open-source").disabled =
       this.pending || !this.entryId || this.managerOpen;
     this.el("open-overrides").disabled =
@@ -827,7 +829,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.updateTreeSummary();
     this.drawTransform();
     this.el("layer-note").textContent = layer?.nested
-      ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. Edit local properties in the inspector; canvas handles remain root-only.`
+      ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. ${layer.transform_editable ? "Canvas move/resize/rotate use parent-local units; Save properties applies them." : layer.canvas_reason || "Use the property inspector for local editing."}`
       : layer
         ? `${layer.id} · ${layer.nested ? "Nested object — edit in YAML. " : ""}${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
         : "";
@@ -2056,7 +2058,11 @@ export class ImageCompositorEditor extends HTMLElement {
     if (!rect.width || !rect.height) return;
     const x = ((e.clientX - rect.left) * this.model.canvas.width) / rect.width,
       y = ((e.clientY - rect.top) * this.model.canvas.height) / rect.height;
-    const hit = [...this.model.layers]
+    const candidates =
+      this.el("nested-pick").checked || e.altKey
+        ? this.allTreeNodes()
+        : this.model.layers;
+    const hit = [...candidates]
       .reverse()
       .find(
         (n) =>
@@ -2070,10 +2076,12 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   drawTransform() {
     this.el("stage").querySelector(".selection-box")?.remove();
-    const layer = this.model?.layers.find((n) => n.id === this.selected),
+    const layer = this.selectedObject(),
       saved = layer?.geometry;
     if (
       !saved ||
+      (layer.nested && this.dirty) ||
+      (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       !this.el("markers").checked ||
       this.yamlMode ||
       this.managerOpen ||
@@ -2086,7 +2094,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.canvasDraftGeometry?.id === layer.id
         ? this.canvasDraftGeometry.geometry
         : saved;
-    const moved = this.dirty ? this.point(layer) : null;
+    const moved = this.dirty && !layer.nested ? this.point(layer) : null;
     const box = document.createElement("div");
     box.className = "selection-box";
     const dx = moved
@@ -2098,25 +2106,74 @@ export class ImageCompositorEditor extends HTMLElement {
     box.style.cssText = `position:absolute;pointer-events:none;border:1px dashed #1976d2;left:${(geo.left / this.model.canvas.width) * 100}%;top:${(geo.top / this.model.canvas.height) * 100}%;width:${(geo.width / this.model.canvas.width) * 100}%;height:${(geo.height / this.model.canvas.height) * 100}%;z-index:2`;
     box.title =
       "Measured unrotated raster box; rotation is clipped inside this box.";
+    const stageRect = this.el("stage").getBoundingClientRect();
+    const px = {
+      left: (geo.left / this.model.canvas.width) * stageRect.width,
+      top: (geo.top / this.model.canvas.height) * stageRect.height,
+      width: (geo.width / this.model.canvas.width) * stageRect.width,
+      height: (geo.height / this.model.canvas.height) * stageRect.height,
+    };
+    let gripPad = null;
+    if (
+      layer.nested &&
+      (px.width < 64 || px.height < 48) &&
+      stageRect.width >= 90 &&
+      stageRect.height >= 74
+    ) {
+      const width = Math.min(Math.max(px.width, 64), stageRect.width - 26);
+      const height = Math.min(Math.max(px.height, 48), stageRect.height - 26);
+      const left = Math.max(
+        13,
+        Math.min(
+          px.left + px.width / 2 - width / 2,
+          stageRect.width - 13 - width,
+        ),
+      );
+      const top = Math.max(
+        13,
+        Math.min(
+          px.top + px.height / 2 - height / 2,
+          stageRect.height - 13 - height,
+        ),
+      );
+      gripPad = { left, top, width, height };
+      box.title +=
+        " Controls are spaced out for a small object; the dashed box is its actual raster size.";
+    }
     if (
       layer.transform_editable &&
       !this.pending &&
       !this.dirty &&
       (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
     )
-      for (const kind of ["resize", "rotate"]) {
+      for (const kind of [
+        ...(layer.nested ? ["move"] : []),
+        "resize",
+        "rotate",
+      ]) {
         const b = document.createElement("button");
         b.dataset.transform = kind;
         b.setAttribute(
           "aria-label",
-          `${kind === "resize" ? "Resize" : "Rotate"} ${layer.id}`,
+          `${kind === "resize" ? "Resize" : kind === "move" ? "Move" : "Rotate"} ${layer.id}`,
         );
         b.title =
-          kind === "resize"
-            ? "Resize proportionally; Shift snaps to 10 scene pixels"
-            : "Rotate inside the raster box; Shift snaps to 15°";
-        b.textContent = kind === "resize" ? "↘" : "↻";
-        b.style.cssText = `position:absolute;pointer-events:auto;touch-action:none;padding:0;min-height:26px;width:26px;height:26px;border-radius:50%;background:#1976d2;color:white;right:-13px;${kind === "resize" ? "bottom:-13px" : "top:-13px"}`;
+          kind === "move"
+            ? "Move in parent-local coordinates; Shift snaps to 10 local pixels"
+            : kind === "resize"
+              ? "Resize proportionally; Shift snaps to 10 local pixels"
+              : "Rotate inside the local raster box; Shift snaps to 15°";
+        b.textContent = kind === "resize" ? "↘" : kind === "move" ? "✥" : "↻";
+        b.style.cssText = `position:absolute;pointer-events:auto;touch-action:none;padding:0;min-height:26px;width:26px;height:26px;border-radius:50%;background:#1976d2;color:white;${kind === "move" ? "left:-13px;top:-13px" : `right:-13px;${kind === "resize" ? "bottom:-13px" : "top:-13px"}`}`;
+        if (gripPad) {
+          const x =
+            kind === "move" ? gripPad.left : gripPad.left + gripPad.width;
+          const y =
+            kind === "resize" ? gripPad.top + gripPad.height : gripPad.top;
+          b.style.left = `${x - px.left - 13}px`;
+          b.style.top = `${y - px.top - 13}px`;
+          b.style.right = b.style.bottom = "auto";
+        }
         b.onkeydown = (e) => {
           if (
             ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
@@ -2129,7 +2186,11 @@ export class ImageCompositorEditor extends HTMLElement {
           if (e.detail === 0 && !this.transformGesture) {
             this.el("property-inspector").open = true;
             const field = this.el(
-              kind === "resize" ? "property-width" : "property-rotation",
+              kind === "resize"
+                ? "property-width"
+                : kind === "move"
+                  ? "property-left"
+                  : "property-rotation",
             );
             field.closest("details").open = true;
             field.focus();
@@ -2153,7 +2214,12 @@ export class ImageCompositorEditor extends HTMLElement {
       this.dirty ||
       this.sourceData ||
       this.managerOpen ||
+      !this.model?.ready ||
+      this.model.stale ||
+      this.structureMode ||
       !layer?.transform_editable ||
+      (kind === "move" && !layer.nested) ||
+      (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
       e.isPrimary === false
     )
@@ -2175,6 +2241,7 @@ export class ImageCompositorEditor extends HTMLElement {
       geometry,
       point,
       center,
+      fields: patchFields(this.propertyBaseFields, this.readPropertyPatch()),
       patch: this.el("property-patch").value,
       dirty: this.propertyDirty,
       draft: this.canvasDraftGeometry
@@ -2202,47 +2269,86 @@ export class ImageCompositorEditor extends HTMLElement {
       layer = this.selectedObject();
     let patch = JSON.parse(drag.patch);
     patch.fields ||= {};
-    if (Object.hasOwn(this.model.overrides || {}, layer.id)) {
+    if (!layer.nested && Object.hasOwn(this.model.overrides || {}, layer.id)) {
       const pos = this.point(layer);
       patch.left = `${pos.left}%`;
       patch.top = `${pos.top}%`;
     }
-    if (drag.kind === "resize") {
+    const sx = geo.scale_x || 1,
+      sy = geo.scale_y || 1;
+    if (drag.kind === "move") {
+      const space = layer.coordinate_space;
+      let changed = false;
+      for (const [axis, dimension, scale, delta] of [
+        ["left", "width", sx, p.x - drag.point.x],
+        ["top", "height", sy, p.y - drag.point.y],
+      ]) {
+        if (Math.abs(delta) < 1e-9) continue;
+        const initial = drag.geometry["anchor_" + axis];
+        if (!Number.isFinite(initial)) return;
+        let local = initial + delta / scale;
+        if (e.shiftKey) local = Math.round(local / 10) * 10;
+        local = Math.max(0, Math.min(space[dimension], local));
+        if (local === initial) continue;
+        changed = true;
+        patch[axis] = `${(local / space[dimension]) * 100}%`;
+        geo[axis] += (local - initial) * scale;
+        geo["anchor_" + axis] = local;
+      }
+      if (!changed) {
+        this.el("property-patch").value = drag.patch;
+        this.propertyDirty = drag.dirty;
+        this.canvasDraftGeometry = drag.draft;
+        this.syncPropertyControls();
+        this.form();
+        return;
+      }
+    } else if (drag.kind === "resize") {
       const centered =
-        (layer.fields?.layout.anchor || layer.anchor) !== "top_left";
-      const a = {
-        x: centered ? drag.center.x : geo.left,
-        y: centered ? drag.center.y : geo.top,
+        (drag.fields.layout.anchor || layer.anchor) !== "top_left";
+      const oldWidth = geo.width / sx,
+        oldHeight = geo.height / sy;
+      // Use a canonical raster corner: small-object grips may be padded away
+      // from the real box, but dragging right/down must still enlarge it.
+      const v = {
+        x: oldWidth / (centered ? 2 : 1),
+        y: oldHeight / (centered ? 2 : 1),
       };
-      const v = { x: drag.point.x - a.x, y: drag.point.y - a.y },
-        w = { x: p.x - a.x, y: p.y - a.y };
+      const w = {
+        x: v.x + (p.x - drag.point.x) / sx,
+        y: v.y + (p.y - drag.point.y) / sy,
+      };
+      const denominator = v.x * v.x + v.y * v.y;
+      if (!denominator) return;
       let width = Math.max(
         1,
-        Math.min(
-          4096,
-          (geo.width * (v.x * w.x + v.y * w.y)) / (v.x * v.x + v.y * v.y),
-        ),
+        Math.min(4096, (oldWidth * (v.x * w.x + v.y * w.y)) / denominator),
       );
       if (e.shiftKey) width = Math.max(1, Math.round(width / 10) * 10);
-      width = Math.min(
-        width,
-        Math.floor((4096 * geo.width) / geo.height),
-        Math.floor(Math.sqrt((16000000 * geo.width) / geo.height)),
+      width = Math.max(
+        1,
+        Math.floor(
+          Math.min(
+            width,
+            (4096 * oldWidth) / oldHeight,
+            Math.sqrt((16000000 * oldWidth) / oldHeight),
+          ),
+        ),
       );
-      geo.height = (geo.height * width) / geo.width;
-      geo.width = width;
+      geo.height = ((oldHeight * width) / oldWidth) * sy;
+      geo.width = width * sx;
       if (centered) {
         geo.left = drag.center.x - geo.width / 2;
         geo.top = drag.center.y - geo.height / 2;
       }
-      setField(patch.fields, ["layout", "width"], Math.round(width));
+      setField(patch.fields, ["layout", "width"], width);
     } else {
       let angle =
         geo.rotation +
-        ((Math.atan2(p.y - drag.center.y, p.x - drag.center.x) -
+        ((Math.atan2((p.y - drag.center.y) / sy, (p.x - drag.center.x) / sx) -
           Math.atan2(
-            drag.point.y - drag.center.y,
-            drag.point.x - drag.center.x,
+            (drag.point.y - drag.center.y) / sy,
+            (drag.point.x - drag.center.x) / sx,
           )) *
           180) /
           Math.PI;

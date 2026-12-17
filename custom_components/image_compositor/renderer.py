@@ -24,6 +24,7 @@ from .animation import (
 from .const import CONTENT_TYPES
 from .dirty_regions import CanvasState, RootState, dirty_region, intersects
 from .drawing import render_shape, render_text
+from .editor_geometry import measure_canvas
 from .icons import render_icon
 from .render_cache import (
     DEFAULT_CACHE_BYTES,
@@ -1275,17 +1276,9 @@ class SceneRenderer:
                 for layer, _ in all_layers
                 if layer["id"] not in svg_keys
             ),
-            layer_geometry={
-                node["id"]: {
-                    "left": plans[0][node["id"]][0][3] * scene_size[0] / width,
-                    "top": plans[0][node["id"]][0][4] * scene_size[1] / height,
-                    "width": plans[0][node["id"]][0][0] * scene_size[0] / width,
-                    "height": plans[0][node["id"]][0][1] * scene_size[1] / height,
-                    "rotation": plans[0][node["id"]][0][2],
-                    "native": projection.working == projection.native,
-                }
-                for node in scene["layers"]
-            },
+            layer_geometry=measure_canvas(
+                scene["layers"], plans[0], scene_size, (width, height)
+            ),
             output_sizes=sizes,
             render_time=perf_counter() - started,
             render_metrics={

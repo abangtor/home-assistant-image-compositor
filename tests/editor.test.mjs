@@ -1794,3 +1794,147 @@ test("local YAML downloads release bounded blob URLs on disconnect", async () =>
     URL.revokeObjectURL = revoke;
   }
 });
+
+function nestedCanvasModel() {
+  const m = canvasModel(),
+    child = m.object_tree[0].children[0];
+  child.kind = "shape";
+  child.children = [];
+  for (const fields of [child.fields, child.source_fields]) {
+    fields.layout.left = fields.layout.top = "50%";
+    fields.shape_style = { width: 10, height: 4, fill: "red" };
+  }
+  child.geometry = {
+    left: 40,
+    top: 26,
+    width: 20,
+    height: 8,
+    rotation: 0,
+    native: true,
+    parent_left: 10,
+    parent_top: 10,
+    scale_x: 2,
+    scale_y: 2,
+    anchor_left: 20,
+    anchor_top: 10,
+  };
+  child.transform_editable = true;
+  m.object_tree[0].geometry = m.layers[0].geometry;
+  return m;
+}
+test("nested move converts scene delta to local percentages and saves only child", async () => {
+  const { p, calls } = await panel(nestedCanvasModel(), fullHandler);
+  p.selectLayer("root.child");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  const patch = p.readPropertyPatch();
+  assert.equal(patch.left, "62.5%");
+  assert.equal(patch.top, undefined);
+  assert.equal(p.canvasDraftGeometry.geometry.left, 50);
+  assert.equal(p.el("left").disabled, true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  await p.propertyAction(true);
+  const req = calls.find((c) => c.action === "save_properties");
+  assert.equal(req.layer_id, "root.child");
+  assert.equal(req.properties.left, "62.5%");
+});
+test("nested resize uses local width and ignores inactive former-root numeric anchors", async () => {
+  const m = nestedCanvasModel();
+  m.overrides["root.child"] = { left: 99, top: 99 };
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "resize", 60, 34);
+  p.transformMove({ pointerId: 8, clientX: 70, clientY: 38 });
+  p.endTransform({ pointerId: 8 });
+  const patch = p.readPropertyPatch();
+  assert.equal(patch.fields.layout.width, 20);
+  assert.equal(patch.left, undefined);
+  assert.equal(patch.top, undefined);
+  assert.equal(p.canvasDraftGeometry.geometry.width, 40);
+  assert.equal(p.canvasDraftGeometry.geometry.height, 16);
+});
+test("nested rotation inverts unequal parent scale axes before computing angle", async () => {
+  const m = nestedCanvasModel(),
+    child = m.object_tree[0].children[0];
+  child.geometry.scale_y = 3;
+  child.geometry.height = 12;
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "rotate", 60, 38);
+  p.transformMove({ pointerId: 8, clientX: 46, clientY: 47 });
+  p.endTransform({ pointerId: 8 });
+  assert.ok(Math.abs(p.readPropertyPatch().fields.rotation - 90) < 1e-10);
+});
+test("nested gestures snap locally, cancel exactly and returning to start restores draft", async () => {
+  const { p } = await panel(nestedCanvasModel(), fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 26 });
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.el("property-patch").value, "{}");
+  p.transformMove({ pointerId: 8, clientX: 56, clientY: 26, shiftKey: true });
+  assert.equal(p.readPropertyPatch().left, "75%");
+  p.endTransform({ pointerId: 8 });
+  const previous = p.el("property-patch").value,
+    geometry = structuredClone(p.canvasDraftGeometry);
+  gesture(p, "resize", 80, 34);
+  p.transformMove({ pointerId: 8, clientX: 90, clientY: 38 });
+  p.cancelTransform();
+  assert.equal(p.el("property-patch").value, previous);
+  assert.ok(p.propertyDirty);
+  assert.deepEqual(p.canvasDraftGeometry, geometry);
+});
+test("nested picking is opt-in or Alt-click and obeys reverse object draw order", async () => {
+  const m = nestedCanvasModel();
+  m.layers[0].geometry = { left: 10, top: 10, width: 80, height: 40 };
+  m.object_tree[0].geometry = m.layers[0].geometry;
+  const { p } = await panel(m, fullHandler);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  const click = { clientX: 45, clientY: 30, target: p.el("stage") };
+  p.canvasSelect(click);
+  assert.equal(p.selected, "root");
+  p.canvasSelect({ ...click, altKey: true });
+  assert.equal(p.selected, "root.child");
+  p.selectLayer("root");
+  p.el("nested-pick").checked = true;
+  p.canvasSelect(click);
+  assert.equal(p.selected, "root.child");
+});
+test("unsafe child geometry remains inspector-only and stale gestures are blocked", async () => {
+  const m = nestedCanvasModel();
+  m.object_tree[0].children[0].transform_editable = false;
+  m.object_tree[0].children[0].canvas_reason =
+    "Rotated ancestor; use inspector.";
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  assert.equal(p.el("stage").querySelector("[data-transform]"), null);
+  assert.match(p.el("layer-note").textContent, /Rotated ancestor/);
+  p.model.stale = true;
+  p.selected = "root";
+  p.form();
+  const target = document.createElement("button");
+  target.dataset.transform = "resize";
+  p.beginTransform({ target, button: 0, pointerId: 1, preventDefault() {} });
+  assert.equal(p.transformGesture, undefined);
+});
+
+test("nested move trusts measured anchors rather than parsing Python numeric syntax", async () => {
+  const m = nestedCanvasModel(),
+    c = m.object_tree[0].children[0];
+  c.source_fields.layout.left = c.fields.layout.left = "1_0";
+  c.geometry.anchor_left = 10;
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().left, "37.5%");
+});

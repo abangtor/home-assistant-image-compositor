@@ -1528,7 +1528,8 @@ async def test_measured_root_geometry_and_dynamic_handle_eligibility(hass, tmp_p
         and not roots["moving"]["transform_editable"]
     )
     assert roots["hidden"]["geometry"] is None
-    assert "geometry" not in data["object_tree"][-1]["children"][0]
+    assert data["object_tree"][-1]["children"][0]["geometry"]["width"] == 1
+    assert data["object_tree"][-1]["children"][0]["transform_editable"]
     await property_action(
         hass,
         e,
@@ -1892,3 +1893,182 @@ async def test_export_shares_preview_rate_gate(hass, tmp_path):
     e.runtime_data._editor_preview_busy = True
     with pytest.raises(HomeAssistantError, match="busy"):
         await export_scene(hass, e)
+
+
+async def nested_canvas_entry(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "group",
+        {
+            "fields": {
+                "group": {"width": 40, "height": 20},
+                "layout": {"left": 50, "top": 25, "width": 80},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"fields": {"shape_style": {"width": 10, "height": 4}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return e
+
+
+def child_metadata(data):
+    return data["object_tree"][-1]["children"][0]
+
+
+async def test_nested_canvas_metadata_and_local_save_preserve_sources(hass, tmp_path):
+    e = await nested_canvas_entry(hass, tmp_path)
+    original = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    child = child_metadata(await get(hass, e))
+    assert child["transform_editable"] and child["canvas_reason"] is None
+    assert child["geometry"] == {
+        "left": 40,
+        "top": 21,
+        "width": 20,
+        "height": 8,
+        "rotation": 0,
+        "native": True,
+        "parent_left": 10,
+        "parent_top": 5,
+        "scale_x": 2,
+        "scale_y": 2,
+        "anchor_left": 20,
+        "anchor_top": 10,
+    }
+    assert child["coordinate_space"] == {"width": 40, "height": 20}
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {
+            "left": "75%",
+            "top": "50%",
+            "fields": {
+                "layout": {"width": 6},
+                "shape_style": {"width": 10, "height": 4},
+                "rotation": 30,
+            },
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["geometry"]["left"] == 64
+    assert child["geometry"]["width"] == 12 and child["geometry"]["rotation"] == 30
+    assert child["transform_editable"]
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == original
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, e)
+    assert "parent_left" not in str(diagnostics) and "layer_geometry" not in str(
+        diagnostics
+    )
+
+
+@pytest.mark.parametrize(
+    "fields,reason",
+    [
+        ({"rotation": 30}, "Rotated ancestor"),
+        ({"layout": {"left": "{{ 50 }}"}}, "Templated or animated ancestor"),
+        (
+            {"animate": {"width": {"from": 80, "to": 40}}},
+            "Templated or animated ancestor",
+        ),
+        ({"layout": {"width": 200}}, "hidden or clipped"),
+        (
+            {
+                "conditions": [
+                    {"condition": "state", "entity_id": "light.visible", "state": "on"}
+                ]
+            },
+            "hidden or clipped",
+        ),
+    ],
+)
+async def test_nested_canvas_guards_unsafe_ancestor_mapping(
+    hass, tmp_path, fields, reason
+):
+    e = await nested_canvas_entry(hass, tmp_path)
+    patch = {
+        "fields": {
+            "group": {"width": 40, "height": 20},
+            "layout": {"left": 50, "top": 25, "width": 80},
+            **fields,
+        }
+    }
+    if "layout" in fields:
+        patch["fields"]["layout"] = {
+            "left": 50,
+            "top": 25,
+            "width": 80,
+            **fields["layout"],
+        }
+    await property_action(hass, e, "save_properties", "group", patch)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert not child["transform_editable"]
+    assert reason in child["canvas_reason"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"layout": {"left": "{{ 20 }}"}},
+        {"animate": {"rotation": {"from": 0, "to": 90}}},
+        {"shape_style": {"width": 10, "height": 4, "fill": "{{ 'red' }}"}},
+    ],
+)
+async def test_nested_dynamic_content_uses_inspector_not_canvas(hass, tmp_path, fields):
+    e = await nested_canvas_entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"fields": {"shape_style": {"width": 10, "height": 4}, **fields}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = await get(hass, e)
+    assert data["layers"][-1]["transform_editable"]  # Group bounds are fixed.
+    child = child_metadata(data)
+    assert child["properties_editable"] and not child["transform_editable"]
+    assert "Templated content or animated geometry" in child["canvas_reason"]
+
+
+async def test_nested_canvas_disabled_when_grid_stale_or_state_unavailable(
+    hass, tmp_path
+):
+    e = await nested_canvas_entry(hass, tmp_path)
+    e.runtime_data.editor_state_revision -= 1
+    child = child_metadata(await get(hass, e))
+    assert child["geometry"] is None and not child["transform_editable"]
+    e.runtime_data.editor_state_revision += 1
+    path = tmp_path / "layers.yaml"
+    original = path.read_text()
+    path.write_text(original.replace("fill: red", "fill: blue"))
+    child = child_metadata(await get(hass, e))
+    assert not child["transform_editable"] and "stale" in child["canvas_reason"]
+    path.write_text(original)
+    hass.config_entries.async_update_entry(
+        e,
+        options={
+            **e.options,
+            "render_at_output_resolution": True,
+            "image_width": 50,
+            "image_height": 25,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert not child["transform_editable"] and "Native-grid" in child["canvas_reason"]
