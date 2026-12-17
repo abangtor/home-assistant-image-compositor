@@ -73,10 +73,14 @@ export class ImageCompositorEditor extends HTMLElement {
     .body{grid-template-columns:var(--tree-width,220px) 10px minmax(280px,1fr) 10px var(--property-width,340px);gap:0;align-items:start}.body main{padding-inline:12px}.object-pane{min-width:0;background:var(--card-background-color,white);padding:12px;border-radius:12px}.object-pane h2{font-size:16px;margin:0 0 12px}.tree-tools{display:flex;gap:6px;margin-block:8px}.tree-tools button{flex:1;padding:5px;font-size:12px}.tree-scroll{overflow:auto;height:var(--tree-height,360px);min-height:120px;max-height:65vh;border:1px solid var(--divider-color,#ccd2da);border-radius:8px}#layers{height:auto;min-height:100%;padding:4px}.tree-row{display:flex;align-items:center;gap:5px;padding:7px 5px;min-height:36px;cursor:pointer;white-space:nowrap;width:max-content;min-width:100%;border-radius:4px;font-size:13px}.tree-row[aria-selected=true]{background:var(--primary-color,#1976d2);color:white}.tree-row:focus-visible{outline:2px solid var(--primary-color,#1976d2);outline-offset:-2px}.tree-label{padding-right:8px}.tree-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:26px;cursor:pointer}.tree-kind{font-size:11px;opacity:.75}.pane-divider{align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative}.pane-divider:after{content:"";position:absolute;inset:0 3px;background:var(--divider-color,#ccd2da);border-radius:5px;opacity:.6}.pane-divider:hover:after,.pane-divider:focus-visible:after{background:var(--primary-color,#1976d2);opacity:1}.pane-divider:focus-visible{outline:2px solid var(--primary-color,#1976d2)}#tree-height-divider{height:12px;min-height:12px;cursor:row-resize;touch-action:none;border-block:3px solid transparent;background:var(--divider-color,#ccd2da);background-clip:content-box}#tree-height-divider:focus-visible{outline:2px solid var(--primary-color,#1976d2)}#properties-pane{max-height:80vh;overflow:auto;overscroll-behavior:contain}.resizing{user-select:none}.resizing #stage{pointer-events:none}.object-pane .tree-note{font-size:12px;margin-bottom:0}.body[data-stacked=true]{grid-template-columns:minmax(0,1fr);gap:12px}.body[data-stacked=true]>.pane-divider{display:none}.body[data-stacked=true] main{padding-inline:0}.body[data-stacked=true] #properties-pane{max-height:none}.body[data-stacked=true] .tree-scroll{max-height:45vh}
     @media(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
     @container(max-width:1000px){.body{grid-template-columns:minmax(0,1fr);gap:12px}.body>.pane-divider{display:none}.body main{padding-inline:0}#properties-pane{max-height:none}.tree-scroll{max-height:45vh}}
+
+    .body[data-yaml=true]{grid-template-columns:minmax(0,1fr) minmax(320px,1fr);gap:18px}.body[data-yaml=true]>.object-pane,.body[data-yaml=true]>.pane-divider,.body[data-yaml=true]>#properties-pane{display:none}.body[data-yaml=true] main{grid-column:1;padding-inline:0}.body[data-yaml=true]>.source{grid-column:2;margin:0;min-width:0}.body[data-yaml=true] .marker{display:none}.body[data-yaml=true] #draft,.body[data-yaml=true] #auto-preview-control,.body[data-yaml=true] #markers-control{display:none}.body[data-yaml=true][data-stacked=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true][data-stacked=true]>.source{grid-column:1}.body[data-yaml=true] .source textarea{min-height:55vh}.body[data-yaml=true] .source h2{margin-top:0}
+    @media(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
+    @container(max-width:1000px){.body[data-yaml=true]{grid-template-columns:minmax(0,1fr)}.body[data-yaml=true]>.source{grid-column:1}}
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button></header>
-    <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects</h2><label for="search">Search objects</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><div class="tree-tools"><button id="expand-tree">Expand all</button><button id="collapse-tree">Collapse all</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-note">Groups contain nested layers. Child properties are inspectable; edit children in YAML.</p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p>Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
-    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside></div><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section><div id="status" role="status" aria-live="polite"></div>`;
+    <div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects</h2><label for="search">Search objects</label><input id="search" type="search" aria-label="Search layers" placeholder="Search layer IDs…"><div class="tree-tools"><button id="expand-tree">Expand all</button><button id="collapse-tree">Collapse all</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-note">Groups contain nested layers. Child properties are inspectable; edit children in YAML.</p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><details id="property-inspector" class="inspector"><summary>Position &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><textarea id="property-left" spellcheck="false"></textarea><label for="property-top">Top expression (pixels, % or Jinja)</label><textarea id="property-top" spellcheck="false"></textarea><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><textarea id="property-variables" spellcheck="false"></textarea><details><summary>Original YAML values</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><label for="source-text">YAML source</label><textarea id="source-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     for (const id of ["property-left", "property-top", "property-variables"])
       this.el(id).oninput = () => {
         this.propertyDirty = true;
@@ -91,6 +95,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("open-source").onclick = () => this.openSources();
     this.el("source-files").onchange = () => this.selectSource();
     this.el("source-text").oninput = () => {
+      if (!this.sourceData) return;
       this.sourceDirty =
         this.el("source-text").value !== this.sourceData.files[this.sourceFile];
       this.el("source-status").textContent = this.sourceDirty
@@ -104,7 +109,7 @@ export class ImageCompositorEditor extends HTMLElement {
       if (this.sourceDirty && !confirm("Discard unsaved YAML edits?")) return;
       this.sourceDirty = false;
       this.sourceData = null;
-      this.el("source-panel").hidden = true;
+      this.setYamlMode(false);
       this.form();
     };
     this.el("undo").onclick = () => this.travel(false);
@@ -276,12 +281,12 @@ export class ImageCompositorEditor extends HTMLElement {
     this.ready = this.start();
     await this.ready;
   }
-  async load() {
+  async load(keepYamlMode = false) {
     this.propertyDirty = false;
     this.propertyLayer = null;
     this.sourceDirty = false;
     this.sourceData = null;
-    this.el("source-panel").hidden = true;
+    if (!keepYamlMode) this.setYamlMode(false);
     this.invalidatePreview();
     const request = ++this.requestId;
     this.pending = true;
@@ -444,8 +449,9 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("reload").disabled = this.pending || !this.entryId;
     this.el("scenes").disabled = this.pending;
     this.el("open-source").disabled = this.pending || !this.entryId;
-    for (const id of ["source-files", "source-text", "close-source"])
-      this.el(id).disabled = this.pending;
+    for (const id of ["source-files", "source-text"])
+      this.el(id).disabled = this.pending || !this.sourceData;
+    this.el("close-source").disabled = this.pending;
     this.el("validate-source").disabled = this.pending || !this.sourceData;
     this.el("save-source").disabled = this.pending || !this.sourceDirty;
     if (this.sourceData) {
@@ -1215,6 +1221,18 @@ export class ImageCompositorEditor extends HTMLElement {
     }
     if (saved) await this.load();
   }
+  setYamlMode(active) {
+    this.yamlMode = active;
+    this.el("workspace").dataset.yaml = String(active);
+    this.el("source-panel").hidden = !active;
+    this.el("preview-help").textContent = active
+      ? "YAML mode shows the saved output. Validate checks the draft; Save YAML writes the selected file and requests a scene reload."
+      : "Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.";
+    if (!active && this.model)
+      this.el("preview-status").textContent =
+        "Saved output · edits are not saved automatically.";
+    this.fit();
+  }
   async openSources() {
     if (this.pending || !this.entryId) return;
     if (this.dirty || this.propertyDirty) {
@@ -1246,7 +1264,10 @@ export class ImageCompositorEditor extends HTMLElement {
         : Object.keys(data.files)[0];
       this.el("source-files").value = this.sourceFile;
       this.el("source-text").value = data.files[this.sourceFile];
-      this.el("source-panel").hidden = false;
+      this.invalidatePreview();
+      this.setYamlMode(true);
+      this.el("preview-status").textContent =
+        "Saved output · YAML drafts are not rendered automatically.";
       this.el("source-status").textContent = data.error
         ? `Current scene error (repair YAML here): ${data.error}`
         : "Loaded exact source text. Validate checks the full scene; Save YAML keeps a backup.";
@@ -1308,7 +1329,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.form();
     }
     if (saved) {
-      await this.load();
+      await this.load(true);
       await this.openSources();
     }
   }

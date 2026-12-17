@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.21.0**.
+This reference describes **all integration-owned configuration fields in 0.21.1**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -158,7 +158,7 @@ scene-bound helper overrides; it does not write YAML.
 | Save / Restore properties | Explicit confirmed action | Render validation, source/settings/state guards, helper reload. Does not rewrite sources or create backups; Restore removes both target property/numeric overrides. |
 | Left / Top controls | Percentages `0–100` | Declared canvas units, not image/camera pixel dimensions. Untouched-axis precision is preserved. |
 | Drag snap control | Default `0.5%`; `0–10%` | Browser-only temporary setting; zero disables snapping. |
-| Edit all YAML | Explicit source mode | All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
+| Edit all YAML | Explicit source mode | Preview-left/YAML-right workspace; hide tree/property sidebars, stack on narrow panels, Close restores normal panes. All scene fields and nested definitions in the main document/existing include graph. Not graphical resize/rotation or HA settings editing. Position controls locked while open. |
 | Validate YAML | Read-only validation | Complete draft scene schema, conditions and Jinja syntax; no runtime asset/template guarantees. |
 | Save YAML | Explicit confirmation | Raw include-graph/settings CAS, private adjacent backup, atomic single-file replacement and current-helper reload. No autosave/retry. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |

@@ -315,6 +315,43 @@ try {
     await page
       .getByRole("button", { name: "Edit all YAML", exact: true })
       .click();
+    assert.equal(
+      await page.getByRole("navigation", { name: "Scene objects" }).isVisible(),
+      false,
+    );
+    assert.equal(
+      await page
+        .getByRole("complementary", { name: "Selected object properties" })
+        .isVisible(),
+      false,
+    );
+    assert.equal(
+      await page
+        .getByRole("separator", {
+          name: "Resize properties sidebar",
+          exact: true,
+        })
+        .isVisible(),
+      false,
+    );
+    assert.equal(
+      await page.getByLabel("Auto preview", { exact: true }).isVisible(),
+      false,
+    );
+    assert.equal(
+      await page.getByLabel("Markers", { exact: true }).isVisible(),
+      false,
+    );
+    const previewBox = await page.locator("main").boundingBox();
+    const yamlBox = await page.locator("#source-panel").boundingBox();
+    if (name === "desktop") {
+      assert.ok(yamlBox.x >= previewBox.x + previewBox.width - 1);
+      assert.ok(Math.abs(yamlBox.y - previewBox.y) < 2);
+    } else assert.ok(yamlBox.y >= previewBox.y + previewBox.height - 1);
+    await page.screenshot({
+      path: out + "/" + name + "-yaml-split.png",
+      fullPage: true,
+    });
     await page
       .getByLabel("YAML source", { exact: true })
       .fill("version: 1\nlayers: []\n# source draft");
@@ -338,7 +375,21 @@ try {
       ),
       1,
     );
+    assert.equal(
+      await page.evaluate(() => window.panel.el("workspace").dataset.yaml),
+      "true",
+    );
     await page.getByRole("button", { name: "Close YAML", exact: true }).click();
+    assert.equal(
+      await page.getByRole("navigation", { name: "Scene objects" }).isVisible(),
+      true,
+    );
+    assert.equal(
+      await page
+        .getByRole("complementary", { name: "Selected object properties" })
+        .isVisible(),
+      true,
+    );
     assert.deepEqual(errors, []);
     await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });
     if (name === "desktop") {

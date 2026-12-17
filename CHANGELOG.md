@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.1 — Dedicated split-screen YAML workspace
+
+- Edit all YAML shows saved-output preview on the left and selected source file
+  on the right, hiding the object tree, property sidebar and pane dividers.
+- Stack preview/source on narrow viewports/panels; hide positional markers and
+  numeric draft preview while source editing to avoid implying live YAML preview.
+- Keep source mode open through Save YAML; Close restores ordinary pane layout
+  and preserves preferred sizes. Retain unsaved-draft and source-save guards.
+
 ## 0.21.0 — Resizable object tree and property sidebar
 
 - Replace the root dropdown with a searchable left-hand object tree using actual

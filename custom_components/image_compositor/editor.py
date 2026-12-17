@@ -538,7 +538,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.21.0",
+            module_url="/image_compositor/editor.js?v=0.21.1",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

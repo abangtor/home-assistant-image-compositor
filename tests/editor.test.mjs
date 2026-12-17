@@ -726,3 +726,28 @@ test("narrow pane geometry stacks without losing preferred widths", async () => 
   assert.equal(p.style.getPropertyValue("--property-width"), "400px");
   assert.equal(p.style.getPropertyValue("--tree-width"), "300px");
 });
+
+test("YAML mode uses a separate workspace and restores panes with discard protection", async () => {
+  const { p } = await panel(model(), sourceHandler);
+  p.paneWidths = { tree: 260, properties: 400 };
+  p.applyPaneSizes();
+  await p.openSources();
+  assert.equal(p.el("source-panel").parentElement, p.el("workspace"));
+  assert.equal(p.el("workspace").dataset.yaml, "true");
+  assert.equal(p.el("source-panel").hidden, false);
+  assert.match(p.el("preview-help").textContent, /saved output/);
+  p.el("source-text").value += "\n# draft";
+  p.el("source-text").dispatchEvent(new Event("input"));
+  globalThis.confirm = () => false;
+  p.el("close-source").click();
+  assert.equal(p.el("workspace").dataset.yaml, "true");
+  assert.ok(p.sourceDirty);
+  globalThis.confirm = () => true;
+  await p.sourceAction(true);
+  assert.equal(p.el("workspace").dataset.yaml, "true");
+  assert.equal(p.el("source-panel").hidden, false);
+  p.el("close-source").click();
+  assert.equal(p.el("workspace").dataset.yaml, "false");
+  assert.equal(p.el("source-panel").hidden, true);
+  assert.deepEqual(p.paneWidths, { tree: 260, properties: 400 });
+});

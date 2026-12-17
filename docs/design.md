@@ -4,7 +4,7 @@ For user-facing fields, defaults and limits, use the **[complete configuration
 reference tables](configuration.md)**. This page explains implementation/runtime
 behavior rather than serving as the option catalog.
 
-Implemented by version 0.21.0. No scene-provided JavaScript, CSS interpreter or Inja engine.
+Implemented by version 0.21.1. No scene-provided JavaScript, CSS interpreter or Inja engine.
 
 ## YAML contract
 

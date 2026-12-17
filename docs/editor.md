@@ -135,6 +135,16 @@ and Reset all can remove them; hidden roots cannot receive new positions.
 
 ## Edit all YAML: unrestricted scene properties
 
+Opening **Edit all YAML** switches the workspace to **preview on the left, YAML
+on the right**. The object tree, property sidebar and their dividers are hidden.
+At viewport/panel widths of 1000 px or less, preview and YAML stack vertically.
+The preview is the **saved output**, not an automatically rendered YAML draft.
+Position markers are hidden; normal output updates can still appear through the
+helper entity. **Validate YAML** checks the draft; only **Save YAML** writes it.
+Saving keeps the split workspace open. **Close YAML** restores the tree, property
+sidebar and their preferred widths; unsaved drafts require discard confirmation.
+
+
 Open **Edit all YAML** in the header after saving/undoing position and property drafts. Choose
 an existing file from the scene's include graph. The main document and nested
 includes are edited separately: there is no expanded-scene serialization that
