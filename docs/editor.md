@@ -454,7 +454,8 @@ content types. Non-group content conversion can explicitly unset its old content
 and associated style then add the new type. **IDs, whole-group deletion/conversion,
 `group.layers`, template/library declarations and scene-wide settings remain
 YAML-only**. Group width/height can change without rewriting children. Adding, deleting, duplicating and sibling reordering use the separate Edit objects
-mode; reparenting remains unsupported.
+mode, including explicit cross-parent moves with the local-definition semantics
+described below.
 
 Nested/template child patches are instance-specific by the actual expanded ID.
 They do not rewrite a shared component definition or affect another instance.
@@ -532,7 +533,7 @@ A minimal valid YAML scene/canvas is still required; this is not fileless setup.
 | Preview add | Apply this input to the draft journal and privately render it. Unsubmitted new-object text is not included in Save objects; closing/discarding prompts for that text. |
 | Duplicate selected / Duplicate ID | Snapshot current expanded definition, including saved property/numeric overrides. Descendant IDs remap under new prefix; collisions/oversized IDs rejected. The concrete copy is independent of later original-definition/property edits. Entity references and inherited/quoted Jinja still work normally, not frozen pixel/state snapshots. |
 | Delete selected | Confirmation previews removal of that object and all descendants. Source remains intact; Save objects persists the deletion override. |
-| Move earlier/later | Reorder among current siblings, without changing coordinates or variable scope. No reparenting or drag/drop in this version. |
+| Move earlier/later | Reorder among current siblings, without changing coordinates or variable scope. Desktop drag/drop can also reorder or reparent; cross-parent moves require explicit scope confirmation. |
 | Undo draft operation | Remove the last operation added since opening this mode, then revalidate/render. Saved operations are not undone individually here. |
 | Preview objects | Resample the current structural draft against current states without adding an operation or saving. |
 | Save objects | Confirm the complete previewed journal, rerun schema/conditions/Jinja/current-state/private render and revision checks, then save and reload this helper. No YAML/include/backup files rewritten. |
@@ -566,3 +567,40 @@ state/dependency freshness checks, normal safe asset/SVG loading and bounded
 private first-frame rendering. Preview errors retain the existing draft; requests
 share the normal 750 ms preview gate and are never blindly retried. Diagnostics
 exclude journal content, private definitions and ID/path bindings.
+
+
+## Reparenting and drag-and-drop
+
+In **Edit objects**, desktop tree rows are draggable. Drop in a row's **top quarter**
+to place before it or **bottom quarter** to place after it. The **center of a group**
+appends inside; a leaf's center places before it. A highlight shows the intent.
+Use **Drop at scene root** as an append target, or activate it for the selected
+object. External drags are ignored; identities come from the current tree, never
+untrusted drag payloads. Outside object mode, tree rows are not draggable.
+
+For keyboard/mobile (where HTML drag/drop support varies), expand **Move to another
+group / root**, enter an existing destination group ID (blank=root), optional
+before-sibling ID, and choose **Preview move to destination**. Existing earlier/
+later sibling buttons remain available. Drop and explicit controls use the same
+structural journal and require Save objects to persist.
+
+Cross-parent changes require confirmation of **keep local definitions** semantics:
+IDs and raw local layout/Jinja/variables are retained, with **no world-position
+compensation** and no automatic ID/prefix renaming. New parent dimensions, scale,
+rotation/clipping, conditions and inherited variables may change the result.
+Root-only numeric overrides stop applying after nesting or can reactivate on a
+return to root; property overrides remain bound to the unchanged object ID.
+Templates needing the old parent's variables can fail preview. Define necessary
+local variables beforehand or use the source editor, then retry.
+
+The stored operation is `{"action":"reparent","id":"object","parent":"group",
+"coordinates":"local"}` with optional `before`; use JSON null for root. Other
+coordinate modes are rejected, not guessed. Missing/non-group parents, self/
+descendant cycles, wrong siblings, depth/node/resource violations and stale source/
+settings/state reject the entire preview/save. Errors retain the prior draft.
+Sibling drops do not change variable scope. Node/descendant IDs remain stable,
+including component-expanded IDs whose textual prefix names their old parent.
+
+This is not a promise of pixel-perfect preserved placement after a group change.
+Review the first-frame preview before saving; Undo draft operation can revert an
+accepted move before Save objects. Saved moves follow normal journal reset rules.

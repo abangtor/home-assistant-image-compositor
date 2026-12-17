@@ -1690,3 +1690,61 @@ async def test_structure_stale_settings_invalid_ops_and_diagnostics(hass, tmp_pa
     assert "Private journal text" not in str(
         await async_get_config_entry_diagnostics(hass, e)
     )
+
+
+async def test_reparent_renders_in_new_parent_scope_without_source_changes(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "group",
+        {
+            "fields": {
+                "variables": {"message": "Inherited"},
+                "group": {"width": 40, "height": 20},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    added = await structure_request(
+        hass,
+        e,
+        [],
+        {
+            "action": "add",
+            "layer": {"id": "scoped", "text": "{{ message }}"},
+            "parent": "group",
+        },
+    )
+    await structure_request(hass, e, added["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    options = deepcopy(dict(e.options))
+    frame = e.runtime_data.data
+    with pytest.raises((HomeAssistantError, ValueError)):
+        await structure_request(
+            hass,
+            e,
+            added["operations"],
+            {
+                "action": "reparent",
+                "id": "scoped",
+                "parent": None,
+                "coordinates": "local",
+            },
+        )
+    assert dict(e.options) == options and e.runtime_data.data is frame
+    result = await structure_request(
+        hass,
+        e,
+        added["operations"],
+        {"action": "reparent", "id": "room", "parent": "group", "coordinates": "local"},
+    )
+    await structure_request(hass, e, result["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "room" in [
+        n["id"] for n in e.runtime_data.scene["layers"][-1]["group"]["layers"]
+    ]
+    assert "id: room" in (tmp_path / "layers.yaml").read_text()

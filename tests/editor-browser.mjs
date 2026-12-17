@@ -832,6 +832,67 @@ try {
     await page.waitForFunction(
       () => window.panel.structureMode && !window.panel.pending,
     );
+    if (name === "desktop") {
+      await page
+        .getByRole("treeitem", { name: "phone-position", exact: true })
+        .dragTo(page.getByRole("treeitem", { name: "room-icon", exact: true }));
+      await page.waitForFunction(
+        () =>
+          !window.panel.pending &&
+          window.calls.some(
+            (c) =>
+              c.action === "preview_structure" &&
+              c.structure_edit?.action === "reparent",
+          ),
+      );
+      const drop = await page.evaluate(
+        () =>
+          window.calls.find(
+            (c) =>
+              c.action === "preview_structure" &&
+              c.structure_edit?.action === "reparent",
+          ).structure_edit,
+      );
+      assert.equal(drop.parent, "room-icon");
+      assert.equal(drop.coordinates, "local");
+    } else {
+      await page
+        .getByRole("treeitem", { name: "phone-position", exact: true })
+        .click();
+      await page
+        .locator("#structure-panel")
+        .getByText("Move to another group / root", { exact: true })
+        .click();
+      await page
+        .getByLabel("Destination group ID (blank = root)", { exact: true })
+        .fill("room-icon");
+      await page
+        .getByRole("button", {
+          name: "Preview move to destination",
+          exact: true,
+        })
+        .click();
+      await page.waitForFunction(
+        () =>
+          !window.panel.pending &&
+          window.calls.some(
+            (c) =>
+              c.action === "preview_structure" &&
+              c.structure_edit?.action === "reparent",
+          ),
+      );
+      assert.equal(
+        await page.evaluate(
+          () =>
+            window.calls.find(
+              (c) =>
+                c.action === "preview_structure" &&
+                c.structure_edit?.action === "reparent",
+            ).structure_edit.parent,
+        ),
+        "room-icon",
+      );
+    }
     await page
       .locator("#structure-panel")
       .getByText("Add object", { exact: true })

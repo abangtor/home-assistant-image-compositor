@@ -111,3 +111,58 @@ def test_limits_cycles_and_scene_binding():
     e.options[STRUCTURE] = "broken"
     with pytest.raises(ValueError, match="Malformed"):
         stored_operations(e)
+
+
+def test_reparent_preserves_ids_local_definitions_and_source():
+    source = scene()
+    before = deepcopy(source)
+    result = apply_structure(
+        source,
+        [
+            {
+                "action": "reparent",
+                "id": "g/child",
+                "parent": None,
+                "before": "b",
+                "coordinates": "local",
+            }
+        ],
+    )
+    assert [n["id"] for n in result["layers"]] == ["a", "g", "g/child", "b"]
+    assert result["layers"][1]["group"]["layers"] == []
+    assert (
+        result["layers"][2]["layout"]
+        == source["layers"][1]["group"]["layers"][0]["layout"]
+    )
+    assert source == before
+    result = apply_structure(
+        source,
+        [{"action": "reparent", "id": "a", "parent": "g", "coordinates": "local"}],
+    )
+    assert [n["id"] for n in result["layers"][0]["group"]["layers"]] == ["g/child", "a"]
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        {"action": "reparent", "id": "g", "parent": "g", "coordinates": "local"},
+        {"action": "reparent", "id": "g", "parent": "g/child", "coordinates": "local"},
+        {"action": "reparent", "id": "a", "parent": "b", "coordinates": "local"},
+        {"action": "reparent", "id": "a", "parent": "missing", "coordinates": "local"},
+        {"action": "reparent", "id": "a", "parent": "g"},
+        {"action": "reparent", "id": "a", "parent": None, "coordinates": "world"},
+        {
+            "action": "reparent",
+            "id": "a",
+            "parent": "g",
+            "before": "b",
+            "coordinates": "local",
+        },
+    ],
+)
+def test_reparent_rejects_cycles_scopes_and_implicit_modes(op):
+    source = scene()
+    before = deepcopy(source)
+    with pytest.raises((ValueError, vol.Invalid)):
+        apply_structure(source, [op])
+    assert source == before

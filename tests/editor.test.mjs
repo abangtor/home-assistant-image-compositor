@@ -1633,3 +1633,40 @@ test("reopening structural mode cannot replace its original full model", async (
   p.closeStructure();
   assert.equal(p.model, original);
 });
+
+test("cross-group moves require explicit scope confirmation and preserve identifiers", async () => {
+  const m = treeModel();
+  const { p, calls } = await panel(m, structuralHandler);
+  await p.openStructure();
+  assert.ok(treeRow(p, "root").draggable);
+  globalThis.confirm = () => false;
+  await p.reparentObject("root.child", null, null);
+  assert.equal(calls.filter((c) => c.action === "preview_structure").length, 0);
+  globalThis.confirm = () => true;
+  await p.reparentObject("root.child", null, null);
+  assert.deepEqual(
+    calls.find((c) => c.action === "preview_structure").structure_edit,
+    {
+      action: "reparent",
+      id: "root.child",
+      parent: null,
+      before: null,
+      coordinates: "local",
+    },
+  );
+});
+test("tree drop intent uses real sibling hierarchy and ignores external or self drops", async () => {
+  const { p, calls } = await panel(treeModel(), structuralHandler);
+  await p.openStructure();
+  await p.dropTreeObject("root", "root", "inside");
+  await p.reparentObject("root", "root.child", null);
+  assert.match(p.el("structure-status").textContent, /descendants/);
+  assert.equal(calls.filter((c) => c.action === "preview_structure").length, 0);
+  await p.dropTreeObject("dynamic", "root", "before");
+  assert.deepEqual(
+    calls.find((c) => c.action === "preview_structure").structure_edit,
+    { action: "move", id: "dynamic", before: "root" },
+  );
+  p.clearTreeDrop();
+  assert.equal(p.treeDragId, null);
+});

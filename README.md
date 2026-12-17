@@ -43,6 +43,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   and rotation handles; transformations remain explicit property drafts.
 - Add concrete objects, duplicate definitions, delete subtrees and reorder siblings
   through a non-destructive structural journal, with preview/confirmed saves.
+  Reparent with explicit local-coordinate semantics; desktop drag/drop and
+  keyboard/mobile destination controls share the same guarded workflow.
 - Optional admin visual layout editor: unsaved draft previews, undo/redo, root-anchor
   dragging, search, zoom/grid, keyboard/nudge/numeric controls and guarded overrides
   without rewriting YAML/includes/templates. A resizable left **object tree** shows groups and children with compact rows,
@@ -61,7 +63,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.28.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.29.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

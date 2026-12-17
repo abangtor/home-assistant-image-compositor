@@ -13,11 +13,12 @@ OPERATIONS = vol.All(
     [
         vol.Schema(
             {
-                vol.Required("action"): vol.In(["add", "delete", "move"]),
+                vol.Required("action"): vol.In(["add", "delete", "move", "reparent"]),
                 vol.Optional("id"): ID,
                 vol.Optional("layer"): dict,
                 vol.Optional("parent"): vol.Any(None, ID),
                 vol.Optional("before"): vol.Any(None, ID),
+                vol.Optional("coordinates"): vol.In(["local"]),
             }
         )
     ],
@@ -53,12 +54,20 @@ def operations(value):
         allowed = (
             {"action", "layer", "parent", "before"}
             if op["action"] == "add"
+            else {"action", "id", "parent", "before", "coordinates"}
+            if op["action"] == "reparent"
             else {"action", "id", "before"}
             if op["action"] == "move"
             else {"action", "id"}
         )
         if set(op) - allowed or ("layer" if op["action"] == "add" else "id") not in op:
             raise ValueError("Incomplete or incompatible structural operation")
+        if op["action"] == "reparent" and (
+            "parent" not in op or op.get("coordinates") != "local"
+        ):
+            raise ValueError(
+                "Reparent needs explicit parent and local coordinate semantics"
+            )
     return result
 
 
@@ -113,7 +122,27 @@ def apply_structure(scene, journal):
                 continue
             if op.get("before") == op["id"]:
                 raise ValueError("Cannot move before itself")
-            target.pop(index)
+            if op["action"] == "reparent":
+                parent = op["parent"]
+                if parent in {child["id"] for child, _ in walk_layers([node])}:
+                    raise ValueError("Cannot reparent into self or descendants")
+                destination = (
+                    locate(result["layers"], parent) if parent is not None else None
+                )
+                if parent is not None and (
+                    not destination or "group" not in destination[2]
+                ):
+                    raise ValueError(
+                        "Reparent destination must be an existing group or root"
+                    )
+                target.pop(index)
+                target = (
+                    destination[2]["group"]["layers"]
+                    if destination
+                    else result["layers"]
+                )
+            else:
+                target.pop(index)
         before = op.get("before")
         index = (
             next((i for i, n in enumerate(target) if n["id"] == before), None)

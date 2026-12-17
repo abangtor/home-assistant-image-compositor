@@ -699,3 +699,14 @@ the same lock/rate gate. Reset requires settings CAS only and works without vali
 replay. Structural preview trees omit variable payloads; raw journal is private
 admin data and excluded from diagnostics. Source-only YAML previews ignore the
 journal; effective YAML previews replay it. No source serialization or compaction.
+
+
+### Reparent semantics and tree drops
+
+Explicit reparent journal entries require parent plus coordinates=local. Resolve
+destination and reject subtree cycles before detaching, then insert and run full
+scene validation. No identity rewriting, scope materialization or world-space
+compensation: property overrides persist by ID, root numeric rules stay root-only.
+Tree drops use internal current-tree IDs, actual hierarchy rather than ID-prefix
+guesses, and share manual-control confirmation/preview/save paths. Drag/drop is
+active only in structural mode; root target/manual controls provide alternatives.

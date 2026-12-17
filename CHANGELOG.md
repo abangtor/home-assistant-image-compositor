@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.29.0 — Reparenting and tree drag/drop
+
+- Move objects across groups/root with explicit keep-local-definition semantics;
+  retain IDs and require scope/position-change confirmation before preview.
+- Desktop tree drops: top/bottom quarters place before/after, group center appends
+  inside. Root drop target and explicit destination/before fields provide keyboard
+  and mobile alternatives.
+- Reject self/descendant cycles, missing/non-group destinations and invalid sibling
+  placement; full normal scene validation and source/state/settings guards remain.
+- Preserve structural draft/save workflow. No world-space compensation or identity
+  renaming is implied; inherited variables/visibility and root overrides may change.
+
 ## 0.28.0 — Non-destructive object structure editing
 
 - Add concrete objects at root/inside groups, duplicate independent expanded
