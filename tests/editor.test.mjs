@@ -1620,3 +1620,16 @@ test("structural sibling reordering is explicit, bounded and does not reparent",
   });
   assert.equal(req.structure_edit.parent, undefined);
 });
+
+test("reopening structural mode cannot replace its original full model", async () => {
+  const { p, calls } = await panel(model(), structuralHandler);
+  const original = p.model;
+  await p.openStructure();
+  const reads = calls.filter((c) => c.action === "structure").length;
+  await p.structureRequest();
+  assert.equal(p.structureDirty, false);
+  await p.openStructure();
+  assert.equal(calls.filter((c) => c.action === "structure").length, reads);
+  p.closeStructure();
+  assert.equal(p.model, original);
+});

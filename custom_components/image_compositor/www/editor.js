@@ -740,7 +740,11 @@ export class ImageCompositorEditor extends HTMLElement {
       for (const marker of this.markers?.values() || []) marker.disabled = true;
     }
     this.el("open-structure").disabled =
-      this.pending || !this.entryId || !!this.sourceData || this.managerOpen;
+      this.pending ||
+      !this.entryId ||
+      !!this.sourceData ||
+      this.managerOpen ||
+      this.structureMode;
     if (this.structureMode) {
       for (const id of [
         "open-source",
@@ -2193,6 +2197,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.form();
   }
   async openStructure() {
+    if (this.structureMode) return;
     if (
       this.pending ||
       !this.entryId ||
