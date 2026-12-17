@@ -16,6 +16,7 @@ from .layout_editor import (
     property_values,
 )
 from .render_cache import fingerprint
+from .scene import walk_layers
 
 KINDS = {"position": LAYOUT, "properties": PROPERTIES}
 MAX_DISPLAY_BYTES = 256 * 1024
@@ -29,12 +30,18 @@ def inspect_overrides(entry, coordinator):
     groups = []
     definitions = getattr(coordinator, "editor_definitions", {})
     patches = property_overrides(entry)
-    effective = {
-        node["id"]: node
-        for node in apply_properties({"layers": list(definitions.values())}, patches)[
-            "layers"
-        ]
-    }
+    try:
+        effective = {
+            node["id"]: node
+            for node, _ in walk_layers(
+                apply_properties(
+                    {"layers": list(definitions.values())}, patches, validate=False
+                )["layers"]
+            )
+        }
+    except (ValueError, TypeError, KeyError, AttributeError):
+        effective = {}
+    objects = {node["id"]: node for node, _ in walk_layers(list(definitions.values()))}
     for kind, key in KINDS.items():
         stored = entry.options.get(key)
         present = key in entry.options
@@ -67,10 +74,16 @@ def inspect_overrides(entry, coordinator):
                     if not bound
                     else "ignored invalid group"
                     if identifier not in accepted
-                    else "unknown root"
-                    if identifier not in definitions
+                    else ("unknown object" if kind == "properties" else "unknown root")
+                    if identifier
+                    not in (objects if kind == "properties" else definitions)
                     else "ignored dynamic position"
-                    if kind == "position" and not editable(effective[identifier])
+                    if kind == "position"
+                    and not editable(
+                        effective.get(
+                            identifier, {"layout": {"left": "{{ invalid }}", "top": 0}}
+                        )
+                    )
                     else "applies when visible"
                 )
                 text = json.dumps(value, ensure_ascii=False, indent=2)
@@ -123,7 +136,7 @@ def inspect_overrides(entry, coordinator):
 
 
 def remove_overrides(entry, targets, clear_kinds):
-    """No normalization: preserve all unselected bytes/values and unrelated options."""
+    """No normalization: preserve unselected stored values and unrelated options."""
     if bool(targets) == bool(clear_kinds):
         raise ValueError("Choose entries OR whole override groups explicitly")
     options = deepcopy(dict(entry.options))

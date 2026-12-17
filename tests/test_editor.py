@@ -724,7 +724,7 @@ async def test_inspector_state_dependency_and_scene_binding(hass, tmp_path):
         {"left": "{{ not_defined }}"},
         {"left": "not-a-coordinate"},
         {"left": float("inf")},
-        {"variables": {"bad": [1, 2]}},
+        {"variables": {"bad": float("nan")}},
         {"unknown": "value"},
         {"left": "x" * 65537},
     ],
@@ -739,7 +739,7 @@ async def test_inspector_invalid_never_saves(hass, tmp_path, props):
     assert e.runtime_data.data is frame
 
 
-@pytest.mark.parametrize("identifier", ["child", "missing", "moving"])
+@pytest.mark.parametrize("identifier", ["missing"])
 async def test_inspector_rejects_unknown_nested_animated_roots(
     hass, tmp_path, identifier
 ):
@@ -908,10 +908,16 @@ async def test_object_tree_contains_real_groups_and_readonly_child_properties(
     assert child["id"] == "child"
     assert child["nested"] and child["root_id"] == "group"
     assert child["kind"] == "shape" and child["children"] == []
-    assert "conditions" not in str(child)
+    assert isinstance(child["fields"]["conditions"], list)
+    assert child["coordinate_space"] == {"width": 2, "height": 2}
     assert set(child["properties"]) == {"left", "top", "variables"}
-    with pytest.raises(HomeAssistantError):
-        await property_action(hass, e, "save_properties", child["id"], {"left": "20%"})
+    assert child["properties_editable"]
+    await property_action(hass, e, "save_properties", child["id"], {"left": "20%"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (
+        e.runtime_data.scene["layers"][-1]["group"]["layers"][0]["layout"]["left"]
+        == "20%"
+    )
 
 
 async def source_preview(hass, e, filename, text, **extra):
@@ -1279,3 +1285,221 @@ async def test_override_manager_requires_explicit_payload_and_preserves_other_se
     hass.config_entries.async_update_entry(e, options={**e.options, ENABLED: False})
     with pytest.raises(HomeAssistantError, match="No matching"):
         await handle_editor(hass, {"action": "overrides", "entry_id": e.entry_id})
+
+
+async def test_nested_full_property_preview_save_restore_and_parent_scope(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.layout_editor import PROPERTIES
+
+    e = await entry(hass, tmp_path)
+    files = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    await save(hass, e, await get(hass, e), {"room": {"left": 80, "top": 80}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "group",
+        {"fields": {"group": {"width": 20, "height": 10}, "variables": {"x": 25}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    before = e.runtime_data.data
+    patch = {
+        "left": "{{ x }}%",
+        "fields": {
+            "shape_style": {"fill": "blue", "width": 2, "height": 2},
+            "opacity": "{{ 1 }}",
+        },
+    }
+    preview = await property_action(hass, e, "preview_properties", "child", patch)
+    assert preview_image(preview).getpixel((85, 5)) == (0, 0, 255, 255)
+    assert preview["local_positions"]["child"] == {"left": 25, "top": 50}
+    assert e.runtime_data.data is before
+    await property_action(hass, e, "save_properties", "child", patch)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert Image.open(BytesIO(e.runtime_data.data.content)).getpixel((85, 5)) == (
+        0,
+        0,
+        255,
+        255,
+    )
+    assert e.options[LAYOUT]["layers"] == {"room": {"left": 80, "top": 80}}
+    data = await get(hass, e)
+    child = data["object_tree"][-1]["children"][0]
+    assert child["properties_editable"] and child["property_override"]
+    assert child["coordinate_space"] == {"width": 20, "height": 10}
+    assert (
+        child["property_patch"] == patch
+        and child["source_fields"]["shape_style"]["fill"] == "#ffffff"
+    )
+    await property_action(hass, e, "save_properties", "child", reset_properties=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (
+        "child" not in e.options[PROPERTIES]["layers"]
+        and "group" in e.options[PROPERTIES]["layers"]
+    )
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+
+
+async def test_full_properties_template_children_are_instance_specific(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    (tmp_path / "s.yaml").write_text("""version: 1
+canvas: {width: 100, height: 50}
+templates:
+  badge:
+    layer:
+      group:
+        width: 10
+        height: 10
+        layers:
+          - {id: dot, shape: rectangle, shape_style: {width: 4, height: 4, fill: red}}
+layers:
+  - {id: first, template: badge, layout: {left: 20, top: 20}}
+  - {id: second, template: badge, layout: {left: 70, top: 20}}
+""")
+    e.runtime_data.reload_scene = True
+    await e.runtime_data.async_refresh()
+    before = (tmp_path / "s.yaml").read_bytes()
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "first/dot",
+        {"fields": {"shape_style": {"fill": "blue"}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    im = Image.open(BytesIO(e.runtime_data.data.content))
+    assert im.getpixel((20, 20)) == (0, 0, 255, 255) and im.getpixel((70, 20)) == (
+        255,
+        0,
+        0,
+        255,
+    )
+    assert (tmp_path / "s.yaml").read_bytes() == before
+
+
+async def test_nested_conditions_animation_and_dependencies_update(hass, tmp_path):
+    import json
+
+    e = await entry(hass, tmp_path)
+    hass.states.async_set("light.new_child", "on")
+    patch = {
+        "fields": {
+            "conditions": [
+                {
+                    "condition": "template",
+                    "value_template": "{{ is_state('light.new_child', 'on') }}",
+                }
+            ],
+            "animate": {"opacity": {"from": 1, "to": 0}},
+            "shape_style": {"fill": "blue"},
+        }
+    }
+    await property_action(hass, e, "save_properties", "child", patch)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "light.new_child" in e.runtime_data._dependencies.entities
+    data = await get(hass, e)
+    assert "light.new_child" in json.dumps(data)
+    assert data["object_tree"][-1]["children"][0]["fields"]["conditions"][0][
+        "value_template"
+    ].startswith("{{")
+    hass.states.async_set("light.new_child", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not e.runtime_data.editor_snapshot["layers"][-1]["group"]["layers"]
+    assert e.runtime_data.last_update_success
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"fields": {"shape_style": {"fill": "not-a-color"}}},
+        {"fields": {"layout": None}},
+        {"fields": {"unknown": 1}},
+        {
+            "fields": {"source": "https://unsafe.example/pic.png"},
+            "unset": [["shape"], ["shape_style"]],
+        },
+        {"fields": {"group": {"width": 0}}},
+        {"fields": {"conditions": [{"condition": "invalid"}]}},
+        {"fields": {"animate": {"opacity": {"from": 2, "to": 0}}}},
+    ],
+)
+async def test_invalid_full_properties_never_write_or_mutate_live(
+    hass, tmp_path, patch
+):
+    e = await entry(hass, tmp_path)
+    options = deepcopy(dict(e.options))
+    frame = e.runtime_data.data
+    with pytest.raises((HomeAssistantError, ValueError, vol.Invalid)):
+        await property_action(hass, e, "save_properties", "child", patch)
+    assert dict(e.options) == options and e.runtime_data.data is frame
+
+
+async def test_moving_targets_are_editable_without_enabling_drag(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "moving",
+        {
+            "fields": {
+                "animate": {"left": {"from": 15, "to": 25}},
+                "shape_style": {"fill": "blue"},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    layer = next(n for n in (await get(hass, e))["layers"] if n["id"] == "moving")
+    assert layer["properties_editable"] and not layer["editable"]
+    assert layer["fields"]["animate"]["left"]["from"] == 15
+
+
+async def test_property_display_budget_does_not_publish_huge_layer_fields(
+    hass, tmp_path
+):
+    import json
+
+    e = await entry(hass, tmp_path, "- id: verbose\n  text: '" + "X" * 35000 + "'\n")
+    data = await get(hass, e)
+    layer = next(n for n in data["layers"] if n["id"] == "verbose")
+    assert (
+        not layer["properties_editable"]
+        and "field_error" in layer
+        and "fields" not in layer
+    )
+    assert len(json.dumps(data)) < 50000
+
+
+async def test_full_nested_patches_are_used_by_yaml_preview_and_redacted_diagnostics(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    e = await entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {
+            "fields": {
+                "shape_style": {"fill": "blue", "width": 2, "height": 2},
+                "variables": {"private": "sensor.private_value"},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    text = (tmp_path / "layers.yaml").read_text() + "\n# draft unchanged\n"
+    result = await source_preview(hass, e, "layers.yaml", text)
+    assert preview_image(result).getpixel((89, 4)) == (0, 0, 255, 255)
+    result = await source_preview(
+        hass, e, "layers.yaml", text, apply_saved_overrides=False
+    )
+    assert preview_image(result).getpixel((89, 4)) == (255, 255, 255, 255)
+    diagnostics = await async_get_config_entry_diagnostics(hass, e)
+    assert "sensor.private_value" not in str(diagnostics)
+    assert diagnostics["editor_property_override_count"] == 1

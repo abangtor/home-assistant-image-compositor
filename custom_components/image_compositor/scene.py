@@ -273,7 +273,14 @@ def scene_path(root: Path, name: str) -> Path:
 def load_scene(root: Path, name: str, reader=None) -> dict:
     """Load a bounded safe YAML document in an executor."""
     path = scene_path(root, name)
-    scene = SCENE(expand_templates((reader or SceneYamlReader(root)).read(path)))
+    return validate_scene(
+        expand_templates((reader or SceneYamlReader(root)).read(path))
+    )
+
+
+def validate_scene(value):
+    """Validate loaded or editor-patched data with identical schema/resource rules."""
+    scene = SCENE(value)
     if type(scene["version"]) is not int:
         raise ValueError("Scene version must be integer 1")
     if scene["canvas"]["width"] * scene["canvas"]["height"] > MAX_PIXELS:

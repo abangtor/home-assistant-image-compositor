@@ -35,7 +35,7 @@ and current upstream interface were checked; newer HA can expose additional tool
 | Theme and wrapping | Uses HA's native editor theme and toolbar; line wrapping is enabled. Fullscreen stays HA-native. |
 | Ctrl/Cmd+S | Native `editor-save` opens the current YAML/property Save confirmation. It never autosaves or bypasses validation/revision checks. |
 | Undo / Redo | Text-editing shortcuts stay inside the code editor, rather than changing numeric layout history. Selecting another file/layer or reopening source creates a fresh native editor history; undo cannot restore another object's text. |
-| Pending / read-only fields | Native read-only lock plus adapter guards; programmatic updates do not mark drafts dirty. Nested read-only inspection stays read-only and supports the native view/copy controls. |
+| Pending / read-only fields | Native read-only lock plus adapter guards; programmatic updates do not mark drafts dirty. Oversized/stale/legacy read-only metadata stays locked and supports native view/copy controls. |
 | Loading / fallback | Load the native component through HA's built-in helpers without attaching a dashboard card or changing configuration. If unavailable, show **plain-text fallback** and a **Retry** button; preserve the same raw draft and save guards. No CDN, browser extension or Lovelace resource required. |
 
 **Validation remains compositor-owned.** HA's automation-specific form/schema
@@ -70,14 +70,14 @@ browsers still work; persistence is best-effort.
 | Pane size storage | Browser-local key `image-compositor-editor-pane-sizes-v1`; numeric `tree`, `properties`, `height` values only. No scene IDs, YAML, expressions or HA credentials stored. Reset writes defaults; it never resets scene edits. |
 | Expand all / Collapse all | Expand or collapse group branches for this panel session. Collapsing never discards edits or changes the selected object. |
 | Search objects | Case-insensitive ID search, including nested children. Matching children retain their ancestor path; search temporarily reveals matching branches without changing saved collapse choices. |
-| Object selection | Click a row; root selection synchronizes with preview markers and property controls. Nested selection shows local expressions/variables read-only; it cannot save root overrides. Source edits still use **Edit all YAML**. |
+| Object selection | Click a row; root selection synchronizes with preview markers and property controls. Nested selection edits its own local properties; it never saves a parent override. Source edits still use **Edit all YAML**. |
 | Tree keyboard | Up/Down, Home/End move focus. Right expands or enters a group; Left collapses or focuses its parent. Enter/Space selects, including unsaved-draft confirmation where required. |
 
 The tree uses the actual group structure, not separators in IDs. Its ordering
 matches scene draw order. Child IDs remain unchanged; repeated template components
 keep their normal expanded IDs. Object labels are DOM text, never executable HTML.
-Read-only nesting is deliberate: sidebar/root saves do not silently change a parent
-when a child is selected. Long labels truncate to fit the pane; full IDs remain in row tooltips and the
+Nested property saves target the selected child ID, never silently change its parent.
+Canvas drag handles remain root-only. Long labels truncate to fit the pane; full IDs remain in row tooltips and the
 selection footer. Root IDs are unchanged, and child labels only omit a literal
 parent prefix for display.
 
@@ -95,7 +95,7 @@ pane dimensions, not this separate density preference.
 | --- | --- |
 | Type icon | Small inline icon distinguishes groups, text, shapes, MDI icons, image/SVG sources, sequences and animated sources. No downloaded tree-icon library. |
 | Group count | Number of **direct children**, not the count of all descendants or active devices. |
-| Status | Compact indicators for Jinja/property-inspector positions, read-only children/positions and objects missing from the current preview. Hover or focus/select for full ID and descriptive state. Objects remain selectable for inspection. |
+| Status | Compact indicators for Jinja/property-inspector positions, nested children/read-only positions and objects missing from the current preview. Hover or focus/select for full ID and descriptive state. Objects remain selectable for inspection. |
 | Names | Single-line ellipsis instead of horizontal overflow. Child labels may omit an exact parent-plus-separator prefix; source identity and API targets never change. The footer shows the complete selected ID. |
 | Search | Case-insensitive ID filter; matching visible name fragments highlighted. Count distinguishes **direct ID matches** from **shown rows**, which can include ancestors. Empty filter shows the full object count, including collapsed/conditional children. |
 | Clear / Escape | Clear search and return focus to it. Filtering temporarily opens matching ancestor paths without modifying collapse choices. Expand/collapse controls are disabled while a filter forces paths open (and for scenes without groups). |
@@ -114,7 +114,7 @@ preview, not controls that change entity states or scene conditions.
 | --- | --- |
 | Scene | Choose an editor-enabled loaded scene; confirm before discarding unsaved edits. |
 | Numbered anchor | Drag an editable root anchor; `center` or `top_left` keeps its normal YAML meaning. A group moves as one object. The marker follows immediately; an isolated **draft image** updates after the gesture and a short pause, without saving. |
-| Search objects / Objects tree | Filter the hierarchy by ID, retaining matching ancestors; select a root or nested child. Groups expand/collapse. Nested properties are read-only and edited in YAML. Includes/component-expanded IDs are supported. |
+| Search objects / Objects tree | Filter the hierarchy by ID, retaining matching ancestors; select a root or nested child. Groups expand/collapse. Nested properties edit in local group coordinates through the inspector; canvas handles remain root-only. Includes/component-expanded IDs are supported. |
 | Left / Top (%) | Set each coordinate from `0–100%` of the **declared canvas**, independent of image/camera output sizes. Editing one axis preserves the other coordinate's precision. |
 | Drag snap (%) | Temporary browser setting, default `0.5`; `0` means free dragging, positive values through `10` snap to that percent grid. Not stored in YAML or HA options. |
 | Arrow keys | On a focused marker: move 1%; Shift+arrow: 0.1%. Independent of the nudge-step input. |
@@ -180,7 +180,7 @@ live stream or a guarantee of production frontend playback.
 ## What can be edited
 
 Only currently visible, static-position roots are **numerically draggable**. The
-[Position & Jinja inspector](#position--jinja-inspector) also edits templated roots. Numeric dragging does not
+[Position & Jinja inspector](#position--jinja-inspector) also edits existing root and nested-object fields. Numeric dragging does not
 freeze Jinja-based `layout.left`/`top`, override `animate.left`/`top`, position hidden
 conditional roots, or change nested children individually. Rotation/opacity/color
 animation can continue while a root anchor is moved. Read-only animation positions
@@ -188,7 +188,7 @@ may not represent the current playback phase; those layers have no drag handles.
 
 The backend checks current source/settings revisions and that a successful render
 matches the loaded source, saved layout and watched-state revisions. It rejects stale browser
-saves, semantic YAML/include changes, unknown/child/dynamic targets, unavailable
+saves, semantic YAML/include changes, unknown/child/dynamic numeric targets, unavailable
 previews, pending/superseded renders and invalid numbers. If the scene changes,
 use **Reload YAML**, then **Refresh** as appropriate. If a state render is pending,
 wait for it to complete and refresh. Unsaved edits survive a rejected save; they
@@ -206,16 +206,16 @@ has its own view; **Close overrides** restores the object tree and preview.
 | --- | --- |
 | Positions / Properties | Separate groups, each with its scene-file binding and stored-entry count. Expand an ID to inspect its read-only JSON value. These are helper options, not scene fields. |
 | Filter override IDs | Case-insensitive browser-only filter. It never limits the scope of Clear all/group clear. |
-| `applies when visible` | Valid entry for a loaded root with a usable binding. Hidden roots can apply later; this is not a claim that pixels currently changed. |
+| `applies when visible` | Valid entry for a loaded root/child with a usable binding. Hidden roots can apply later; this is not a claim that pixels currently changed. |
 | `ignored dynamic position` | Numeric override cannot replace the root's current templated/animated position. Property overrides can change this classification. |
-| `inactive binding` / `unknown root` | Saved scene path differs, or the ID is not a loaded root. Such values remain visible and removable. |
+| `inactive binding` / `unknown root` / `unknown object` | Saved scene path differs, or the ID is not a loaded root (numeric)/object (property). Such values remain visible and removable. |
 | `invalid` / `ignored invalid group` | Malformed stored payload, or the normal reader rejected the whole group. Valid-looking sibling rows can therefore also be ignored. |
 | Remove position/property override | Confirmation removes only this entry from that group. Removing a numeric entry does not also remove its property entry, or vice versa. Other entries/binding metadata/options remain intact. |
 | Clear position/property overrides | Confirmation removes that entire stored option, including malformed storage. |
 | Clear all saved overrides | Confirmation removes all present position/property groups, regardless of filter. Never affects another helper. |
 | Reload overrides | Reread settings before retrying a rejected/stale action; there is no automatic retry. |
 
-Status uses **loaded root definitions**, not a fresh on-disk scene parse. Reopen or
+Status uses **loaded object definitions**, not a fresh on-disk scene parse. Reopen or
 reload the scene if definitions changed. Actual current visibility/runtime Jinja
 is not evaluated by inspection. Settings compare-and-swap and the scene lock stop
 stale views from overwriting a later configuration change. Requests require admin,
@@ -393,67 +393,94 @@ connect to a live HA instance. They are not a production installation smoke test
 
 ## Position & Jinja inspector
 
-The selected root has a **Position & Jinja** inspector in the right column on
-wide screens, below the preview on narrow/mobile screens. The object tree is
-on the left on wide screens and above the preview on narrow screens. Unlike numeric dragging,
-it supports templated coordinates. A root marked “Dragging disabled” can still be
-edited here. Select it from the **Objects** tree; no numeric drag handle is required.
+The **Layer properties & Jinja** inspector edits an existing root or nested child
+selected in the object tree, including hidden/templated/animated objects. Numeric
+canvas dragging is still restricted to static visible roots. Nested expression
+positions use the **immediate parent group's native width/height**, not scene or
+configured output pixels. The inspector shows that local coordinate-space size;
+parent transforms/opacity still apply normally. No child canvas drag/resize or
+structural object creation/reordering is implied.
 
-For the original floorplan overlay, retain these expressions:
-
-```jinja
-{{ room_x ~ '%' }}
-```
-
-```jinja
-{{ room_y ~ '%' }}
-```
-
-Change **Layer variables** to a JSON object containing, for example:
-
-```json
-{"room_x": 58, "room_y": 40}
-```
-
-Keep any other variables the layer needs. Scalar variables accept numbers,
-strings, booleans and null; a string can contain HA Jinja. Scene variables remain
-inherited. Existing layer-variable keys are overridden in their YAML evaluation
-order; new keys are appended. Deleting a key from this override object restores
-its original YAML definition rather than deleting that definition.
+For reusable floorplan overlays, keep `{{ room_x ~ '%' }}` / `{{ room_y ~ '%' }}`
+and change the object's **Layer variables**, e.g. `{"room_x":58,"room_y":40}`.
+Scene/ancestor variables remain inherited. Existing variable names keep normal
+source evaluation order; new names append. Nested JSON values are accepted, but
+this does not recursively evaluate Jinja inside arbitrary variable namespaces:
+normal compositor variable semantics still apply. Deleting a name from the legacy
+variable override restores the original source value rather than deleting it.
 
 | Inspector control | Behavior |
 | --- | --- |
-| Left / Top expression | A bare number means **scene pixels**, `58%` means percent; `{{ room_x ~ '%' }}` and state-driven HA Jinja are supported. Both fields are explicit, not constrained to numeric `0–100` percentages. Normal renderer coordinate limits still apply. |
-| Layer variables | JSON object, at most **64 scalar overrides**; values merge over this root's original variables before normal template resolution and dependency tracking. Not global variables or sibling-layer variables. Use **Edit all YAML** for structured variables or changing shared component definitions. |
-| Resolved position | Shows the current saved root coordinates, converted to percentages. Hidden roots show “hidden.” This is not a continuously executing code console. |
-| Original YAML values | Read-only source-expanded expressions and variables, before inspector overrides. Includes and component roots are supported; expansion does not rewrite their sources. |
-| Validate & preview properties | Compile Jinja and native conditions, resolve the candidate scene against current HA state, then render a bounded first-frame PNG privately. No options/files/live render caches change. Errors retain the draft. Hidden conditional content is not necessarily exercised. |
-| Save properties | Explicit confirmation, validation and render again, then save scene-bound helper overrides and request helper reload. **No YAML or backup files are written.** Removes the selected root's numeric position override so it cannot mask these expressions; other roots' overrides stay intact. |
-| Restore properties from YAML | Explicitly remove both inspector and numeric position overrides for this root. Does not rewrite YAML; validates/renders the restored scene before saving. |
-| Ctrl/Cmd+S | Confirms the active property draft save; does not autosave. |
+| Left / Top expression | Number = local pixels; percent = parent canvas/group; HA Jinja supported. Tracks can override base position at playback time. Numeric `0–100%` drag limits do not constrain these expression fields; normal renderer coordinate limits still apply. |
+| Layer variables | JSON object, at most 64 overridden names total. Scalars, arrays and nested mappings; Jinja in supported strings. Scope is this object and descendants, not siblings/ancestors/global variables. |
+| Appearance | Width (pixels/%/auto/Jinja), opacity, rotation, hue, saturation; enum anchor and blend mode. Only changed properties enter the draft. Style-only edits do not pin unrelated position/variable values. |
+| Content, styles & SVG | Strict JSON object for source/animated_source/frames/sequence, icon/text/shape, their style maps, SVG element controls and group dimensions. Changes diff against the current effective block, leaving untouched map keys inherited; deletions use unsets. Group child lists and IDs excluded. |
+| Conditions & animation | Strict JSON list of native HA conditions and JSON object of normal `animate` tracks. Clearing a condition list replaces it; removed tracks become unsets. A root scene animation timeline is still required for dynamic layers. Embedded SVG animation remains disabled. |
+| Full override patch | Complete stored JSON patch with `fields`, `unset`, and optional legacy `left`/`top`/`variables`. Valid edits synchronize the quick controls. Jinja must be quoted JSON text. This is not a YAML file editor. |
+| Original YAML values | Read-only **source-expanded layer fields**, before overrides, excluding identity/child structure. Shared template parameters/defaults have already expanded; use Find in YAML for literal source/definition locations. |
+| Validate & preview properties | Full patched scene schema/resource checks, native conditions and Jinja syntax, current-state resolution and bounded private first-frame PNG. No source/options/live-cache changes. Hidden conditional content/assets are not necessarily exercised. |
+| Save properties | Explicit confirmation and validation/render again; stores a scene-bound override under the exact root/child ID, then reloads the helper. Removes only that ID's numeric override if any; other object patches/positions stay intact. No YAML/include/backup writes. |
+| Restore properties from YAML | Confirmed removal of that selected object's property/numeric overrides, validating the restored scene. Parent/sibling patches remain. Use Saved overrides manager to recover when unrelated errors block rendering/reset. |
+| Ctrl/Cmd+S | Confirms active property draft save; no autosave. |
 
-Property edits use the same admin-only API and protected asset renderer as the
-rest of the editor. Limits are **64 KiB per layer**, **128 root overrides** and
-**256 KiB per scene**. They follow the current `scene_file`; changing that file
-ignores the old property mapping. Disabling the editor does not disable saved
-properties. Diagnostics report the count, never expressions, variable values,
-root IDs or path bindings.
+### Patch semantics and defaults
 
-There is no Jinja execution on each keystroke: explicitly preview or save.
-Property previews/saves share the per-scene preview rate limit and bounded PNG
-renderer above, reject stale source/settings and recheck watched-state changes
-through rendering. A fresh successful live preview is not required to repair a
-broken expression override; the scene must still be loaded and its source current.
-A runtime error in an unrelated layer can still block preview/save/reset.
+Old saved `left`, `top`, `variables` maps keep working. New `fields` is a partial
+layer mapping: nested maps merge, arrays/scalars replace. `unset` is a list of
+**key-path arrays**, not dotted strings or JSON-pointer syntax. Unsets run first,
+then `fields` merges, then legacy coordinates/variables take precedence. Removing
+a required/defaulted optional value can cause the normal schema default to return;
+removing a required field without replacing it is rejected. Example:
 
-Save or undo numeric position drafts before editing properties. While a property
-draft is dirty, numeric movement and source editing are blocked. Changing layers,
-refreshing, switching scenes or leaving prompts before discarding edits (subject
-to normal browser navigation limitations). Error responses do not discard drafts.
-Property edits do not participate in numeric undo/redo; text controls have native
-undo, and saved properties have the explicit restore action.
+```json
+{
+  "fields": {
+    "opacity": "{{ 0.8 if is_state('light.office', 'on') else 0.3 }}",
+    "shape_style": {"fill": "#20c9ad"},
+    "layout": {"width": "60%"}
+  },
+  "unset": [["shape_style", "stroke"]]
+}
+```
 
-An `animate.left` or `animate.top` track still controls the position and must be
-edited via **Edit all YAML**. Nested children still need source editing. Variables
-local to one root do **not** update separate sibling roots: for room/badge layouts,
-move a group or edit each root/shared definition as appropriate.
+To replace an entire mapping, unset that mapping first and provide the replacement
+under `fields`. Lists (conditions, frame paths, points) replace as whole values;
+unset paths do not index lists. To restore inheritance for one field, remove its
+`fields` entry **and** corresponding unset from the patch; Restore resets the
+whole selected object. No override means the current source-expanded value applies.
+
+The normal layer schema rejects unknown/incompatible fields and conflicting
+content types. Non-group content conversion can explicitly unset its old content
+and associated style then add the new type. **IDs, whole-group deletion/conversion,
+`group.layers`, template/library declarations and scene-wide settings remain
+YAML-only**. Group width/height can change without rewriting children. Adding,
+deleting, duplicating, reparenting and reordering objects are separate future work.
+
+Nested/template child patches are instance-specific by the actual expanded ID.
+They do not rewrite a shared component definition or affect another instance.
+Renaming/removing an ID in source leaves an ignored stored entry visible in the
+override manager. Unpatched fields still inherit later YAML/include/template edits.
+
+### Guards, limits and privacy
+
+Admin-only, enabled loaded entry, source/settings revision checks and rechecked
+state/candidate dependencies apply. Preview/save/reset validates the **whole**
+patched scene using the same schema/layer/source/timeline budgets as file loads,
+then the protected asset renderer. No services/device actions are called. A current
+successful output is not required to repair a render error; the scene must be
+loaded and source-current. Unrelated runtime errors can still block an operation.
+
+Patch limits: **64 KiB/object, 128 objects, 256 KiB/scene**, JSON nesting **16** and
+**10000 visited values**, finite numbers, 64 unsets of 1–8 string keys. Metadata is
+bounded to **64 KiB combined source/effective/patch per object** and **512 KiB shared
+field payload**; oversized/non-JSON objects show a read-only explanation and use
+Edit all YAML instead. These are editor limits, not new renderer/scene limits.
+Raw pre-compilation metadata is retained only while the editor is enabled. Private
+field values, conditions, IDs and paths remain excluded from diagnostics.
+
+Save/undo numeric drafts before property editing. Dirty property drafts block
+numeric movement, source navigation and override-manager mixing. Layer/scene
+switches require discard confirmation. Errors retain drafts; property rendering
+is explicit, not per-keystroke Jinja. Text fields have native history; property
+saves are not part of numeric undo/redo. Preview resolution/first-frame/rate limits
+remain those in the [preview table](#draft-previews-and-resource-limits).

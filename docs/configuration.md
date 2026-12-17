@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.25.0**.
+This reference describes **all integration-owned configuration fields in 0.26.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -140,7 +140,7 @@ An isolated first-frame draft PNG updates after a short editing pause without
 saving. The actual image/camera output changes only after Save and helper reload. Moving/templated/conditions-hidden roots are
 read-only to dragging. Position saves never rewrite YAML; Save YAML explicitly edits
 one selected source file with validation, revision guards and a backup. The right-hand
-Position & Jinja inspector edits templated root expressions/variables through separate
+Layer properties & Jinja inspector edits existing root/child properties through separate
 scene-bound helper overrides; it does not write YAML.
 
 | Storage / UI | Values / default | Meaning |
@@ -149,18 +149,24 @@ scene-bound helper overrides; it does not write YAML.
 | `editor_layout` | Internal optional mapping; absent by default | Config-entry storage only, never scene YAML or a manually edited Options field. Contains `scene_file` binding and `layers` keyed by root ID. |
 | `editor_layout.scene_file` | This entry's configured path | A different configured path ignores the old mapping; saving creates a new single binding. |
 | `editor_layout.layers` | At most 128 ID-to-point mappings | Each point has finite numeric `left` / `top` percentages `0–100`. Other options remain unchanged. Unknown/now-dynamic IDs are not applied. |
-| `editor_properties` | Internal optional mapping; absent by default | Scene-bound root expression/variable overrides, saved through the [Position & Jinja inspector](editor.md#position--jinja-inspector). Never manually edited `.storage` or scene YAML. Values are excluded from diagnostics. |
+| `editor_properties` | Internal optional mapping; absent by default | Scene-bound existing-object property overrides (roots and children), saved through the [Position & Jinja inspector](editor.md#position--jinja-inspector). Never manually edited `.storage` or scene YAML. Values are excluded from diagnostics. |
 | `editor_properties.scene_file` | Configured scene path | Changing the configured path ignores old property overrides. Disabling the editor retains them. |
-| `editor_properties.layers` | At most 128 roots; 256 KiB total | Root ID to optional `left`, `top`, `variables`. Unknown IDs have no effect. Save/restore validates and renders, removes only the target numeric override, preserves other settings. |
-| `editor_properties.layers.<id>.left` / `.top` | Original YAML position unless overridden | Numbers are scene pixels; percentage strings and HA Jinja supported. Inspector submits both fields; moving position tracks require YAML editing. |
-| `editor_properties.layers.<id>.variables` | Original layer variables unless overridden | At most 64 scalar overrides, merged over this root before normal template evaluation. JSON object in UI; no implicit sibling/global changes. Total per-root property payload at most 64 KiB. |
+| `editor_properties.layers` | At most 128 objects; 256 KiB total | Unique root/child ID to optional `left`, `top`, `variables`, `fields`, `unset`. Unknown IDs have no effect. Save/restore validates and renders, removes only the target numeric override, preserves other settings. |
+| `editor_properties.layers.<id>.left` / `.top` | Original YAML position unless overridden | Numbers are pixels in the parent canvas/group; percentages and HA Jinja supported. Legacy quick-position keys override matching `fields.layout` values. Position tracks still drive animated poses. |
+| `editor_properties.layers.<id>.variables` | Original layer variables unless overridden | At most 64 variable names across legacy/fields variable patches; bounded nested JSON supported, normal variable evaluation rules unchanged. Legacy variables merge by name after `fields`. No sibling/global changes. Total per-object patch at most 64 KiB. |
+| `editor_properties.layers.<id>.fields` | Empty partial mapping by default | Any supported layer fields except `id`, `template`, `parameters` or child-list structure. Nested maps merge; lists/scalars replace. `group` accepts width/height only. Whole patched scene is schema/runtime validated. |
+| `editor_properties.layers.<id>.unset` | Empty list by default | At most 64 key-path lists, each 1–8 string keys; remove mapping fields **before** merge. Example `[["shape_style", "fill"]]`. No IDs, whole group or `group.layers` removal. Lists edited as whole field values, not indexed paths. |
+| Common appearance controls | Current source/override values | Width (pixels/%/auto/Jinja), anchor, opacity, rotation, hue, saturation and blend mode. Only changed fields enter the override patch; normal schema/enums/runtime ranges still apply. |
+| Content/style, condition, animation editors | Current expanded object values | Strict JSON with HA syntax highlighting; Jinja stays in JSON strings. Block diffs preserve untouched mapping values; deletions create explicit unsets. Root animation timeline, libraries, IDs, child creation/reorder and scene settings remain in Edit all YAML. |
+| Full override patch | Stored patch; `{}` if absent | Native JSON editor for legacy keys/fields/unsets. Synchronizes quick controls; malformed drafts remain unsaved. 64 KiB/object, nesting ≤16, ≤10000 visited JSON values; finite numbers only. |
+| Inspector metadata limit | 64 KiB combined/object; 512 KiB shared payload budget | Source/effective fields and saved patch are bounded; oversized/non-JSON objects become read-only with Edit all YAML fallback. Does not change render/scene limits. |
 | Validate & preview properties | Explicit action | HA Jinja syntax plus current-state scene resolution and isolated bounded first-frame PNG. No saved settings or files changed. |
 | Save / Restore properties | Explicit confirmed action | Render validation, source/settings/state guards, helper reload. Does not rewrite sources or create backups; Restore removes both target property/numeric overrides. |
 | Left / Top controls | Percentages `0–100` | Declared canvas units, not image/camera pixel dimensions. Untouched-axis precision is preserved. |
 | Drag snap control | Default `0.5%`; `0–10%` | Browser-only temporary setting; zero disables snapping. |
 | Native code fields | HA `ha-code-editor`; no new HA option | YAML source uses `yaml`; positions use `jinja2`; JSON-variable field uses JSON-compatible YAML highlighting, not YAML input semantics. |
 | Native editor tools | Installed HA version | HA syntax highlighting, line numbers, indentation, folding, entity/icon completion, search/replace, copy/fullscreen and native text history. Wrapping and toolbar enabled. |
-| Native editor save / read-only | Existing guarded actions | Ctrl/Cmd+S confirms YAML/property Save. Pending/child locks preserved; per-file/layer history isolated. No automatic source normalization or schema migration. |
+| Native editor save / read-only | Existing guarded actions | Ctrl/Cmd+S confirms YAML/property Save. Pending/stale/display-budget locks preserved; per-file/layer history isolated. No automatic source normalization or schema migration. |
 | Code editor fallback | Labelled plain-text field + Retry | Native component loaded through HA helpers, no CDN/resource installation. Failed/late loading retains draft and save guards. No persisted editor-library preference. |
 | Saved overrides | Explicit admin view; no new HA/YAML option | Inspect position/property storage, binding and loaded-root status. Works with broken/unavailable scenes. Other drafts must be saved/discarded and YAML closed first. |
 | Override ID filter / value disclosure | Empty filter; values collapsed | Browser-only, case-insensitive ID search. Read-only JSON values; no direct `.storage` editing. At most 256 displayed entries per group, 64 KiB per displayed value and 256 KiB total value text; oversized/omitted entries remain removable through group clear. |
@@ -174,7 +180,7 @@ scene-bound helper overrides; it does not write YAML.
 | Auto-preview YAML | Boolean; default `true` per panel session | Browser-only toggle; debounce `1000 ms` after edits/validation/override-mode changes. One flight per panel and shared 750 ms scene server gate. Failure retains edits/last-good image, without retrying unchanged text. |
 | Apply saved overrides | Boolean; default `true` per panel session | Compare candidate with saved property and position overrides or source-only. Never changes stored overrides. Draft canvas dimensions affect only this preview. |
 | YAML editor limits | `1 MiB` per file, existing `4 MiB` graph | YAML files only, no hidden paths/secrets or arbitrary file selection. `20` backups per file then refuse; backup mode `0600`. See [source editing](editor.md#edit-all-yaml-unrestricted-scene-properties). |
-| Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Children are inspected read-only, not silently redirected to root saves. |
+| Objects tree / Search | Empty filter, groups expanded | Hierarchical root/group/child selection; filtered ancestor paths remain visible. Child properties edit their own ID in parent-group units; numeric canvas handles remain root-only. Never redirect a child save to its parent. |
 | Tree density | Browser default `compact` | `26 px` desktop / `34 px` touch rows; `comfortable` is `38` / `44 px`. Stored only as browser-local `image-compositor-editor-tree-view-v1.density`; no HA/YAML option or draft persistence. |
 | Tree labels / status | Compact type/status icons and direct-child counts | Long names ellipsize; actual child prefix may be omitted visually. Full IDs stay in title/accessible label/selection footer and API requests. |
 | Tree search / Reveal selected | Case-insensitive IDs; empty default | Highlight matches, distinguish direct matches from shown ancestor rows, Clear/Escape, reveal selected ancestor path without discarding drafts. Expansion controls disabled while search forces paths open. |
@@ -783,7 +789,7 @@ no YAML, source paths, frame bytes or availability-template text is exported.
 | `render_metrics` | Shared last-successful build timing/cache mapping; no identifiers/paths. |
 | `options` | Stored rendering options, excluding `availability_template` and private `editor_layout` / `editor_properties` data. May omit fields never explicitly saved; use the defaults above. |
 | `selected_outputs` | Canonical image/camera selection, including legacy fallback handling. |
-| `editor_property_override_count` | Number of roots with inspector overrides; no private values. |
+| `editor_property_override_count` | Number of objects with inspector overrides; no private values. |
 | `editor_override_count` | Count of valid saved layout overrides for the bound scene, without IDs/coordinates/path. Not necessarily the number of currently visible roots. |
 | `scene_available` | Availability gate result; does not itself prove that a picture exists or that the most recent render succeeded. |
 | `availability_template_error` | Whether availability evaluation failed; boolean only, not the template/value/error text. |

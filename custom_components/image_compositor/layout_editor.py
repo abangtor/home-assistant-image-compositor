@@ -8,7 +8,7 @@ from homeassistant.helpers.template import is_template_string
 
 from .numeric import number
 from .render_cache import fingerprint
-from .scene import load_scene
+from .scene import load_scene, validate_scene, walk_layers
 
 ENABLED = "enable_visual_editor"
 LAYOUT = "editor_layout"
@@ -95,18 +95,71 @@ PROPERTIES = "editor_properties"
 
 
 def property_values(value):
-    """Bound inspector payloads; variables use the same scalar syntax as YAML."""
-    schema = vol.Schema(
+    """Bound JSON patches; original left/top/variables storage stays compatible."""
+    result = vol.Schema(
         {
             vol.Optional("left"): vol.Any(str, int, float),
             vol.Optional("top"): vol.Any(str, int, float),
-            vol.Optional("variables"): {str: vol.Any(str, int, float, bool, None)},
+            vol.Optional("variables"): {str: object},
+            vol.Optional("fields"): {str: object},
+            vol.Optional("unset"): vol.All(
+                [[vol.All(str, vol.Length(min=1, max=128))]], vol.Length(max=64)
+            ),
         }
-    )
-    result = schema(value)
+    )(value)
+    visited, active = 0, set()
+
+    def check(item, depth=0):
+        nonlocal visited
+        visited += 1
+        if depth > 16 or visited > 10000:
+            raise ValueError("Layer properties exceed nesting/item limits (16/10000)")
+        if isinstance(item, (dict, list)):
+            if id(item) in active:
+                raise ValueError("Circular layer properties")
+            active.add(id(item))
+            if isinstance(item, dict) and any(not isinstance(k, str) for k in item):
+                raise ValueError("Property object keys must be strings")
+            for child in item.values() if isinstance(item, dict) else item:
+                check(child, depth + 1)
+            active.remove(id(item))
+        elif item is not None and type(item) not in (str, int, float, bool):
+            raise ValueError("Layer properties must be JSON values")
+
+    check(result)
     if len(json.dumps(result, allow_nan=False).encode()) > 65536:
         raise ValueError("Layer properties exceed 64 KiB")
-    if len(result.get("variables", {})) > 64:
+    fields = result.get("fields", {})
+    if (
+        "id" in fields
+        or "layers" in fields
+        or "template" in fields
+        or "parameters" in fields
+    ):
+        raise ValueError(
+            "Object identity and component structure must be edited in YAML"
+        )
+    if "group" in fields and (
+        not isinstance(fields["group"], dict)
+        or set(fields["group"]) - {"width", "height"}
+    ):
+        raise ValueError(
+            "Only group dimensions can be overridden; children stay in YAML"
+        )
+    for path in result.get("unset", []):
+        if (
+            not 1 <= len(path) <= 8
+            or path[0] == "id"
+            or path[0] == "group"
+            and (len(path) == 1 or path[1] == "layers")
+        ):
+            raise ValueError(
+                "Cannot unset identity/group children; paths need 1–8 keys"
+            )
+    for variables in (result.get("variables", {}), fields.get("variables", {})):
+        if not isinstance(variables, dict) or len(variables) > 64:
+            raise ValueError("At most 64 layer variables can be overridden")
+    if len(set(result.get("variables", {})) | set(fields.get("variables", {}))) > 64:
         raise ValueError("At most 64 layer variables can be overridden")
     return result
 
@@ -122,6 +175,11 @@ def property_overrides(entry):
     if not isinstance(layers, dict) or len(layers) > 128:
         return {}
     try:
+        if (
+            len(json.dumps(layers, ensure_ascii=False, allow_nan=False).encode())
+            > 256 * 1024
+        ):
+            return {}
         return {
             key: property_values(value)
             for key, value in layers.items()
@@ -131,11 +189,53 @@ def property_overrides(entry):
         return {}
 
 
-def apply_properties(scene, properties):
-    """Private effective definitions; preserve raw YAML and source fingerprint."""
+def layer_fields(layer):
+    """Copy editable fields, without exposing identity or a group's child list."""
+    return {
+        key: deepcopy({k: v for k, v in value.items() if k != "layers"})
+        if key == "group"
+        else deepcopy(value)
+        for key, value in layer.items()
+        if key != "id"
+    }
+
+
+def apply_properties(scene, properties, *, validate=True):
+    """Patch each unique raw node before compilation, preserving source identity."""
     result = deepcopy(scene)
-    for layer in result["layers"]:
+
+    def merge(base, patch):
+        for key, value in patch.items():
+            if isinstance(value, dict) and isinstance(base.get(key), dict):
+                merge(base[key], value)
+            else:
+                base[key] = deepcopy(value)
+
+    for layer, _ in list(walk_layers(result["layers"])):
         patch = properties.get(layer["id"], {})
+        for path in patch.get("unset", []):
+            target = layer
+            for key in path[:-1]:
+                if not isinstance(target, dict):
+                    raise ValueError(
+                        "Unset paths traverse mappings only, not lists/scalars"
+                    )
+                target = target.get(key, {})
+            if not isinstance(target, dict):
+                raise ValueError(
+                    "Unset paths traverse mappings only, not lists/scalars"
+                )
+            target.pop(path[-1], None)
+        merge(layer, patch.get("fields", {}))
+        if not isinstance(layer.setdefault("layout", {}), dict) or not isinstance(
+            layer.setdefault("variables", {}), dict
+        ):
+            raise ValueError("Layer layout and variables must be mappings")
         layer["layout"].update({k: patch[k] for k in ("left", "top") if k in patch})
-        layer["variables"].update(patch.get("variables", {}))
+        layer.setdefault("variables", {}).update(patch.get("variables", {}))
+    if validate and properties:
+        marker = result.pop("_editor_source_revision", None)
+        result = validate_scene(result)
+        if marker is not None:
+            result["_editor_source_revision"] = marker
     return result

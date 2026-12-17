@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
 
@@ -267,10 +268,12 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         path = await self.hass.async_add_executor_job(scene_path, self.root, name)
         definitions = {layer["id"]: layer for layer in scene["layers"]}
         scene = apply_properties(scene, property_overrides(self.entry))
+        effective = deepcopy(scene) if self.entry.options.get(ENABLED) else None
         scene, path, checks = await async_compile_scene(self.hass, scene, path)
         # Install a complete new scene only after loading/compilation succeeds.
         self.scene, self._checks = scene, checks
         self.editor_definitions = definitions
+        self.editor_effective = effective
         self.renderer = SceneRenderer(
             self.root,
             path.parent,

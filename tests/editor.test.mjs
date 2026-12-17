@@ -1288,3 +1288,166 @@ test("source navigation treats prototype-like IDs as data and does not jump into
   );
   assert.ok(p.sourceDirty);
 });
+
+function fullPropertyModel() {
+  const m = treeModel();
+  for (const node of [
+    m.layers[0],
+    m.object_tree[0],
+    ...m.object_tree[0].children,
+  ]) {
+    node.source_fields = {
+      shape: "rectangle",
+      shape_style: { width: 10, height: 10, fill: "red" },
+      layout: { left: "25%", top: "50%", width: "auto", anchor: "center" },
+      variables: { x: 25 },
+      opacity: 1,
+      rotation: 0,
+      hue: 0,
+      saturation: 1,
+      blend_mode: "normal",
+      conditions: [],
+    };
+    node.fields = structuredClone(node.source_fields);
+    node.property_patch = {};
+    node.properties_editable = true;
+    node.coordinate_space = { width: 40, height: 20 };
+    node.source_properties = { left: "25%", top: "50%", variables: { x: 25 } };
+    node.properties = structuredClone(node.source_properties);
+  }
+  return m;
+}
+function fieldEdit(p, id, value) {
+  p.el(id).value = value;
+  p.el(id).dispatchEvent(new Event("input"));
+}
+const fullHandler = (msg, m) => {
+  if (msg.action === "preview_properties")
+    return {
+      png: "AA==",
+      width: 100,
+      height: 50,
+      positions: { root: { left: 20, top: 30 } },
+    };
+  if (msg.action === "save_properties") return { saved: true };
+  return sourceHandler(msg, m);
+};
+test("nested property inspector edits child local coordinates and styles, not its parent", async () => {
+  const { p, calls } = await panel(fullPropertyModel(), fullHandler);
+  p.selectLayer("root.child");
+  assert.equal(p.el("property-left").disabled, false);
+  assert.equal(p.el("left").disabled, true);
+  assert.match(
+    p.el("property-context").textContent,
+    /local coordinates.*40 × 20/,
+  );
+  fieldEdit(p, "property-left", "{{ x }}%");
+  const content = JSON.parse(p.el("property-content").value);
+  content.shape_style.fill = "blue";
+  fieldEdit(p, "property-content", JSON.stringify(content));
+  await p.propertyAction(false);
+  const preview = calls.find((c) => c.action === "preview_properties");
+  assert.equal(preview.layer_id, "root.child");
+  assert.equal(preview.properties.left, "{{ x }}%");
+  assert.deepEqual(preview.properties.fields, {
+    shape_style: { fill: "blue" },
+  });
+  assert.equal(preview.properties.variables, undefined);
+  await p.propertyAction(true);
+  assert.equal(
+    calls.find((c) => c.action === "save_properties").layer_id,
+    "root.child",
+  );
+  assert.equal(p.selected, "root.child");
+});
+test("appearance fields and content blocks produce minimal non-destructive patches", async () => {
+  const { p, calls } = await panel(fullPropertyModel(), fullHandler);
+  fieldEdit(p, "property-opacity", "{{ states('sensor.dim') | float }}");
+  fieldEdit(p, "property-width", "80%");
+  p.el("property-anchor").value = "top_left";
+  p.el("property-anchor").dispatchEvent(new Event("change"));
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.deepEqual(patch, {
+    fields: {
+      opacity: "{{ states('sensor.dim') | float }}",
+      layout: { width: "80%", anchor: "top_left" },
+    },
+  });
+  assert.equal(patch.left, undefined);
+  assert.equal(patch.variables, undefined);
+});
+test("full patch round trips Jinja, unsets and variable maps without erasing quick edits", async () => {
+  const { p, calls } = await panel(fullPropertyModel(), fullHandler);
+  fieldEdit(
+    p,
+    "property-patch",
+    JSON.stringify({
+      fields: {
+        layout: { left: "{{ data.x }}%" },
+        variables: { data: { x: 60 } },
+        shape_style: { fill: "blue" },
+      },
+      unset: [["shape_style", "stroke"]],
+    }),
+  );
+  assert.equal(p.el("property-left").value, "{{ data.x }}%");
+  assert.equal(JSON.parse(p.el("property-variables").value).data.x, 60);
+  fieldEdit(p, "property-left", "70%");
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.equal(patch.left, "70%");
+  assert.equal(patch.fields.layout.left, undefined);
+  assert.equal(patch.fields.shape_style.fill, "blue");
+  assert.deepEqual(patch.unset, [["shape_style", "stroke"]]);
+});
+test("conditions, animation and invalid JSON retain drafts and require explicit confirmation", async () => {
+  const { p, calls } = await panel(fullPropertyModel(), fullHandler);
+  fieldEdit(
+    p,
+    "property-conditions",
+    '[{"condition":"state","entity_id":"light.office","state":"on"}]',
+  );
+  fieldEdit(p, "property-animation", '{"rotation":{"from":0,"to":360}}');
+  fieldEdit(p, "property-content", "{broken");
+  await p.propertyAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  fieldEdit(p, "property-content", JSON.stringify(p.model.layers[0].fields));
+  // This is not a content-only object, so it remains guarded until corrected.
+  await p.propertyAction(false);
+  assert.equal(
+    calls.filter((c) => c.action === "preview_properties").length,
+    0,
+  );
+  fieldEdit(
+    p,
+    "property-content",
+    JSON.stringify({
+      shape: "rectangle",
+      shape_style: { width: 10, height: 10, fill: "green" },
+    }),
+  );
+  globalThis.confirm = () => false;
+  await p.propertyAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  globalThis.confirm = () => true;
+  await p.propertyAction(true);
+  const patch = calls.find((c) => c.action === "save_properties").properties;
+  assert.equal(patch.fields.animate.rotation.to, 360);
+  assert.equal(patch.fields.conditions[0].entity_id, "light.office");
+});
+test("prototype-like variables and SVG IDs stay data rather than mutating object prototypes", async () => {
+  const { p, calls } = await panel(fullPropertyModel(), fullHandler);
+  fieldEdit(
+    p,
+    "property-patch",
+    '{"fields":{"variables":{"__proto__":{"safe":true}},"svg_elements":{"constructor":{"opacity":0.5}}}}',
+  );
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.equal(Object.hasOwn(patch.fields.variables, "__proto__"), true);
+  assert.equal({}.safe, undefined);
+  fieldEdit(p, "property-opacity", "0.5");
+  await p.propertyAction(false);
+  assert.equal({}.safe, undefined);
+});

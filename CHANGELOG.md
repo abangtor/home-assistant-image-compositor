@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.26.0 — Full and nested object property inspector
+
+- Edit existing roots and nested group children using scene-bound overrides:
+  positions/Jinja, inherited variables, width/anchor, opacity/rotation/hue/saturation,
+  blend mode, content/styles/SVG, conditions and animation tracks.
+- Common appearance controls and structured native JSON editors synchronize with a
+  full override patch editor. Unchanged coordinates/variables are not pinned by
+  style-only edits. Partial mappings merge; explicit key-path unsets run first.
+- Validate the complete patched scene with the normal schema, layer/source/timeline
+  budgets, HA conditions/Jinja and bounded private rendering before saving.
+- Preserve source/includes/components and unrelated object/numeric overrides.
+  Template child edits are instance-specific; local coordinates use parent group
+  dimensions. Old left/top/variables patches remain compatible.
+- Bounded metadata and JSON patches; identity and group child-list changes remain
+  YAML-only. Graphical child handles/resize/reordering are not added in this release.
+
 ## 0.25.0 — Saved override manager and source navigation
 
 - Inspect saved numeric/property overrides separately from YAML, including inactive

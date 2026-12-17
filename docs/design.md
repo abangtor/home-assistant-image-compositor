@@ -651,3 +651,20 @@ into the scene schema and never guesses expanded template provenance. Preview
 freshness reads skip index work. The browser offers literal/enclosing instance and
 direct component locations, using native CodeMirror selection-only dispatch or
 plain textarea selection, with per-context/unsaved-draft guards.
+
+
+### Existing-node full property patches
+
+`editor_properties` remains scene-bound and accepts legacy coordinates/variables.
+`fields` recursively merges supported layer maps; key-path `unset` runs before
+merge, legacy keys after. IDs and group child structure are protected. Work from a
+private raw expanded scene, collect original traversal before mutation, rerun the
+normal complete scene validator, then compile HA/Jinja and render privately. This
+prevents invalid newly introduced group structure from escaping schema validation
+during traversal. Load/reload and property/YAML preview use the same patch path.
+
+Editor-enabled coordinators retain raw pre-compilation effective fields separately
+from native HA Template conditions. Metadata is bounded and per-node; child saves
+use globally unique actual IDs and parent-group units. The browser synchronizes
+quick controls with a JSON patch and makes minimal mapping diffs without walking
+inherited JS keys. No child handles or scene/component structural mutation.

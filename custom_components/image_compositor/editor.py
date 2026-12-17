@@ -1,6 +1,7 @@
 """Admin scene editor: non-destructive positions and explicit backed-up YAML saves."""
 
 import asyncio
+import json
 from base64 import b64encode
 from copy import deepcopy
 from pathlib import Path
@@ -21,6 +22,7 @@ from .layout_editor import (
     apply_positions,
     apply_properties,
     editable,
+    layer_fields,
     overrides,
     percent,
     property_overrides,
@@ -31,7 +33,7 @@ from .layout_editor import (
 from .override_editor import inspect_overrides, remove_overrides, settings_revision
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
-from .scene import scene_path
+from .scene import scene_path, walk_layers
 from .source_editor import (
     prepare_source_preview,
     read_sources,
@@ -191,7 +193,7 @@ def render_preview(root, name, snapshot, definitions, layouts):
     }
 
 
-def scene_object_tree(layers, root_id=None):
+def scene_object_tree(layers, root_id=None, metadata=None):
     """Explicit hierarchy, independent of dots/namespaces in arbitrary layer IDs."""
     nodes = []
     for layer in layers:
@@ -223,13 +225,67 @@ def scene_object_tree(layers, root_id=None):
                 "variables": deepcopy(layer["variables"]),
             },
             "children": scene_object_tree(
-                layer["group"]["layers"], root_id or identifier
+                layer["group"]["layers"], root_id or identifier, metadata
             )
             if "group" in layer
             else [],
         }
+        node.update((metadata or {}).get(identifier, {}))
         nodes.append(node)
     return nodes
+
+
+def object_metadata(entry, c, stale):
+    sources = {
+        node["id"]: node for node, _ in walk_layers(list(c.editor_definitions.values()))
+    }
+    patches = property_overrides(entry)
+    budget, result = 512 * 1024, {}
+    effective = getattr(c, "editor_effective", None) or c.scene
+    for layer, canvas in walk_layers(effective["layers"], effective["canvas"]):
+        identifier = layer["id"]
+        if budget <= 0:
+            result[identifier] = {
+                "properties_editable": False,
+                "field_error": "Inspector budget exceeded; use Edit all YAML.",
+                "properties": {"left": "50%", "top": "50%", "variables": {}},
+                "source_properties": {},
+            }
+            continue
+        fields, original = layer_fields(layer), layer_fields(sources[identifier])
+        patch = patches.get(identifier, {})
+        try:
+            size = len(json.dumps([fields, original, patch], allow_nan=False).encode())
+        except (TypeError, ValueError, RecursionError):
+            size = 65537
+        if size > 65536 or size > budget:
+            result[identifier] = {
+                "properties_editable": False,
+                "field_error": "Fields too large/non-JSON; use Edit all YAML.",
+                "properties": {"left": "50%", "top": "50%", "variables": {}},
+                "source_properties": {},
+            }
+            continue
+        budget -= size
+        result[identifier] = {
+            "properties_editable": not stale,
+            "fields": fields,
+            "source_fields": original,
+            "property_patch": deepcopy(patch),
+            "properties": {
+                "left": layer["layout"]["left"],
+                "top": layer["layout"]["top"],
+                "variables": deepcopy(layer["variables"]),
+            },
+            "source_properties": {
+                "left": sources[identifier]["layout"]["left"],
+                "top": sources[identifier]["layout"]["top"],
+                "variables": deepcopy(sources[identifier]["variables"]),
+            },
+            "property_override": identifier in patches,
+            "coordinate_space": {"width": canvas["width"], "height": canvas["height"]},
+        }
+    return result
 
 
 async def handle_scene(hass, entry, c, msg):
@@ -342,6 +398,7 @@ async def handle_scene(hass, entry, c, msg):
             }
             hass.config_entries.async_update_entry(entry, options=options)
             return {"revision": revision(entry, c), "overrides": layouts}
+        metadata = object_metadata(entry, c, stale)
         roots = []
         for identifier, layer in definitions.items():
             position = c.editor_positions.get(identifier)
@@ -388,6 +445,8 @@ async def handle_scene(hass, entry, c, msg):
                     else None,
                 }
             )
+        for root in roots:
+            root.update(metadata.get(root["id"], {}))
         return {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -398,7 +457,10 @@ async def handle_scene(hass, entry, c, msg):
             "stale": stale,
             "entity_id": entity_id,
             "layers": roots,
-            "object_tree": scene_object_tree(c.scene["layers"]),
+            "object_tree": scene_object_tree(
+                (getattr(c, "editor_effective", None) or c.scene)["layers"],
+                metadata=metadata,
+            ),
             "overrides": {
                 k: v
                 for k, v in overrides(entry).items()
@@ -510,12 +572,9 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         )
     identifier = msg.get("layer_id")
     definitions = getattr(c, "editor_definitions", {})
-    if identifier not in definitions:
-        raise HomeAssistantError("Select an existing root layer")
-    if any(
-        key in definitions[identifier].get("animate", {}) for key in ("left", "top")
-    ):
-        raise HomeAssistantError("Animated positions must be edited in YAML")
+    objects = {node["id"]: node for node, _ in walk_layers(list(definitions.values()))}
+    if identifier not in objects:
+        raise HomeAssistantError("Select an existing layer or nested object")
     patches = property_overrides(entry)
     if msg.get("reset_properties"):
         patches.pop(identifier, None)
@@ -523,10 +582,13 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         if "properties" not in msg:
             raise HomeAssistantError("Explicit layer properties are required")
         patches[identifier] = property_values(msg["properties"])
-    if len(str(patches).encode()) > 256 * 1024:
+    if (
+        len(json.dumps(patches, ensure_ascii=False, allow_nan=False).encode())
+        > 256 * 1024
+    ):
         raise HomeAssistantError("Scene property overrides exceed 256 KiB")
     if len(patches) > 128:
-        raise HomeAssistantError("At most 128 layers can have property overrides")
+        raise HomeAssistantError("At most 128 objects can have property overrides")
     # Original definitions have not been compiled into HA runtime templates.
     base = {key: value for key, value in c.scene.items() if key != "layers"}
     base["layers"] = list(deepcopy(definitions).values())
@@ -573,6 +635,13 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
             "top": percent(node["layout"]["top"], candidate["canvas"]["height"]),
         }
         for node in snapshot["layers"]
+    }
+    result["local_positions"] = {
+        node["id"]: {
+            "left": percent(node["layout"]["left"], space["width"]),
+            "top": percent(node["layout"]["top"], space["height"]),
+        }
+        for node, space in walk_layers(snapshot["layers"], snapshot["canvas"])
     }
     if msg["action"] == "save_properties":
         options = {
@@ -670,7 +739,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.25.0",
+            module_url="/image_compositor/editor.js?v=0.26.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
