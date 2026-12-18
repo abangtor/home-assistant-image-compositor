@@ -198,3 +198,75 @@ def test_local_anchors_use_renderer_numeric_syntax_without_js_reparsing(tmp_path
     data["layers"][0]["group"]["layers"][0]["layout"]["left"] = raw
     frame = SceneRenderer(tmp_path, tmp_path).render(data)
     assert frame.layer_geometry["unrelated-id"]["anchor_left"] == 10
+
+
+@pytest.mark.parametrize("angle", [90, 180, 270, -90, 450])
+def test_quarter_turn_geometry_matches_visible_pixels(tmp_path, angle):
+    from math import cos, radians, sin
+
+    data = scene()
+    data["layers"][0]["rotation"] = angle
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    child = frame.layer_geometry["unrelated-id"]
+    assert child["parent_rotation"] == angle % 360
+    assert child["scale_x"] == child["scale_y"] == 2
+    image = Image.open(BytesIO(frame.content))
+    r = radians(angle)
+    x = child["left"] + cos(r) * 10 - sin(r) * 4
+    y = child["top"] + sin(r) * 10 + cos(r) * 4
+    pixel = image.getpixel((int(x), int(y)))
+    assert pixel[:3] == (255, 0, 0) and pixel[3] > 230
+
+
+def test_rotated_group_excludes_children_clipped_before_or_after_rotation(tmp_path):
+    data = scene()
+    parent = data["layers"][0]
+    parent["rotation"] = 90
+    child = parent["group"]["layers"][0]
+    child["layout"]["top"] = -1
+    assert (
+        "unrelated-id"
+        not in SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    )
+    child["layout"]["top"] = "50%"
+    child["layout"]["left"] = 3
+    assert (
+        "unrelated-id"
+        not in SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    )
+
+
+def test_composed_quarter_turns_with_different_scales(tmp_path):
+    data = scene(
+        {
+            "width": 40,
+            "height": 20,
+            "layers": [
+                {
+                    "id": "inner",
+                    "rotation": 270,
+                    "layout": {"left": 20, "top": 10, "width": 10},
+                    "group": {
+                        "width": 20,
+                        "height": 10,
+                        "layers": [
+                            {
+                                "id": "deep",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 2, "height": 2},
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    data["layers"][0]["rotation"] = 90
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    child = frame.layer_geometry["deep"]
+    assert child.get("parent_rotation", 0) == 0
+    assert child["scale_x"] == child["scale_y"] == 1
+    image = Image.open(BytesIO(frame.content))
+    # Two resampling passes soften this tiny 2x2 glyph; its measured center
+    # must still land on the visible raster rather than a transparent corner.
+    assert image.getpixel((int(child["left"] + 1), int(child["top"] + 1)))[3] > 100

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.36.0**.
+This reference describes **all integration-owned configuration fields in 0.37.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -222,7 +222,7 @@ scene-bound helper overrides; it does not write YAML.
 | Grid | Boolean; default `false` | Temporary editor-only grid at `10%` intervals. Not saved into output. |
 | Markers | Boolean; default `true` | Toggle anchors, selection outlines and transform grips without changing layout. |
 | Pick nested objects | Boolean; default `false` per panel session | Bounding-box pick children in reverse paint order; Alt-click also works. Tree selection always supports children. No YAML/HA setting. |
-| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static unrotated fully contained ancestors/child required; inverse X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
+| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static quarter-turn (multiples of 90°), fully contained ancestors/child required; inverse parent rotation and X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
 | Zoom | `Fit` (default), `150%`, `200%`, `300%` | Scroll inside enlarged preview; Fit constrains portrait height. Browser-only view preference. |
 
 Numeric position Save requires admin access, a current successful preview, matching settings/source
@@ -987,3 +987,14 @@ layers:
 Remember: the sequence's `once` applies **inside** the two-second clip. Root
 `loop: true` still repeats the finished clip. Configure output checkboxes,
 resolution, encoding and availability in HA separately.
+
+### Quarter-turn nested graphical controls (0.37)
+
+No new helper/YAML fields. Static ancestor rotations at any multiple of90° are
+eligible when original and rotated raster bounds stay fully contained. Private
+geometry may include `parent_rotation` (90/180/270; absent means0). Oriented hit
+selection and move/resize/rotate gestures invert cumulative parent rotation and
+independently rounded scale axes before building local property overrides. No
+Jinja is replaced on untouched axes. Arbitrary-angle, dynamic, clipped and reduced
+resolution ancestor chains remain inspector-only. Normal explicit Preview/Save,
+source freshness, property budgets and no-YAML-write behavior are unchanged.

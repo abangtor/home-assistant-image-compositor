@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0 — Nested quarter-turn graphical editing
+
+- Move, proportionally resize and rotate children inside static quarter-turn groups.
+- Compose parent rotations/scales, orient selection boxes and invert hit tests and
+  pointer motion into parent-local coordinates. Keep untouched expressions intact.
+- Retain native-grid/static/containment guards, including clipping before rotation.
+  Arbitrary-angle, dynamic and clipped ancestor chains remain inspector-only.
+- Explicit property preview/save and YAML/include-preserving overrides unchanged.
+
 ## 0.36.0 — Structural edit-history compaction
 
 - Explicit Compact journal privately previews a smaller equivalent structural

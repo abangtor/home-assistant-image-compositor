@@ -511,18 +511,20 @@ render and bounded editable metadata. Templated content/geometry and own positio
 width or rotation tracks are conservatively protected. A group's fixed local canvas
 still has stable bounds when only descendants' content is dynamic.
 
-For children, **every ancestor group must have static, unrotated geometry and be
+For children, **every ancestor group must have static geometry with rotations in multiples of 90° and be
 fully contained in its parent/canvas**. The child raster must also be fully
 contained. Scaled groups and multiple group levels are supported, including
-independently rounded X/Y scales. Pointer deltas, proportional resize and angular
+independently rounded X/Y scales. Selection boxes follow the parent orientation,
+not the child’s own clipped rotation. Pointer deltas, proportional resize and angular
 deltas are converted back into parent-local coordinates. Child rotation itself is
-supported; rotating a group makes its descendants inspector-only. Templated or
+supported; non-quarter-turn group rotations keep descendants inspector-only. Templated or
 animated ancestor positions/width/rotation, hidden/clipped content and reduced-grid
 renders stay inspector-only, with a reason in the selected object's note.
 
 Moving/resizing into clipping can remove handles after the next save/refresh; use
 the inspector to recover. Bounding boxes are logical raster extents, not alpha
-hit-tests or a pixel-perfect account of Lanczos edge fringes. Tiny children may be
+hit-tests or a pixel-perfect account of Lanczos edge fringes. Quarter-turned tiny children use real-corner controls rather than padded screen-axis
+controls; zoom or use the inspector when those grips are crowded. Tiny children may be
 easier to edit with zoom or the inspector. When the preview has room, small-object
 grips are spaced apart and kept inside the preview; this does not enlarge the
 measured dashed box. Resize uses pointer deltas, so padded grips still enlarge

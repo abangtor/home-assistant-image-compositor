@@ -474,8 +474,8 @@ def nested_canvas_metadata(c, metadata, ready):
                     for p in ancestors
                 ):
                     reason = "Templated or animated ancestor geometry; use inspector."
-                elif any(number(p["rotation"]) % 360 for p in ancestors):
-                    reason = "Rotated ancestor; use inspector."
+                elif any(number(p["rotation"]) % 90 for p in ancestors):
+                    reason = "Non-quarter-turn ancestor rotation; use inspector."
                 elif (
                     c.data.layer_geometry.get(ancestors[0]["id"], {}).get("native")
                     is False
@@ -1128,7 +1128,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.36.0",
+            module_url="/image_compositor/editor.js?v=0.37.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

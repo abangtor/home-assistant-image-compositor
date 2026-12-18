@@ -2248,3 +2248,70 @@ test("structural undo snapshots are bounded and unchanged previews do not consum
   p.closeStructure(true);
   assert.equal(p.structureUndo.length, 0);
 });
+
+for (const angle of [90, 180, 270]) {
+  test(`rotated ${angle} parent inverts move/resize and hit selection`, async () => {
+    const m = nestedCanvasModel(),
+      child = m.object_tree[0].children[0];
+    child.geometry.parent_rotation = angle;
+    const { p } = await panel(m, fullHandler);
+    p.selectLayer("root.child");
+    p.el("stage").getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 50,
+    });
+    const center = p.sceneDelta(child.geometry, 10, 4);
+    p.selectLayer("root");
+    p.canvasSelect({
+      clientX: 40 + center.x,
+      clientY: 26 + center.y,
+      altKey: true,
+      target: p.el("stage"),
+    });
+    assert.equal(p.selected, "root.child");
+    const shift = p.sceneDelta(child.geometry, 10, 0);
+    gesture(p, "move", 40, 26);
+    p.transformMove({
+      pointerId: 8,
+      clientX: 40 + shift.x,
+      clientY: 26 + shift.y,
+    });
+    p.endTransform({ pointerId: 8 });
+    assert.equal(p.readPropertyPatch().left, "62.5%");
+    assert.equal(p.readPropertyPatch().top, undefined);
+    p.canvasDraftGeometry = null;
+    p.propertyDirty = false;
+    p.el("property-patch").value = "{}";
+    p.form();
+    const grow = p.sceneDelta(child.geometry, 10, 4);
+    gesture(p, "resize", 40, 26);
+    p.transformMove({
+      pointerId: 8,
+      clientX: 40 + grow.x,
+      clientY: 26 + grow.y,
+    });
+    p.endTransform({ pointerId: 8 });
+    assert.equal(p.readPropertyPatch().fields.layout.width, 20);
+    assert.equal(
+      p.el("stage").querySelector(".selection-box").style.transform,
+      `rotate(${angle}deg)`,
+    );
+    p.canvasDraftGeometry = null;
+    p.propertyDirty = false;
+    p.el("property-patch").value = "{}";
+    p.form();
+    const start = p.sceneDelta(child.geometry, 10, 0),
+      end = p.sceneDelta(child.geometry, 0, 10);
+    gesture(p, "rotate", 40 + center.x + start.x, 26 + center.y + start.y);
+    p.transformMove({
+      pointerId: 8,
+      clientX: 40 + center.x + end.x,
+      clientY: 26 + center.y + end.y,
+    });
+    p.endTransform({ pointerId: 8 });
+    assert.equal(p.readPropertyPatch().fields.rotation, 90);
+    p.cancelTransform();
+  });
+}

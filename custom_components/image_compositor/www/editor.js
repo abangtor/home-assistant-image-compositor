@@ -2147,16 +2147,23 @@ export class ImageCompositorEditor extends HTMLElement {
       this.el("nested-pick").checked || e.altKey
         ? this.allTreeNodes()
         : this.model.layers;
-    const hit = [...candidates]
-      .reverse()
-      .find(
-        (n) =>
-          n.geometry &&
-          x >= n.geometry.left &&
-          y >= n.geometry.top &&
-          x <= n.geometry.left + n.geometry.width &&
-          y <= n.geometry.top + n.geometry.height,
-      );
+    const hit = [...candidates].reverse().find(
+      (n) =>
+        n.geometry &&
+        (() => {
+          const p = this.parentDelta(
+            n.geometry,
+            x - n.geometry.left,
+            y - n.geometry.top,
+          );
+          return (
+            p.x >= 0 &&
+            p.y >= 0 &&
+            p.x <= n.geometry.width &&
+            p.y <= n.geometry.height
+          );
+        })(),
+    );
     if (hit) this.selectLayer(hit.id);
   }
   drawTransform() {
@@ -2189,6 +2196,8 @@ export class ImageCompositorEditor extends HTMLElement {
         ? ((moved.top - layer.top) * this.model.canvas.height) / 100
         : 0;
     box.style.cssText = `position:absolute;pointer-events:none;border:1px dashed #1976d2;left:${(geo.left / this.model.canvas.width) * 100}%;top:${(geo.top / this.model.canvas.height) * 100}%;width:${(geo.width / this.model.canvas.width) * 100}%;height:${(geo.height / this.model.canvas.height) * 100}%;z-index:2`;
+    box.style.transformOrigin = "0 0";
+    box.style.transform = `rotate(${geo.parent_rotation || 0}deg)`;
     box.title =
       "Measured unrotated raster box; rotation is clipped inside this box.";
     const stageRect = this.el("stage").getBoundingClientRect();
@@ -2201,6 +2210,7 @@ export class ImageCompositorEditor extends HTMLElement {
     let gripPad = null;
     if (
       layer.nested &&
+      !geo.parent_rotation &&
       (px.width < 64 || px.height < 48) &&
       stageRect.width >= 90 &&
       stageRect.height >= 74
@@ -2315,10 +2325,12 @@ export class ImageCompositorEditor extends HTMLElement {
     const rect = this.el("stage").getBoundingClientRect();
     if (!rect.width || !rect.height) return true;
     const point = this.transformPoint(e),
-      center = {
-        x: geometry.left + geometry.width / 2,
-        y: geometry.top + geometry.height / 2,
-      };
+      offset = this.sceneDelta(
+        geometry,
+        geometry.width / 2,
+        geometry.height / 2,
+      ),
+      center = { x: geometry.left + offset.x, y: geometry.top + offset.y };
     this.transformGesture = {
       kind,
       pointer: e.pointerId,
@@ -2337,6 +2349,19 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("stage").setPointerCapture?.(e.pointerId);
     this.form();
     return true;
+  }
+  parentDelta(geo, x, y) {
+    const angle = ((geo.parent_rotation || 0) * Math.PI) / 180;
+    const cosine = Math.round(Math.cos(angle)),
+      sine = Math.round(Math.sin(angle));
+    return { x: cosine * x + sine * y, y: -sine * x + cosine * y };
+  }
+  sceneDelta(geo, x, y) {
+    return this.parentDelta(
+      { ...geo, parent_rotation: -(geo.parent_rotation || 0) },
+      x,
+      y,
+    );
   }
   transformPoint(e) {
     const r = this.el("stage").getBoundingClientRect();
@@ -2361,12 +2386,17 @@ export class ImageCompositorEditor extends HTMLElement {
     }
     const sx = geo.scale_x || 1,
       sy = geo.scale_y || 1;
+    const localDelta = this.parentDelta(
+      geo,
+      p.x - drag.point.x,
+      p.y - drag.point.y,
+    );
     if (drag.kind === "move") {
       const space = layer.coordinate_space;
       let changed = false;
       for (const [axis, dimension, scale, delta] of [
-        ["left", "width", sx, p.x - drag.point.x],
-        ["top", "height", sy, p.y - drag.point.y],
+        ["left", "width", sx, localDelta.x],
+        ["top", "height", sy, localDelta.y],
       ]) {
         if (Math.abs(delta) < 1e-9) continue;
         const initial = drag.geometry["anchor_" + axis];
@@ -2377,7 +2407,13 @@ export class ImageCompositorEditor extends HTMLElement {
         if (local === initial) continue;
         changed = true;
         patch[axis] = `${(local / space[dimension]) * 100}%`;
-        geo[axis] += (local - initial) * scale;
+        const shifted = this.sceneDelta(
+          geo,
+          axis === "left" ? (local - initial) * scale : 0,
+          axis === "top" ? (local - initial) * scale : 0,
+        );
+        geo.left += shifted.x;
+        geo.top += shifted.y;
         geo["anchor_" + axis] = local;
       }
       if (!changed) {
@@ -2400,8 +2436,8 @@ export class ImageCompositorEditor extends HTMLElement {
         y: oldHeight / (centered ? 2 : 1),
       };
       const w = {
-        x: v.x + (p.x - drag.point.x) / sx,
-        y: v.y + (p.y - drag.point.y) / sy,
+        x: v.x + localDelta.x / sx,
+        y: v.y + localDelta.y / sy,
       };
       const denominator = v.x * v.x + v.y * v.y;
       if (!denominator) return;
@@ -2423,18 +2459,26 @@ export class ImageCompositorEditor extends HTMLElement {
       geo.height = ((oldHeight * width) / oldWidth) * sy;
       geo.width = width * sx;
       if (centered) {
-        geo.left = drag.center.x - geo.width / 2;
-        geo.top = drag.center.y - geo.height / 2;
+        const offset = this.sceneDelta(geo, geo.width / 2, geo.height / 2);
+        geo.left = drag.center.x - offset.x;
+        geo.top = drag.center.y - offset.y;
       }
       setField(patch.fields, ["layout", "width"], width);
     } else {
+      const now = this.parentDelta(
+          geo,
+          p.x - drag.center.x,
+          p.y - drag.center.y,
+        ),
+        initial = this.parentDelta(
+          geo,
+          drag.point.x - drag.center.x,
+          drag.point.y - drag.center.y,
+        );
       let angle =
         geo.rotation +
-        ((Math.atan2((p.y - drag.center.y) / sy, (p.x - drag.center.x) / sx) -
-          Math.atan2(
-            (drag.point.y - drag.center.y) / sy,
-            (drag.point.x - drag.center.x) / sx,
-          )) *
+        ((Math.atan2(now.y / sy, now.x / sx) -
+          Math.atan2(initial.y / sy, initial.x / sx)) *
           180) /
           Math.PI;
       if (e.shiftKey) angle = Math.round(angle / 15) * 15;

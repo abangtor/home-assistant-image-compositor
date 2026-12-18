@@ -739,7 +739,7 @@ measure_canvas derives child boxes from existing first-sample plans, even when a
 cached group skips draw_node. Compose parent offsets and independent X/Y raster
 scales; retain immediate-parent mapping and renderer-resolved base anchors, never
 reparse Python numeric syntax in JS or infer ancestry from IDs. Native
-only and conservative fully contained/unrotated ancestor chains: do not guess
+only and conservative fully contained/static quarter-turn ancestor chains: do not guess
 inverse rotation/clipping/reduced-grid rounding. Root records stay compatible.
 Raw metadata checks ancestor geometry expressions/tracks and own dynamic content;
 ignore descendant content when deciding a fixed-canvas group's own geometry.
@@ -841,3 +841,23 @@ and save do not touch property/position overrides, source files, includes, asset
 or live rendered bytes before reload. No stored format migration. Future YAML
 changes are not equivalent to replaying every original intermediate dependency:
 removed no-ops/lifetimes no longer constrain future source relationships/IDs.
+
+
+### Quarter-turn nested geometry (0.37)
+
+Private plan measurements compose parent 2×2 matrices with integer quarter-turn
+cosines/sines and separately rounded raster scales, around each resized group's
+center (same rotate(-angle), expand=false semantics as Pillow). Quarter turns keep
+matrix columns orthogonal and clip rectangles axis-aligned. Require both the
+pre-rotation local child rectangle and its mapped corners to fit the current
+clip; a child clipped before rotation must not become editable merely because
+its transformed bounds look contained. Only recurse for exact multiples of90°
+on native grid. Dynamic ancestor guards remain in metadata; renderer snapshots
+alone are not authority for editability. Emit optional cumulative parent_rotation.
+
+Browser inverse rotation precedes inverse X/Y scales for local moves, resizing
+and angles. Child boxes/handles inherit parent orientation, not own layer rotation.
+Centered resizing preserves the transformed center; top-left preserves the mapped
+origin. Hit testing inversely maps scene clicks to the oriented raster box. Avoid
+screen-axis padded tiny grips on rotated parents. Ordinary property draft/save
+flow, cancellation and CAS are unchanged. No arbitrary-angle/shear/clipped editing.
