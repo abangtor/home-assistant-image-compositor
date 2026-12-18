@@ -778,3 +778,50 @@ Choose existing-file mode to reuse/repair it; retries never overwrite it. Partia
 write faults attempt cleanup only for the newly created inode, and may leave the
 new directory or a recoverable file if the filesystem itself fails. This is not
 an asset-upload feature or in-place journal compaction.
+
+## Browse local assets
+
+In **Edit objects → Add object → Browse local assets**, choose a root and list a
+folder. Folder buttons navigate downward; **Up one folder** navigates upward.
+The Folder field accepts a known relative subfolder if the root is too large to
+list. **Filter listed names** searches only the current response locally.
+
+| Root | Allowed directory | Inserted source |
+| --- | --- | --- |
+| HA www | Real `/config/www/` directory | `/local/<folder>/<file>` |
+| Scene directory / assets | Real `assets/` directory beside the resolved main scene | `assets/<folder>/<file>` |
+
+Selecting a file switches the guided form to **Image / SVG** and fills its content
+field. Replacing nonempty typed content asks for confirmation. Existing object
+JSON is not replaced until **Build object draft**, which retains its own discard
+confirmation. **Preview add → Save objects** still applies. Merely browsing does
+not mark a scene dirty; selection marks an unsaved guided draft. Closing the picker
+or leaving object mode invalidates outstanding responses. No automatic retries.
+
+This picker is **read-only**. Missing folders are not created; use your normal HA
+file tools to place assets first. It never sends raw bytes/thumbnails to the
+browser or displays SVG directly. Listings contain names, paths and file sizes,
+not a promise the extension is genuine or the contents render successfully.
+Standard safe asset/SVG validation and pixel/cache limits apply when previewing.
+
+Only nonempty regular PNG/JPG/JPEG/WebP/SVG files up to 32 MiB are listed. Symlinks
+(including the root directory itself), hidden/protected names, URL/query/fragment
+characters, control characters and Jinja-looking path names are excluded. Browsing
+uses pinned directory descriptors with no-follow opens, not arbitrary config
+folder access. The asset roots are fixed, never user-supplied absolute paths.
+Normal manually entered sources retain their existing renderer policy.
+
+Listings are shallow: maximum 512 inspected entries including skipped names and
+200 returned assets/subfolders. Too-large folders fail rather than silently
+truncate. Organize files in smaller folders or type a known subfolder. Relative
+folder depth is at most 8 and paths at most 512 UTF-8 bytes. Requests share a 300 ms
+per-scene listing gate; the UI spaces requests 350 ms apart. Close remains available
+while waiting. Server settings/runtime checks reject superseded results; asset
+files may still change later, and preview always rechecks them.
+
+Paths inserted by this builder use static `source`. Animated WebP files do not
+automatically create an animation timeline; use `animated_source` and the normal
+animation settings through advanced editing when desired. GIF/APNG are not listed
+here. No uploads, asset renaming/deletion, recursive search or automatic creation
+of fileless storage is added. Lists stay in panel memory, not saved settings,
+entity attributes or diagnostics; the API remains admin/editor-enabled only.

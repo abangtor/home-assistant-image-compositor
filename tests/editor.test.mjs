@@ -2020,3 +2020,75 @@ test("guided input participates in discard guards and type-specific controls", a
   p.closeStructure();
   assert.equal(p.unsaved(), false);
 });
+
+const assetRows = () => ({
+  root: "www",
+  folder: "",
+  items: [
+    { name: "icons", folder: "icons", source: null, bytes: null },
+    { name: "<img>.svg", folder: null, source: "/local/<img>.svg", bytes: 10 },
+  ],
+});
+test("asset picker selects only a draft path, escapes labels and filters locally", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "assets" ? assetRows() : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  p.openAssets();
+  await tick();
+  await tick();
+  assert.equal(p.el("asset-items").querySelector("img"), null);
+  p.el("asset-filter").value = "<img>";
+  p.drawAssets();
+  assert.equal(p.el("asset-items").querySelectorAll("button").length, 1);
+  p.el("asset-items").querySelector("button").click();
+  assert.equal(p.el("preset-value").value, "/local/<img>.svg");
+  assert.equal(p.el("preset-kind").value, "source");
+  assert.ok(p.structureInputDirty);
+  assert.equal(
+    calls.filter(
+      (c) => c.action === "preview_structure" || c.action === "save_structure",
+    ).length,
+    0,
+  );
+});
+test("asset picker replacement can be declined and closes pending responses safely", async () => {
+  let resolve;
+  const { p } = await panel(model(), (m, d) =>
+    m.action === "assets"
+      ? new Promise((r) => (resolve = r))
+      : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  p.openAssets();
+  await tick();
+  p.closeAssets();
+  resolve(assetRows());
+  await tick();
+  assert.equal(p.el("asset-picker").hidden, true);
+  assert.equal(p.el("browse-assets").disabled, false);
+  assert.deepEqual(p.assetItems, []);
+  p.assetItems = assetRows().items;
+  p.assetOpen = true;
+  p.el("preset-value").value = "{{ keep }}";
+  p.drawAssets();
+  globalThis.confirm = () => false;
+  p.el("asset-items").querySelectorAll("button")[1].click();
+  assert.equal(p.el("preset-value").value, "{{ keep }}");
+});
+test("asset errors retain guided input and do not retry or write settings", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "assets"
+      ? Promise.reject(new Error("Folder limit"))
+      : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  p.el("preset-value").value = "keep.png";
+  p.openAssets();
+  await tick();
+  await tick();
+  assert.match(p.el("asset-status").textContent, /Folder limit/);
+  assert.equal(p.el("preset-value").value, "keep.png");
+  assert.equal(calls.filter((c) => c.action === "assets").length, 1);
+  assert.equal(p.assetBusy, false);
+});

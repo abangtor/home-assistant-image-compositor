@@ -783,3 +783,18 @@ recovery. Other helpers/source/include files and existing reconfiguration untouc
 HA translation error strings reject HTML-like `<name>` placeholders. Use concrete
 filename examples in errors; the regression test checks error text and English
 translation parity before hassfest CI.
+
+
+### Read-only asset browser
+
+Assets WS action is admin/editor-enabled/loaded-entry scoped. Copy root/name/settings
+under coordinator lock, do bounded filesystem scan in executor without holding the
+render lock, then recheck runtime/settings under lock. One inflight/300ms listing
+gate; UI350ms spacing is delay-before-request, not failure retry. Fixed www or main
+scene assets roots; pin directory fds and no-follow every component. Shallow scan
+512 entries/200 rows,8 requested levels/512 UTF-8 bytes, regular nonempty supported
+extensions≤32MiB; skip symlinks/hidden/protected/URL/control/template-like names.
+Metadata only. Never stream raw SVG/untrusted file contents into browser. Source
+is advisory, revalidated by the normal renderer at explicit preview/save. UI uses
+DOM text, local filter, request/entry/epoch/close guards; choosing a path is only a
+guided draft, not JSON replacement or persistence. No file mutation/endpoints.

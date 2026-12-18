@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.34.0 — Local asset picker
+
+- Browse existing static PNG/JPEG/WebP/SVG assets in www or an assets folder beside
+  the resolved main scene; choose a path without typing it in the guided builder.
+- Admin/editor-enabled API, shallow bounded scans, no-follow directory traversal,
+  hidden/protected/template-looking names and symlinks excluded. No file contents,
+  uploads, deletion, thumbnails or raw SVG browser rendering.
+- Local filtering, folder navigation, stale-response guards and confirmation before
+  replacing typed content. Selection only fills the form; Build/Preview/Save remain
+  separate. Actual format/SVG/resource validation stays in the renderer.
+
 ## 0.33.0 — Create blank scenes during setup
 
 - Explicit new-helper path creates an empty canvas without hand-written YAML and

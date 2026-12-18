@@ -93,6 +93,7 @@ async def save(hass, e, data, layouts):
     "action",
     [
         "list",
+        "assets",
         "get",
         "save",
         "preview",
@@ -2075,3 +2076,36 @@ async def test_nested_canvas_disabled_when_grid_stale_or_state_unavailable(
     await hass.async_block_till_done(wait_background_tasks=True)
     child = child_metadata(await get(hass, e))
     assert not child["transform_editable"] and "Native-grid" in child["canvas_reason"]
+
+
+async def test_asset_listing_is_private_read_only_and_rate_limited(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    (tmp_path / "www").mkdir()
+    (tmp_path / "www/test.svg").write_text("private SVG content not returned")
+    options, frame = deepcopy(dict(e.options)), e.runtime_data.data
+    result = await handle_editor(
+        hass, {"action": "assets", "entry_id": e.entry_id, "asset_root": "www"}
+    )
+    assert result["items"][0]["source"] == "/local/test.svg"
+    assert "private SVG content" not in str(result)
+    assert dict(e.options) == options and e.runtime_data.data is frame
+    with pytest.raises(HomeAssistantError, match="busy"):
+        await handle_editor(hass, {"action": "assets", "entry_id": e.entry_id})
+    e.runtime_data._editor_assets_at = 0
+    with pytest.raises(ValueError):
+        await handle_editor(
+            hass, {"action": "assets", "entry_id": e.entry_id, "asset_folder": "../"}
+        )
+    assert not e.runtime_data._editor_assets_busy
+
+
+async def test_asset_listing_rejects_changed_settings(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    (tmp_path / "www").mkdir()
+    with patch(
+        "custom_components.image_compositor.editor.settings_revision",
+        side_effect=["before", "after"],
+    ):
+        with pytest.raises(HomeAssistantError, match="changed during listing"):
+            await handle_editor(hass, {"action": "assets", "entry_id": e.entry_id})
+    assert not e.runtime_data._editor_assets_busy
