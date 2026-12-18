@@ -1984,20 +1984,19 @@ async def test_nested_canvas_metadata_and_local_save_preserve_sources(hass, tmp_
 @pytest.mark.parametrize(
     "fields,reason",
     [
-        ({"rotation": 30}, "Non-quarter-turn ancestor"),
         ({"layout": {"left": "{{ 50 }}"}}, "Templated or animated ancestor"),
         (
             {"animate": {"width": {"from": 80, "to": 40}}},
             "Templated or animated ancestor",
         ),
-        ({"layout": {"width": 200}}, "hidden or clipped"),
+        ({"layout": {"width": 200}}, "hidden, clipped or sheared"),
         (
             {
                 "conditions": [
                     {"condition": "state", "entity_id": "light.visible", "state": "on"}
                 ]
             },
-            "hidden or clipped",
+            "hidden, clipped or sheared",
         ),
     ],
 )
@@ -2346,7 +2345,7 @@ async def test_compaction_source_change_during_worker_rejected(hass, tmp_path):
     assert dict(e.options) == options and e.runtime_data.data is frame
 
 
-@pytest.mark.parametrize("angle", [90, 180, 270])
+@pytest.mark.parametrize("angle", [30, 45, 135, 90, 180, 270])
 async def test_quarter_turn_child_handles_save_local_coordinates(hass, tmp_path, angle):
     e = await nested_canvas_entry(hass, tmp_path)
     await property_action(
@@ -2366,7 +2365,7 @@ async def test_quarter_turn_child_handles_save_local_coordinates(hass, tmp_path,
     files = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
     child = child_metadata(await get(hass, e))
     assert child["transform_editable"] and child["canvas_reason"] is None
-    assert child["geometry"]["parent_rotation"] == angle
+    assert child["geometry"]["parent_rotation"] == pytest.approx(angle)
     await property_action(hass, e, "save_properties", "child", {"left": "55%"})
     await hass.async_block_till_done(wait_background_tasks=True)
     assert child_metadata(await get(hass, e))["geometry"]["anchor_left"] == 22

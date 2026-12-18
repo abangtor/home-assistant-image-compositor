@@ -2352,8 +2352,10 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   parentDelta(geo, x, y) {
     const angle = ((geo.parent_rotation || 0) * Math.PI) / 180;
-    const cosine = Math.round(Math.cos(angle)),
-      sine = Math.round(Math.sin(angle));
+    const snap = (v) =>
+      Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v;
+    const cosine = snap(Math.cos(angle)),
+      sine = snap(Math.sin(angle));
     return { x: cosine * x + sine * y, y: -sine * x + cosine * y };
   }
   sceneDelta(geo, x, y) {
@@ -2449,11 +2451,12 @@ export class ImageCompositorEditor extends HTMLElement {
       width = Math.max(
         1,
         Math.floor(
-          Math.min(
-            width,
-            (4096 * oldWidth) / oldHeight,
-            Math.sqrt((16000000 * oldWidth) / oldHeight),
-          ),
+          1e-9 +
+            Math.min(
+              width,
+              (4096 * oldWidth) / oldHeight,
+              Math.sqrt((16000000 * oldWidth) / oldHeight),
+            ),
         ),
       );
       geo.height = ((oldHeight * width) / oldWidth) * sy;

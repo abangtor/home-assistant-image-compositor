@@ -123,15 +123,11 @@ def test_group_height_rounding_keeps_independent_scale_axes(tmp_path):
     assert geometry["top"] == 11.5
 
 
-@pytest.mark.parametrize(
-    "change", ["rotated", "child_clipped", "group_clipped", "off_canvas"]
-)
+@pytest.mark.parametrize("change", ["child_clipped", "group_clipped", "off_canvas"])
 def test_unsafe_nested_measurements_are_not_offered(tmp_path, change):
     data = scene()
     group = data["layers"][0]
-    if change == "rotated":
-        group["rotation"] = 30
-    elif change == "child_clipped":
+    if change == "child_clipped":
         group["group"]["layers"][0]["layout"]["left"] = 0
     elif change == "group_clipped":
         group["layout"]["left"] = -1
@@ -270,3 +266,80 @@ def test_composed_quarter_turns_with_different_scales(tmp_path):
     # Two resampling passes soften this tiny 2x2 glyph; its measured center
     # must still land on the visible raster rather than a transparent corner.
     assert image.getpixel((int(child["left"] + 1), int(child["top"] + 1)))[3] > 100
+
+
+@pytest.mark.parametrize("angle", [30, 45, 135, -30, 405])
+def test_arbitrary_rotation_geometry_matches_raster_center(tmp_path, angle):
+    from math import cos, radians, sin
+
+    data = scene()
+    data["layers"][0]["rotation"] = angle
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    geo = frame.layer_geometry["unrelated-id"]
+    assert geo["parent_rotation"] == pytest.approx(angle % 360)
+    r = radians(angle)
+    x = geo["left"] + cos(r) * geo["width"] / 2 - sin(r) * geo["height"] / 2
+    y = geo["top"] + sin(r) * geo["width"] / 2 + cos(r) * geo["height"] / 2
+    pixel = Image.open(BytesIO(frame.content)).getpixel((int(x), int(y)))
+    assert pixel[:3] == (255, 0, 0) and pixel[3] > 200
+
+
+def test_rotated_clip_polygon_rejects_corner_inside_enclosing_box(tmp_path):
+    data = scene(
+        {
+            "width": 40,
+            "height": 40,
+            "layers": [
+                {
+                    "id": "inner",
+                    "rotation": 45,
+                    "layout": {"width": 20},
+                    "group": {
+                        "width": 20,
+                        "height": 20,
+                        "layers": [
+                            {
+                                "id": "deep",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 2, "height": 2},
+                                "layout": {"left": 17, "top": 17, "anchor": "top_left"},
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    data["layers"][0]["rotation"] = 45
+    geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert "inner" in geo and "deep" not in geo
+
+
+def test_nonuniform_scaling_followed_by_rotation_guards_sheared_descendants(tmp_path):
+    data = scene(
+        {
+            "width": 3,
+            "height": 2,
+            "layers": [
+                {
+                    "id": "inner",
+                    "rotation": 30,
+                    "layout": {"left": 1, "top": 1, "width": 1},
+                    "group": {
+                        "width": 10,
+                        "height": 10,
+                        "layers": [
+                            {
+                                "id": "deep",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 1, "height": 1},
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    data["layers"][0]["layout"]["width"] = 5
+    geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert "inner" in geo and "deep" not in geo

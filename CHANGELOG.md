@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.38.0 — Arbitrary static nested rotations
+
+- Move/resize/rotate eligible children through arbitrary static group angles.
+- Use cumulative orthogonal transforms and convex ancestor clipping polygons;
+  reject sheared mappings instead of offering misleading graphical controls.
+- Preserve exact quarter-turn behavior, local coordinates and guarded property
+  saves. Dynamic, clipped and reduced-grid cases remain inspector-only.
+
 ## 0.37.0 — Nested quarter-turn graphical editing
 
 - Move, proportionally resize and rotate children inside static quarter-turn groups.

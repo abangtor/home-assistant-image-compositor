@@ -739,7 +739,7 @@ measure_canvas derives child boxes from existing first-sample plans, even when a
 cached group skips draw_node. Compose parent offsets and independent X/Y raster
 scales; retain immediate-parent mapping and renderer-resolved base anchors, never
 reparse Python numeric syntax in JS or infer ancestry from IDs. Native
-only and conservative fully contained/static quarter-turn ancestor chains: do not guess
+only and conservative fully contained/static orthogonal ancestor chains: do not guess
 inverse rotation/clipping/reduced-grid rounding. Root records stay compatible.
 Raw metadata checks ancestor geometry expressions/tracks and own dynamic content;
 ignore descendant content when deciding a fixed-canvas group's own geometry.
@@ -861,3 +861,23 @@ Centered resizing preserves the transformed center; top-left preserves the mappe
 origin. Hit testing inversely maps scene clicks to the oriented raster box. Avoid
 screen-axis padded tiny grips on rotated parents. Ordinary property draft/save
 flow, cancellation and CAS are unchanged. No arbitrary-angle/shear/clipped editing.
+
+
+### Arbitrary static nested rotation (0.38)
+
+Extend quarter-turn measurements with cosine/sine composition. Preserve exact
+integer quarter-turn trigonometry for backwards compatibility. Before descending,
+reject nonorthogonal cumulative matrix columns (relative dot-product tolerance
+1e-10); arbitrary rotation after nonuniform rounded scaling can shear, so its
+children remain inspector-only rather than displaying wrong resize handles. Map
+parent angle with atan2 and normalize numerical quarter-turn residue. Local and
+scene deltas use matching inverse/forward rotation; snap only near integer trig
+values. A 1e-9 floor tolerance avoids losing a whole resize pixel to roundoff.
+
+Propagate convex output-tile clipping polygons at every ancestor and test all
+mapped child corners, not enclosing AABBs. Each group/child must also fit its
+original local canvas before rotation. Full ancestor containment makes inherited
+input clipping conservative through the chain. Hidden, clipped, dynamic, reduced
+native-grid or shear mappings still expose inspector only. Raster boxes describe
+logical support, not exact antialiased alpha fringes. No source changes or new
+persistent settings, and all normal preview/save/CAS and metadata budgets remain.

@@ -1,22 +1,35 @@
 """Private bounded raster measurements for canvas editing, never entity state."""
 
-from math import hypot
+from math import atan2, cos, degrees, hypot, radians, sin
 
 from .resolution import coordinate
 
 
 def measure_canvas(layers, plan, scene_size, working_size):
-    """Map native, unclipped descendants through static quarter-turn groups.
+    """Map fully contained native descendants through orthogonal affine chains.
 
-    Quarter turns keep parent clipping axis-aligned and mapping columns orthogonal,
-    including independently rounded raster scales. Arbitrary rotations stay guarded.
+    Retain actual convex clipping rectangles at each raster stage. Nonuniform
+    scaling followed by rotation may shear a descendant: do not offer its handles.
     """
     native = scene_size == working_size
     result = {}
 
-    def walk(nodes, origin, matrix, clip, space, nested=False):
+    def walk(nodes, origin, matrix, clips, space, nested=False):
         a, b, c, d = matrix
         sx, sy = hypot(a, c), hypot(b, d)
+        if abs(a * b + c * d) > 1e-10 * sx * sy:
+            return
+
+        def inside(points, polygon):
+            for first, last in zip(polygon, polygon[1:] + polygon[:1]):
+                dx, dy = last[0] - first[0], last[1] - first[1]
+                if any(
+                    dx * (p[1] - first[1]) - dy * (p[0] - first[0])
+                    < -1e-7 * hypot(dx, dy)
+                    for p in points
+                ):
+                    return False
+            return True
 
         def point(x, y):
             return origin[0] + a * x + b * y, origin[1] + c * x + d * y
@@ -25,20 +38,9 @@ def measure_canvas(layers, plan, scene_size, working_size):
             w, h, angle, x, y, *_ = plan[node["id"]][0]
             left, top = point(x, y)
             corners = [
-                point(x + dx, y + dy) for dx, dy in ((0, 0), (w, 0), (0, h), (w, h))
+                point(x + dx, y + dy) for dx, dy in ((0, 0), (w, 0), (w, h), (0, h))
             ]
-            bounds = (
-                min(p[0] for p in corners),
-                min(p[1] for p in corners),
-                max(p[0] for p in corners),
-                max(p[1] for p in corners),
-            )
-            contained = (
-                bounds[0] >= clip[0] - 1e-9
-                and bounds[1] >= clip[1] - 1e-9
-                and bounds[2] <= clip[2] + 1e-9
-                and bounds[3] <= clip[3] + 1e-9
-            )
+            contained = all(inside(corners, clip) for clip in clips)
             if nested and (x < 0 or y < 0 or x + w > space[0] or y + h > space[1]):
                 contained = False
             if nested and not contained:
@@ -60,12 +62,20 @@ def measure_canvas(layers, plan, scene_size, working_size):
                     anchor_left=coordinate(node["layout"]["left"], space[0]),
                     anchor_top=coordinate(node["layout"]["top"], space[1]),
                 )
-                if c or a < 0:
-                    geometry["parent_rotation"] = 90 if c > 0 else 270 if c < 0 else 180
+                parent_angle = degrees(atan2(c, a)) % 360
+                quarter = round(parent_angle / 90) * 90
+                if abs(parent_angle - quarter) < 1e-9:
+                    parent_angle = quarter % 360
+                if parent_angle:
+                    geometry["parent_rotation"] = parent_angle
             result[node["id"]] = geometry
-            if "group" in node and native and angle % 90 == 0 and contained:
+            if "group" in node and native and contained:
                 group = node["group"]
-                cosine, sine = ((1, 0), (0, 1), (-1, 0), (0, -1))[int(angle / 90) % 4]
+                cosine, sine = (
+                    ((1, 0), (0, 1), (-1, 0), (0, -1))[int(angle / 90) % 4]
+                    if angle % 90 == 0
+                    else (cos(radians(angle)), sin(radians(angle)))
+                )
                 gx, gy = w / group["width"], h / group["height"]
                 offset = point(
                     x + w / 2 - cosine * w / 2 + sine * h / 2,
@@ -80,7 +90,7 @@ def measure_canvas(layers, plan, scene_size, working_size):
                         (c * cosine + d * sine) * gx,
                         (-c * sine + d * cosine) * gy,
                     ),
-                    bounds,
+                    [*clips, corners],
                     (group["width"], group["height"]),
                     True,
                 )
@@ -89,7 +99,7 @@ def measure_canvas(layers, plan, scene_size, working_size):
         layers,
         (0, 0),
         (scene_size[0] / working_size[0], 0, 0, scene_size[1] / working_size[1]),
-        (0, 0, *scene_size),
+        [[(0, 0), (scene_size[0], 0), scene_size, (0, scene_size[1])]],
         scene_size,
     )
     return result

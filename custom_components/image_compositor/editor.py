@@ -35,7 +35,6 @@ from .layout_editor import (
     read_revision,
     revision,
 )
-from .numeric import number
 from .override_editor import inspect_overrides, remove_overrides, settings_revision
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
@@ -474,15 +473,15 @@ def nested_canvas_metadata(c, metadata, ready):
                     for p in ancestors
                 ):
                     reason = "Templated or animated ancestor geometry; use inspector."
-                elif any(number(p["rotation"]) % 90 for p in ancestors):
-                    reason = "Non-quarter-turn ancestor rotation; use inspector."
                 elif (
                     c.data.layer_geometry.get(ancestors[0]["id"], {}).get("native")
                     is False
                 ):
                     reason = "Native-grid measurements required; use inspector."
                 elif not geometry:
-                    reason = "Object/ancestor hidden or clipped; use inspector."
+                    reason = (
+                        "Object/ancestor hidden, clipped or sheared; use inspector."
+                    )
                 elif not static_canvas_content(layer):
                     reason = "Templated content or animated geometry; use inspector."
                 else:
@@ -1128,7 +1127,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.37.0",
+            module_url="/image_compositor/editor.js?v=0.38.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

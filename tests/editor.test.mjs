@@ -2249,7 +2249,7 @@ test("structural undo snapshots are bounded and unchanged previews do not consum
   assert.equal(p.structureUndo.length, 0);
 });
 
-for (const angle of [90, 180, 270]) {
+for (const angle of [30, 45, 135, 90, 180, 270]) {
   test(`rotated ${angle} parent inverts move/resize and hit selection`, async () => {
     const m = nestedCanvasModel(),
       child = m.object_tree[0].children[0];
@@ -2279,7 +2279,7 @@ for (const angle of [90, 180, 270]) {
       clientY: 26 + shift.y,
     });
     p.endTransform({ pointerId: 8 });
-    assert.equal(p.readPropertyPatch().left, "62.5%");
+    assert.ok(Math.abs(parseFloat(p.readPropertyPatch().left) - 62.5) < 1e-8);
     assert.equal(p.readPropertyPatch().top, undefined);
     p.canvasDraftGeometry = null;
     p.propertyDirty = false;
@@ -2311,7 +2311,7 @@ for (const angle of [90, 180, 270]) {
       clientY: 26 + center.y + end.y,
     });
     p.endTransform({ pointerId: 8 });
-    assert.equal(p.readPropertyPatch().fields.rotation, 90);
+    assert.ok(Math.abs(p.readPropertyPatch().fields.rotation - 90) < 1e-8);
     p.cancelTransform();
   });
 }
