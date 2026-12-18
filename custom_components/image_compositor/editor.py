@@ -36,6 +36,7 @@ from .layout_editor import (
     revision,
 )
 from .override_editor import inspect_overrides, remove_overrides, settings_revision
+from .pose_editor import pose_model, render_pose, timeline
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
 from .scene import scene_path, walk_layers
@@ -281,6 +282,7 @@ async def handle_editor(hass, msg):
         "preview_structure",
         "save_structure",
         "export_scene",
+        "preview_pose",
     ):
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
@@ -697,7 +699,7 @@ async def handle_scene(hass, entry, c, msg):
                 geometry=geometry, transform_editable=root["transform_editable"]
             )
         nested_canvas_metadata(c, metadata, ready and not stale)
-        return {
+        model = {
             "entry_id": entry.entry_id,
             "title": entry.title,
             "revision": revision(entry, c),
@@ -720,6 +722,71 @@ async def handle_scene(hass, entry, c, msg):
                 if k in definitions and editable(definitions[k])
             },
         }
+
+        model["timeline"] = (
+            timeline(c.editor_snapshot)
+            if ready and c.editor_snapshot
+            else {"count": 1, "duration": 0, "fps": 1, "loop": False}
+        )
+        if msg["action"] == "preview_pose":
+            return await handle_pose(hass, entry, c, msg, model, fresh)
+        if msg["action"] == "get":
+            c._editor_pose = {}
+        return model
+
+
+async def handle_pose(hass, entry, c, msg, model, fresh):
+    if (
+        not model["ready"]
+        or model["stale"]
+        or msg.get("expected_revision") != model["revision"]
+        or msg.get("expected_state_revision") != model["state_revision"]
+    ):
+        raise HomeAssistantError("Scene changed; refresh before choosing a pose")
+    index = msg.get("pose_frame")
+    base = {k: v for k, v in c.scene.items() if k != "layers"}
+    base["layers"] = list(deepcopy(c.editor_definitions).values())
+    path = await hass.async_add_executor_job(
+        scene_path, c.root, entry.data["scene_file"]
+    )
+    live_msg = {k: v for k, v in msg.items() if k != "pose_frame"}
+    live_msg["expected_geometry_revision"] = geometry_revision(entry, c)
+    await check_geometry_snapshot(hass, entry, c, live_msg, base, path)
+    state_revision = c._state_revision
+    result = await hass.async_add_executor_job(
+        render_pose, c.root, entry.data["scene_file"], c.editor_snapshot, index
+    )
+    await check_geometry_snapshot(hass, entry, c, live_msg, base, path)
+    after = await hass.async_add_executor_job(
+        read_revision, c.root, entry.data["scene_file"]
+    )
+    if (
+        entry.runtime_data is not c
+        or c._stopped
+        or entry.state is not ConfigEntryState.LOADED
+        or not entry.options.get(ENABLED)
+        or fresh != after
+        or msg["expected_revision"] != revision(entry, c)
+        or state_revision != c._state_revision
+    ):
+        raise HomeAssistantError("Scene/state/settings changed during pose preview")
+    base_revision = geometry_revision(entry, c)
+    token = fingerprint((base_revision, index, result["signature"])).hex()
+    effective = (getattr(c, "editor_effective", None) or c.scene)["layers"]
+    model = pose_model(model, effective, result, index, token)
+    c._editor_pose = {
+        "frame": index,
+        "token": token,
+        "signature": result["signature"],
+        "base_revision": base_revision,
+        "state_revision": state_revision,
+    }
+    return {
+        "png": result["png"],
+        "width": result["width"],
+        "height": result["height"],
+        "model": model,
+    }
 
 
 async def handle_export(hass, entry, c, msg, stale, fresh):
@@ -867,9 +934,20 @@ async def check_geometry_snapshot(hass, entry, c, msg, base, path):
         or c.editor_snapshot is None
         or c.editor_state_revision != c._state_revision
         or msg.get("expected_state_revision") != c.editor_state_revision
-        or msg.get("expected_geometry_revision") != geometry_revision(entry, c)
+        or msg.get("expected_geometry_revision")
+        != (
+            getattr(c, "_editor_pose", {}).get("token")
+            if "pose_frame" in msg
+            else geometry_revision(entry, c)
+        )
     ):
         raise HomeAssistantError("Canvas snapshot changed; refresh before editing")
+    pose = getattr(c, "_editor_pose", {}) if "pose_frame" in msg else None
+    if pose is not None and (
+        pose.get("frame") != msg["pose_frame"]
+        or pose.get("base_revision") != geometry_revision(entry, c)
+    ):
+        raise HomeAssistantError("Frozen pose changed; choose the frame again")
     current = apply_properties(base, property_overrides(entry))
     snapshot, _ = await resolve_editor_snapshot(
         hass, entry, current, path, dict(overrides(entry))
@@ -878,6 +956,14 @@ async def check_geometry_snapshot(hass, entry, c, msg, base, path):
         raise HomeAssistantError(
             "Canvas geometry/state changed; refresh before editing"
         )
+    if pose is not None:
+        sampled = await hass.async_add_executor_job(
+            render_pose, c.root, entry.data["scene_file"], snapshot, msg["pose_frame"]
+        )
+        if sampled["signature"] != pose["signature"]:
+            raise HomeAssistantError(
+                "Frozen pose artwork/geometry changed; choose frame again"
+            )
 
 
 async def handle_properties(hass, entry, c, msg, stale, fresh):
@@ -909,6 +995,20 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
     base = {key: value for key, value in c.scene.items() if key != "layers"}
     base["layers"] = list(deepcopy(definitions).values())
     candidate = apply_properties(base, patches)
+    if "pose_frame" in msg:
+        before = apply_properties(base, property_overrides(entry))
+        old = next(n for n, _ in walk_layers(before["layers"]) if n["id"] == identifier)
+        new = next(
+            n for n, _ in walk_layers(candidate["layers"]) if n["id"] == identifier
+        )
+        for key in ("left", "top", "width", "rotation"):
+            if key in old.get("animate", {}):
+                a = old["layout"] if key != "rotation" else old
+                b = new["layout"] if key != "rotation" else new
+                if a.get(key) != b.get(key):
+                    raise HomeAssistantError(
+                        "Tracked base geometry is read-only in frozen pose mode"
+                    )
     path = await hass.async_add_executor_job(
         scene_path, c.root, entry.data["scene_file"]
     )
@@ -923,14 +1023,28 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
     dependency_before = dependency_revision(hass, dependencies)
     # The snapshot is already resolved: do not restore raw Jinja during preview.
     resolved_definitions = {node["id"]: node for node in snapshot["layers"]}
-    result = await hass.async_add_executor_job(
-        render_preview,
-        c.root,
-        entry.data["scene_file"],
-        snapshot,
-        resolved_definitions,
-        {},
-    )
+    if "pose_frame" in msg:
+        if not msg.get("canvas_edit"):
+            raise HomeAssistantError(
+                "Pose property edits require canvas snapshot guard"
+            )
+        result = await hass.async_add_executor_job(
+            render_pose, c.root, entry.data["scene_file"], snapshot, msg["pose_frame"]
+        )
+        result = {
+            k: v
+            for k, v in result.items()
+            if k not in ("geometry", "signature", "sampled_layers")
+        }
+    else:
+        result = await hass.async_add_executor_job(
+            render_preview,
+            c.root,
+            entry.data["scene_file"],
+            snapshot,
+            resolved_definitions,
+            {},
+        )
     if msg.get("canvas_edit"):
         await check_geometry_snapshot(hass, entry, c, msg, base, path)
     fresh_after = await hass.async_add_executor_job(
@@ -1098,6 +1212,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "remove_overrides",
                 "preview_properties",
                 "save_properties",
+                "preview_pose",
             ]
         ),
         vol.Optional("entry_id"): str,
@@ -1110,6 +1225,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("compact_structure", default=False): bool,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
+        vol.Optional("pose_frame"): vol.All(int, vol.Range(min=0, max=119)),
         vol.Optional("expected_geometry_revision"): vol.All(
             str, vol.Length(min=64, max=64)
         ),

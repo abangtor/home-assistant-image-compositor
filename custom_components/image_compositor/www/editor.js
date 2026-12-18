@@ -155,6 +155,7 @@ export class ImageCompositorEditor extends HTMLElement {
     :host{container-type:inline-size;display:block;box-sizing:border-box;height:100%;overflow:auto;background:var(--primary-background-color,#f4f6f8);color:var(--primary-text-color,#18212b);font-family:var(--paper-font-body1_-_font-family,Arial)}
     *{box-sizing:border-box}header{display:flex;gap:12px;align-items:center;padding:16px;flex-wrap:wrap;background:var(--card-background-color,white);border-bottom:1px solid var(--divider-color,#ccd2da)}h1{font-size:20px;margin:0;flex:1}button,select,input{font:inherit;color:inherit;background:var(--card-background-color,white);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:9px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--primary-color,#1976d2)}#save{background:var(--primary-color,#1976d2);color:white;border:0}.body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:18px}main,aside{min-width:0}#stage{max-height:70vh;margin-inline:auto;position:relative;width:100%;overflow:hidden;touch-action:pan-y;border-radius:12px;border:1px solid var(--divider-color,#ccd2da);background:repeating-conic-gradient(#ccd2da33 0% 25%,transparent 0% 50%) 0/20px 20px}#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}.marker{position:absolute;transform:translate(-50%,-50%);padding:0;width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid white;background:#1976d2;color:white;font-size:12px;box-shadow:0 1px 5px #0008;touch-action:none}.marker.active{background:#e44d26;outline:3px solid #e44d2688}.marker:disabled{background:#64748b;opacity:.85}aside{background:var(--card-background-color,white);padding:16px;border-radius:12px}label{display:block;margin:10px 0 5px}select,input{max-width:100%;width:100%}#scenes{width:320px}aside>button{display:block;width:100%;margin-top:10px}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}p{font-size:13px;line-height:1.5;color:var(--secondary-text-color,#52606d)}#status{padding:4px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}#layer-note{overflow-wrap:anywhere}#dirty{font-size:13px;color:#cf6215;flex:0 0 100px;min-width:100px;min-height:18px;white-space:nowrap}@media(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}#stage{min-height:100px}}
     @container(max-width:700px){.body{grid-template-columns:1fr;padding:12px;gap:12px}header{padding:12px}aside{padding:12px}#scenes{max-width:100%;flex-basis:100%}}
+    #pose-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%;min-width:0}#pose-tools[hidden]{display:none}#pose-frame{width:120px;max-width:100%;padding:0}#pose-status{flex-basis:100%;overflow-wrap:anywhere;font-size:12px}#pose-tools button{min-height:34px;padding:7px}
     .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.tools label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.tools input[type=checkbox]{width:auto;min-height:0}.tools select{width:auto}.viewport{overflow:auto;max-height:72vh;overscroll-behavior:contain}#stage{max-height:none;flex-shrink:0}.grid{display:none;position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#1976d255 1px,transparent 1px),linear-gradient(to bottom,#1976d255 1px,transparent 1px);background-size:10% 10%}#stage[data-grid=true] .grid{display:block}.align{display:flex;gap:6px;margin:8px 0}.align button{flex:1;font-size:13px;padding:7px}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#preview-status{margin:8px 0;min-height:20px}#layers{height:145px}#search{margin-bottom:6px}
     .inspector{border-top:1px solid var(--divider-color,#ccd2da);margin-top:18px;padding-top:12px}.inspector textarea{display:block;width:100%;min-height:70px;resize:vertical;font:13px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aeb8c2);border-radius:8px;padding:8px}.inspector button{margin:5px 0;width:100%}aside summary{cursor:pointer;font-weight:600;padding:8px 0}#numeric-controls{margin-top:14px}#numeric-controls>button{width:100%;margin-top:8px}.inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace}.inspector p{white-space:pre-wrap;overflow-wrap:anywhere}aside{align-self:start}
     .source{margin:0 18px 18px;padding:16px;border:1px solid var(--divider-color,#ccd2da);border-radius:12px;background:var(--card-background-color,white)}.source .tools{margin-top:12px}.source textarea{display:block;box-sizing:border-box;width:100%;min-height:420px;padding:12px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#ccd2da);border-radius:8px;tab-size:2}.source select{width:min(100%,500px)}#source-status{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -176,7 +177,7 @@ export class ImageCompositorEditor extends HTMLElement {
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button><button id="open-overrides">Saved overrides</button><button id="open-structure">Edit objects</button><button id="export-scene" title="Download expanded scene with saved editor changes; does not write YAML or include assets">Download scene YAML</button></header>
     <section id="override-panel" class="override-manager" hidden aria-label="Saved overrides"><h2>Saved overrides</h2><p>These values are stored in this helper, not in YAML. Status is relative to loaded root definitions; hidden layers apply when visible. Removing entries does not rewrite source files. It may reveal YAML errors on the next render.</p><div class="tools"><button id="reload-overrides">Reload overrides</button><button id="clear-overrides">Clear all saved overrides</button><button id="close-overrides">Close overrides</button></div><label for="override-search">Filter override IDs</label><input id="override-search" type="search" placeholder="Search saved IDs…"><div id="override-groups"></div><p id="override-status" role="status"></p></section>
-    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft action</button><button id="structure-compact" title="Preview a smaller current-source journal; Save objects is still required. Removed history may behave differently after future YAML edits.">Compact journal</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><p>Build a concrete draft, then Preview add and Save objects. Nothing saves automatically.</p><label for="preset-kind">Object type</label><select id="preset-kind"><option value="text">Text</option><option value="icon">MDI icon</option><option value="source">Image / SVG</option><option value="group">Group</option>${SHAPE_PRESETS.map((k) => `<option value="${k}">${k.replaceAll("_", " ")}</option>`).join("")}</select><label for="preset-id">New object ID</label><input id="preset-id" maxlength="128"><button id="preset-suggest">Suggest unique ID</button><label for="preset-value">Text, MDI name or image path (Jinja allowed)</label><image-compositor-code-field id="preset-value" language="jinja2" label="Text, MDI name or image path (Jinja allowed)"></image-compositor-code-field><button id="browse-assets">Browse local assets</button><section id="asset-picker" hidden aria-label="Local asset picker"><h3>Local assets</h3><p>Metadata only; PNG/JPEG/WebP/SVG. Files populate a static image source. Browsing is read-only. Upload below requires separate confirmation; no automatic scene save.</p><label for="asset-root">Asset root</label><select id="asset-root"><option value="www">HA www (/local/)</option><option value="scene_assets">Scene directory / assets</option></select><label for="asset-folder">Folder below root (blank = root)</label><input id="asset-folder" maxlength="512"><div class="tools"><button id="asset-list">List folder</button><button id="asset-up">Up one folder</button><button id="asset-close">Close picker</button></div><label for="asset-filter">Filter listed names</label><input id="asset-filter" type="search"><div id="asset-items" style="max-height:280px;overflow:auto"></div><p id="asset-status" role="status"></p><details><summary>Upload new image (scene assets only)</summary><p>Choose Scene directory / assets above. Static PNG/JPEG/WebP/SVG, up to 2 MiB and 4 megapixels. Existing filenames are never overwritten. Upload writes a file immediately; discarded scene edits do not remove it. Existing references may use it on refresh.</p><label for="asset-upload-file">File to upload</label><input id="asset-upload-file" type="file" accept=".png,.jpg,.jpeg,.webp,.svg"><label for="asset-upload-name">Upload filename</label><input id="asset-upload-name" maxlength="80"><button id="asset-upload">Upload new asset</button><p id="asset-upload-status" role="status"></p></details></section><label for="preset-color">Primary color (CSS or Jinja)</label><image-compositor-code-field id="preset-color" language="jinja2" label="Primary color (CSS or Jinja)"></image-compositor-code-field><div class="row"><div><label for="preset-width">Local width (shape/group pixels)</label><input id="preset-width" type="number" min="1" max="4096" step="1" value="100"></div><div><label for="preset-height">Local height (shape/group pixels)</label><input id="preset-height" type="number" min="1" max="4096" step="1" value="60"></div></div><p>Circle uses width for both axes. Groups start empty/transparent. Image/SVG paths must already exist; text/icon/path fields and colors preserve Jinja.</p><button id="preset-build">Build object draft</button><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label id="nested-pick-control" title="Select nested objects by measured bounds; Alt-click also works"><input type="checkbox" id="nested-pick">Pick nested objects</label><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft action</button><button id="structure-compact" title="Preview a smaller current-source journal; Save objects is still required. Removed history may behave differently after future YAML edits.">Compact journal</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><p>Build a concrete draft, then Preview add and Save objects. Nothing saves automatically.</p><label for="preset-kind">Object type</label><select id="preset-kind"><option value="text">Text</option><option value="icon">MDI icon</option><option value="source">Image / SVG</option><option value="group">Group</option>${SHAPE_PRESETS.map((k) => `<option value="${k}">${k.replaceAll("_", " ")}</option>`).join("")}</select><label for="preset-id">New object ID</label><input id="preset-id" maxlength="128"><button id="preset-suggest">Suggest unique ID</button><label for="preset-value">Text, MDI name or image path (Jinja allowed)</label><image-compositor-code-field id="preset-value" language="jinja2" label="Text, MDI name or image path (Jinja allowed)"></image-compositor-code-field><button id="browse-assets">Browse local assets</button><section id="asset-picker" hidden aria-label="Local asset picker"><h3>Local assets</h3><p>Metadata only; PNG/JPEG/WebP/SVG. Files populate a static image source. Browsing is read-only. Upload below requires separate confirmation; no automatic scene save.</p><label for="asset-root">Asset root</label><select id="asset-root"><option value="www">HA www (/local/)</option><option value="scene_assets">Scene directory / assets</option></select><label for="asset-folder">Folder below root (blank = root)</label><input id="asset-folder" maxlength="512"><div class="tools"><button id="asset-list">List folder</button><button id="asset-up">Up one folder</button><button id="asset-close">Close picker</button></div><label for="asset-filter">Filter listed names</label><input id="asset-filter" type="search"><div id="asset-items" style="max-height:280px;overflow:auto"></div><p id="asset-status" role="status"></p><details><summary>Upload new image (scene assets only)</summary><p>Choose Scene directory / assets above. Static PNG/JPEG/WebP/SVG, up to 2 MiB and 4 megapixels. Existing filenames are never overwritten. Upload writes a file immediately; discarded scene edits do not remove it. Existing references may use it on refresh.</p><label for="asset-upload-file">File to upload</label><input id="asset-upload-file" type="file" accept=".png,.jpg,.jpeg,.webp,.svg"><label for="asset-upload-name">Upload filename</label><input id="asset-upload-name" maxlength="80"><button id="asset-upload">Upload new asset</button><p id="asset-upload-status" role="status"></p></details></section><label for="preset-color">Primary color (CSS or Jinja)</label><image-compositor-code-field id="preset-color" language="jinja2" label="Primary color (CSS or Jinja)"></image-compositor-code-field><div class="row"><div><label for="preset-width">Local width (shape/group pixels)</label><input id="preset-width" type="number" min="1" max="4096" step="1" value="100"></div><div><label for="preset-height">Local height (shape/group pixels)</label><input id="preset-height" type="number" min="1" max="4096" step="1" value="60"></div></div><p>Circle uses width for both axes. Groups start empty/transparent. Image/SVG paths must already exist; text/icon/path fields and colors preserve Jinja.</p><button id="preset-build">Build object draft</button><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label id="nested-pick-control" title="Select nested objects by measured bounds; Alt-click also works"><input type="checkbox" id="nested-pick">Pick nested objects</label><span id="pose-tools"><label for="pose-frame">Animation frame</label><input id="pose-frame" type="range" min="0" max="119" step="1" value="0"><button id="freeze-pose">Freeze frame</button><button id="exit-pose">Exit frame</button><span id="pose-status" role="status"></span></span><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
     <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><button id="find-source">Find in YAML</button><details id="property-inspector" class="inspector"><summary>Layer properties &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><div id="full-properties"><details><summary>Appearance</summary><div id="appearance-fields"></div><label for="property-anchor">Anchor</label><select id="property-anchor"><option value="center">Center</option><option value="top_left">Top left</option></select><label for="property-blend">Blend mode</label><select id="property-blend"><option value="normal">Normal</option><option value="lighten">Lighten</option><option value="screen">Screen</option><option value="multiply">Multiply</option><option value="add">Add</option></select></details><details><summary>Content, styles &amp; SVG</summary><p>JSON fields for this object. Edit text/icon/source, shapes, styles, image sequences, SVG targets, or group width/height. Group children and IDs remain in YAML.</p><label for="property-content">Content and style fields (JSON)</label><image-compositor-code-field id="property-content" language="yaml" label="Content and style fields (JSON)"></image-compositor-code-field></details><details><summary>Conditions &amp; animation</summary><label for="property-conditions">Conditions (JSON list)</label><image-compositor-code-field id="property-conditions" language="yaml" label="Conditions (JSON list)"></image-compositor-code-field><label for="property-animation">Animation tracks (JSON object)</label><image-compositor-code-field id="property-animation" language="yaml" label="Animation tracks (JSON object)"></image-compositor-code-field></details><details><summary>Full override patch</summary><p>Advanced JSON: fields merges layer properties; unset is a list of key paths removed before merging. Existing left/top/variables keys remain supported. IDs, group children and scene-wide settings are not editable here.</p><label for="property-patch">Layer override patch (JSON)</label><image-compositor-code-field id="property-patch" language="yaml" label="Layer override patch (JSON)"></image-compositor-code-field></details></div><details><summary>Definition before property overrides</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><div id="source-targets" hidden><label for="source-location">Object source locations</label><select id="source-location"></select><button id="reveal-source">Go to line</button><p id="source-location-note" class="source-location"></p></div><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     this.propertyControlIds = [
       "property-left",
@@ -389,6 +390,12 @@ export class ImageCompositorEditor extends HTMLElement {
     };
     this.el("undo").onclick = () => this.travel(false);
     this.el("redo").onclick = () => this.travel(true);
+    this.el("freeze-pose").onclick = () => this.freezePose();
+    this.el("exit-pose").onclick = () => this.exitPose();
+    this.el("pose-frame").oninput = () => {
+      this.el("pose-status").textContent =
+        `Requested frame ${Number(this.el("pose-frame").value) + 1}; Freeze frame to display.`;
+    };
     this.el("draft").onclick = () => this.requestPreview();
     this.el("auto-preview").onchange = () => {
       if (this.el("auto-preview").checked) this.schedulePreview();
@@ -594,6 +601,8 @@ export class ImageCompositorEditor extends HTMLElement {
     await this.ready;
   }
   async load(keepYamlMode = false) {
+    this.poseMode = false;
+    this.poseImage = null;
     this.closeStructure(true);
     this.closeOverrides(true);
     this.cancelTransform();
@@ -709,6 +718,22 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   form() {
     if (!this.built) return;
+    const poseCount = this.model?.timeline?.count || 1;
+    this.el("pose-tools").hidden =
+      poseCount <= 1 || this.yamlMode || this.managerOpen || this.structureMode;
+    this.el("pose-frame").max = String(poseCount - 1);
+    this.el("pose-frame").disabled =
+      this.pending ||
+      this.propertyDirty ||
+      this.dirty ||
+      !!this.transformGesture;
+    this.el("freeze-pose").disabled =
+      this.pending ||
+      !this.model?.ready ||
+      this.model.stale ||
+      this.propertyDirty ||
+      this.dirty;
+    this.el("exit-pose").disabled = this.pending || !this.poseMode;
     const layer = this.selectedObject();
     this.propertyForm(layer);
     const p = layer && !layer.nested ? this.point(layer) : {};
@@ -913,6 +938,10 @@ export class ImageCompositorEditor extends HTMLElement {
     this.updateCodeFields();
     this.updateTreeSummary();
     this.drawTransform();
+    if (this.poseMode) {
+      this.el("draft").disabled = true;
+      this.el("auto-preview").disabled = true;
+    }
     this.el("layer-note").textContent = layer?.nested
       ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. ${layer.transform_editable ? "Canvas move/resize/rotate use parent-local units; Save properties applies them." : layer.canvas_reason || "Use the property inspector for local editing."}`
       : layer
@@ -1700,7 +1729,7 @@ export class ImageCompositorEditor extends HTMLElement {
   invalidatePreview() {
     clearTimeout(this.previewTimer);
     this.previewId++;
-    this.draftImage = null;
+    this.draftImage = this.poseMode ? this.poseImage : null;
     this.propertyPositions = null;
     this.preview();
   }
@@ -1722,6 +1751,7 @@ export class ImageCompositorEditor extends HTMLElement {
     }, 850);
   }
   async requestPreview() {
+    if (this.poseMode) return;
     if (this.structureMode) return;
     if (this.previewBusy) {
       this.schedulePreview();
@@ -2116,6 +2146,9 @@ export class ImageCompositorEditor extends HTMLElement {
         const local = result.local_positions?.[layer.id];
         this.el("property-status").textContent =
           "Jinja and current render valid. No settings or files changed." +
+          (this.poseMode
+            ? ` Frozen frame ${this.model.pose_frame + 1}. `
+            : "") +
           (local
             ? ` Resolved base anchor: ${local.left}%, ${local.top}% in the parent canvas/group (tracks may override it).`
             : result.local_positions
@@ -2198,6 +2231,11 @@ export class ImageCompositorEditor extends HTMLElement {
     });
   }
   canTransform(layer) {
+    if (this.poseMode)
+      return (
+        !!layer?.pose_controls?.length &&
+        /^[0-9a-f]{64}$/.test(this.model?.geometry_revision || "")
+      );
     return (
       !!layer?.transform_editable ||
       !!(
@@ -2206,6 +2244,98 @@ export class ImageCompositorEditor extends HTMLElement {
         Number.isInteger(this.model?.state_revision)
       )
     );
+  }
+  canTransformControl(layer, kind) {
+    return (
+      this.canTransform(layer) &&
+      (!this.poseMode || layer.pose_controls.includes(kind))
+    );
+  }
+  async freezePose() {
+    if (
+      this.pending ||
+      this.yamlMode ||
+      this.managerOpen ||
+      this.structureMode ||
+      this.sourceData ||
+      this.dirty ||
+      this.propertyDirty ||
+      this.transformGesture ||
+      !this.model?.ready ||
+      this.model.stale
+    )
+      return;
+    const index = Number(this.el("pose-frame").value),
+      entry = this.entryId;
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= (this.model.timeline?.count || 1)
+    )
+      return;
+    const previous = {
+      model: this.model,
+      poseMode: this.poseMode,
+      poseImage: this.poseImage,
+      draftImage: this.draftImage,
+    };
+    this.pending = true;
+    this.form();
+    try {
+      const result = await this.ws("preview_pose", {
+        entry_id: entry,
+        expected_revision: this.model.revision,
+        expected_state_revision: this.model.state_revision,
+        pose_frame: index,
+      });
+      if (entry !== this.entryId || !this.isConnected) return;
+      if (
+        typeof result.png !== "string" ||
+        result.png.length > 8 * 1024 * 1024 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(result.png) ||
+        result.model?.pose_frame !== index ||
+        !Array.isArray(result.model?.layers) ||
+        !Array.isArray(result.model?.object_tree) ||
+        !Number.isInteger(result.model?.state_revision) ||
+        typeof result.model?.revision !== "string" ||
+        !Number.isInteger(result.model?.timeline?.count) ||
+        result.model.timeline.count < 1 ||
+        result.model.timeline.count > 120 ||
+        !Number.isFinite(result.model?.canvas?.width) ||
+        !Number.isFinite(result.model?.canvas?.height) ||
+        result.model.canvas.width <= 0 ||
+        result.model.canvas.height <= 0 ||
+        !/^[0-9a-f]{64}$/.test(result.model?.geometry_revision || "")
+      )
+        throw Error("Invalid frozen pose response");
+      this.model = result.model;
+      this.poseMode = true;
+      this.propertyLayer = null;
+      this.propertyGeometryGuard = null;
+      this.poseImage = `data:image/png;base64,${result.png}`;
+      this.draftImage = this.poseImage;
+      this.draw();
+      this.el("pose-status").textContent =
+        `Frozen frame ${index + 1}/${this.model.timeline.count}; tracked properties stay inspector-only.`;
+      this.el("preview-status").textContent =
+        "Frozen animation pose · no files or helper output changed";
+    } catch (e) {
+      Object.assign(this, previous);
+      this.el("pose-status").textContent =
+        `Pose not changed: ${e.message || e}`;
+    } finally {
+      this.pending = false;
+      this.form();
+    }
+  }
+  async exitPose() {
+    if (this.pending || !this.poseMode) return;
+    if (
+      this.unsaved() &&
+      !confirm("Discard unsaved edits and exit frozen frame?")
+    )
+      return;
+    await this.load();
   }
   drawTransform() {
     this.el("stage").querySelector(".selection-box")?.remove();
@@ -2335,9 +2465,17 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.dirty &&
       (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
     )
-      for (const kind of geo.clipped && !clippedControls
+      for (const kind of (geo.clipped && !clippedControls
         ? []
-        : [...(layer.nested ? ["move"] : []), "resize", "rotate"]) {
+        : [
+            ...(layer.nested ||
+            (this.poseMode && layer.pose_controls?.includes("move"))
+              ? ["move"]
+              : []),
+            "resize",
+            "rotate",
+          ]
+      ).filter((kind) => this.canTransformControl(layer, kind))) {
         const b = document.createElement("button");
         b.dataset.transform = kind;
         b.setAttribute(
@@ -2412,8 +2550,10 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.model?.ready ||
       this.model.stale ||
       this.structureMode ||
-      !this.canTransform(layer) ||
-      (kind === "move" && !layer.nested) ||
+      !this.canTransformControl(layer, kind) ||
+      (kind === "move" &&
+        !layer.nested &&
+        !(this.poseMode && layer.pose_controls?.includes("move"))) ||
       (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
       e.isPrimary === false
@@ -2452,6 +2592,7 @@ export class ImageCompositorEditor extends HTMLElement {
           ? {
               expected_geometry_revision: this.model.geometry_revision,
               expected_state_revision: this.model.state_revision,
+              ...(this.poseMode ? { pose_frame: this.model.pose_frame } : {}),
             }
           : null,
       noise: {
@@ -2919,6 +3060,10 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
   async openStructure() {
+    if (this.poseMode) {
+      this.status("Exit frozen frame before switching editor modes.");
+      return;
+    }
     if (this.structureMode) return;
     if (
       this.pending ||
@@ -3312,6 +3457,10 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
   async openOverrides() {
+    if (this.poseMode) {
+      this.status("Exit frozen frame before switching editor modes.");
+      return;
+    }
     if (this.pending || !this.entryId) return;
     if (this.unsaved() || this.sourceData || this.structureMode) {
       this.status(
@@ -3691,6 +3840,10 @@ export class ImageCompositorEditor extends HTMLElement {
     this.fit();
   }
   async openSources() {
+    if (this.poseMode) {
+      this.status("Exit frozen frame before switching editor modes.");
+      return;
+    }
     if (this.pending || this.managerOpen || this.structureMode || !this.entryId)
       return;
     if (this.dirty || this.propertyDirty) {

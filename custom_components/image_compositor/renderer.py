@@ -174,6 +174,24 @@ class LayerFootprint:
         return self.width, self.height
 
 
+def sampled_geometry_layers(nodes, progress, canvas):
+    """Sample logical anchors at the same pose as the actual raster plan."""
+    result = []
+    for layer in nodes:
+        node = (
+            sample_layer(layer, progress, {"width": canvas[0], "height": canvas[1]})
+            if layer.get("animate")
+            else deepcopy(layer)
+        )
+        if "group" in node:
+            g = node["group"]
+            g["layers"] = sampled_geometry_layers(
+                g["layers"], progress, (g["width"], g["height"])
+            )
+        result.append(node)
+    return result
+
+
 class SceneRenderer:
     """One worker-owned cache per scene; reuse output for unchanged inputs."""
 
@@ -195,8 +213,17 @@ class SceneRenderer:
         render_at_output_resolution=False,
         prefix_reuse=True,
         still_preview=False,
+        preview_frame=None,
     ):
         self.still_preview = bool(still_preview)
+        self.explicit_pose = preview_frame is not None
+        if self.explicit_pose and (
+            type(preview_frame) is not int or not 0 <= preview_frame < 120
+        ):
+            raise ValueError("Preview frame must be an integer from 0 to 119")
+        if self.explicit_pose and not self.still_preview:
+            raise ValueError("Selected frame requires still preview")
+        self.preview_frame = preview_frame or 0
         self.output_format = output_format
         self.png_compression = int(png_compression)
         self.quality = int(quality)
@@ -358,11 +385,23 @@ class SceneRenderer:
             if any(is_dynamic(layer) for layer in scene["layers"])
             else None
         )
-        timing = durations(animation) if animation else ()
+        full_timing = durations(animation) if animation else ()
+        if self.still_preview and self.preview_frame >= (len(full_timing) or 1):
+            raise ValueError("Preview frame outside scene timeline")
+        timing = full_timing
         if self.still_preview:
-            timing = timing[:1]
+            timing = timing[self.preview_frame : self.preview_frame + 1]
+
+        def sample_progress(index):
+            if not animation:
+                return 0
+            actual = self.preview_frame if self.still_preview else index
+            return actual / (
+                len(full_timing) if animation["loop"] else max(1, len(full_timing) - 1)
+            )
+
         if animation:
-            count = len(timing)
+            count = len(full_timing) if self.explicit_pose else len(timing)
             if (
                 width * height * count > MAX_ANIMATION_PIXELS
                 or sum(w * h for w, h in set(sizes.values())) * count
@@ -385,15 +424,7 @@ class SceneRenderer:
                     v.get("animate") for v in layer["svg_elements"].values()
                 )
                 phases = (
-                    tuple(
-                        i
-                        / (
-                            len(timing)
-                            if animation["loop"]
-                            else max(1, len(timing) - 1)
-                        )
-                        for i in range(len(timing))
-                    )
+                    tuple(sample_progress(i) for i in range(len(timing)))
                     if dynamic_svg
                     else (0,)
                 )
@@ -441,6 +472,10 @@ class SceneRenderer:
                         )
                     images, byte_count = cached
                     area = sum(im.width * im.height for im in images)
+                    if self.explicit_pose and dynamic_svg:
+                        # Charge the same full-timeline SVG source-pixel budget
+                        # even though the isolated preview rasterizes one pose.
+                        area *= len(full_timing)
                     if (
                         area > 128_000_000 - total_pixels
                         or byte_count > 128 * 1024 * 1024 - actual_bytes
@@ -502,9 +537,13 @@ class SceneRenderer:
         selections = {
             layer["id"]: (
                 (
-                    len(layer["frames"]) - 1
-                    if layer.get("sequence", {}).get("reverse")
-                    else 0,
+                    (sequence_indices(layer, full_timing)[self.preview_frame],)
+                    if self.explicit_pose
+                    else (
+                        len(layer["frames"]) - 1
+                        if layer.get("sequence", {}).get("reverse")
+                        else 0,
+                    )
                 )
                 if self.still_preview
                 else sequence_indices(layer, timing)
@@ -853,7 +892,10 @@ class SceneRenderer:
                         "Animation width track exceeds resized image limits"
                     )
                 work += round(side) * max(1, round(side * image.height / image.width))
-            if work * len(timing) > 256_000_000:
+            if (
+                work * (len(full_timing) if self.explicit_pose else len(timing))
+                > 256_000_000
+            ):
                 raise ValueError("Animation layer work exceeds 256 megapixels")
         del flat_decoded
         for layer, _ in all_layers:
@@ -862,11 +904,7 @@ class SceneRenderer:
         compose_started = perf_counter()
         plans, frame_keys = [], []
         for i in range(len(timing) if animation else 1):
-            progress = (
-                (i / (len(timing) if animation["loop"] else max(1, len(timing) - 1)))
-                if animation
-                else 0
-            )
+            progress = sample_progress(i)
             plan, frame_key = make_plan(progress, i)
             plans.append(plan)
             frame_keys.append(frame_key)
@@ -1277,7 +1315,12 @@ class SceneRenderer:
                 if layer["id"] not in svg_keys
             ),
             layer_geometry=measure_canvas(
-                scene["layers"], plans[0], scene_size, (width, height)
+                sampled_geometry_layers(
+                    scene["layers"], sample_progress(0), (width, height)
+                ),
+                plans[0],
+                scene_size,
+                (width, height),
             ),
             output_sizes=sizes,
             render_time=perf_counter() - started,

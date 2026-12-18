@@ -2593,3 +2593,70 @@ test("snapshot-only handles require fresh metadata and cancel restores previous 
   p.cancelTransform();
   assert.equal(p.propertyGeometryGuard, null);
 });
+
+function poseHandler(msg, data) {
+  if (msg.action === "preview_pose") {
+    const next = structuredClone(data);
+    next.pose_frame = msg.pose_frame;
+    next.geometry_revision = "f".repeat(64);
+    next.timeline = { count: 4, duration: 1, fps: 4, loop: false };
+    for (const n of [next.object_tree[0], next.object_tree[0].children[0]]) {
+      n.pose_frame = msg.pose_frame;
+      n.pose_controls =
+        n.id === "root.child" ? ["move", "resize", "rotate"] : ["resize"];
+      n.transform_editable = false;
+      n.snapshot_transform_editable = true;
+    }
+    next.layers[0] = {
+      ...next.layers[0],
+      ...next.object_tree[0],
+      editable: false,
+    };
+    return { png: "AA==", width: 100, height: 50, model: next };
+  }
+  return fullHandler(msg, data);
+}
+
+test("frozen frame uses explicit isolated preview, per-track controls and guarded pose saves", async () => {
+  const m = nestedCanvasModel();
+  m.timeline = { count: 4, duration: 1, fps: 4, loop: false };
+  m.state_revision = 1;
+  const { p, calls } = await panel(m, poseHandler);
+  p.el("pose-frame").value = "2";
+  await p.freezePose();
+  assert.ok(p.poseMode);
+  assert.equal(p.model.pose_frame, 2);
+  assert.equal(p.el("draft").disabled, true);
+  assert.equal(p.el("stage").querySelector("[data-transform=rotate]"), null);
+  assert.ok(p.el("stage").querySelector("[data-transform=resize]"));
+  p.selectLayer("root.child");
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  await p.propertyAction(false);
+  const req = calls.find((c) => c.action === "preview_properties");
+  assert.equal(req.pose_frame, 2);
+  assert.equal(req.canvas_edit, true);
+  assert.equal(req.expected_geometry_revision, "f".repeat(64));
+  globalThis.confirm = () => false;
+  await p.exitPose();
+  assert.ok(p.poseMode);
+  globalThis.confirm = () => true;
+  await p.exitPose();
+  assert.equal(p.poseMode, false);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+});
+
+test("failed or malformed pose preview keeps existing scene and never saves", async () => {
+  const m = nestedCanvasModel();
+  m.timeline = { count: 4 };
+  const { p, calls } = await panel(m, (msg, data) =>
+    msg.action === "preview_pose"
+      ? { png: "bad data", model: { pose_frame: 0 } }
+      : fullHandler(msg, data),
+  );
+  await p.freezePose();
+  assert.equal(p.poseMode, false);
+  assert.match(p.el("pose-status").textContent, /Invalid frozen pose/);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+});
