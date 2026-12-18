@@ -124,7 +124,7 @@ remain authoritative.
 
 Choose **Timeline target → SVG #id** for an existing `svg_elements` definition on
 the selected layer. This lists configured target IDs, not every element in the SVG
-file; configure new IDs through Content JSON/YAML after closing the timeline.
+file; add bindings for existing source IDs through Manage SVG target definitions (0.54), or use Content JSON/YAML.
 Preview validates the real SVG ID, asset and values using the existing safe renderer.
 No embedded CSS/SMIL/scripts are enabled. SVG coordinates use the target's parent
 user space, not layer pixel/percentage coordinates or reduced output grids.
@@ -147,3 +147,31 @@ target's animation and preserves sibling IDs, whole-layer tracks, origin and sty
 Undo applies within the current scope only; switch back to see its retained valid draft.
 The scene animation timeline must already exist. There is no SVG path morphing,
 canvas target picking or automatic keyframe insertion.
+
+
+## Manage SVG target definitions (0.54)
+
+Expand **Visual keyframe timeline → Manage SVG target definitions**. These are
+bindings to existing source SVG IDs, not new shapes or edits to XML. Preview checks
+that the selected source is SVG and each configured ID exists exactly once. Source
+paths can still use Jinja. A source layer is required for Add; icons, groups, image
+sequences and imported animated-source layers are not supported by SVG controls.
+
+| Control / rule | Default / behavior |
+| --- | --- |
+| New SVG target ID | Literal case-sensitive ID, maximum128 characters; ASCII letter/underscore first, then letters/numbers/underscores/dots/hyphens. No CSS selectors or Jinja IDs. Surrounding whitespace trimmed. |
+| Add SVG target to draft | Explicit action; initializes `origin: [0,0]`, `animate: {}` and selects target. No visible effect until styles/tracks change. Does not change artwork or create a scene animation timeline. |
+| Duplicate ID | Refused without overwriting existing controls. Select that target instead. |
+| Target limit |32 per layer. Add disabled at limit; removal re-enables it. |
+| Remove selected SVG target | Confirmation required; removes all static controls and tracks for selected ID from this draft. Not available for Whole layer. Original source SVG appearance is revealed. |
+| Last target removal | Unsets optional `svg_elements` entirely, not an invalid empty mapping. |
+| Source/sibling preservation | Only selected control definition changes; other target IDs, source path, whole-layer animation and YAML/includes remain untouched. |
+| Draft protection | Disabled during invalid property/timeline inputs, pending actions, canvas/time drags or incompatible editor modes. Existing property permissions apply. |
+| Applying changes | Explicit Preview/Save properties, including normal conflict/pose/state guards and confirmation. Switching layers warns about unsaved edits. No automatic save/preview. |
+
+To undo a removal before saving, discard property drafts/reload (which discards
+other unsaved property edits too), or reconstruct through Content JSON. Timeline
+Undo is for track edits, not target add/remove. Adding the same ID after removal
+creates a fresh default definition; it does not restore the removed styles/tracks.
+Edit origin and static styling in Content JSON/YAML with the timeline closed.
+The integration still does not edit SVG XML, discover IDs or pick SVG parts on canvas.

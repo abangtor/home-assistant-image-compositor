@@ -1098,3 +1098,16 @@ Scope change resets component context/history, not committed property drafts.
 Invalid inputs and active drags disable scope selection; raw content/animation/full
 patch editors locked while visual panel open. No new renderer, XML mutation, server
 endpoint or permission. Existing SVG validation and property/source/pose CAS apply.
+
+
+### Draft SVG binding management (0.54)
+
+Add/remove reuse property-content diff/unset and normal property save validation.
+No XML access/new server endpoint: literal ID validation/32-target limit in UI,
+backend SVG ID/schema/resource checks authoritative on Preview/Save. Add only on
+source definitions (not group/icon/frames/imports), initializes origin0,0 and empty
+animate, selects target/reset timeline context. Remove confirms controls+tracks,
+last removal deletes optional map. Siblings/source untouched; raw Content disabled
+while timeline open. No add/remove timeline Undo: explicit whole-draft discard or
+Content reconstruction; document this distinction. Selection changes call form to
+refresh remove availability. Native/fallback browser mocks verify draft-only steps.

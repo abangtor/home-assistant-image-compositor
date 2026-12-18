@@ -3769,3 +3769,115 @@ test("SVG target IDs including prototype-like names remain literal, with invalid
   assert.equal(p.el("keyframe-target").disabled, true);
   assert.equal(p.keyframeInvalid, true);
 });
+
+async function svgManagementPanel() {
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    delete n.source_fields.shape;
+    delete n.source_fields.shape_style;
+    n.source_fields.source = "fan.svg";
+    n.fields = structuredClone(n.source_fields);
+  }
+  const result = await panel(m, fullHandler);
+  return result;
+}
+test("SVG target creation/removal is draft-only, guarded and does not alter source or sibling fields", async () => {
+  const { p, calls } = await svgManagementPanel();
+  p.el("svg-target-id").value = "blades";
+  p.manageSvgTarget(false);
+  assert.equal(p.propertyDirty, true);
+  assert.equal(p.el("keyframe-target").value, "blades");
+  assert.equal(p.el("keyframes").svgMode, true);
+  const content = JSON.parse(p.el("property-content").value);
+  assert.deepEqual(content.svg_elements.blades, {
+    origin: [0, 0],
+    animate: {},
+  });
+  assert.equal(content.source, "fan.svg");
+  assert.equal(
+    calls.some((c) => c.action === "save_properties"),
+    false,
+  );
+  p.el("svg-target-id").value = "hub";
+  p.manageSvgTarget(false);
+  assert.equal(
+    Object.keys(JSON.parse(p.el("property-content").value).svg_elements).length,
+    2,
+  );
+  globalThis.confirm = () => false;
+  p.manageSvgTarget(true);
+  assert.ok(JSON.parse(p.el("property-content").value).svg_elements.hub);
+  globalThis.confirm = () => true;
+  p.manageSvgTarget(true);
+  p.el("keyframe-target").value = "blades";
+  p.el("keyframe-target").onchange();
+  p.manageSvgTarget(true);
+  assert.equal(
+    JSON.parse(p.el("property-content").value).svg_elements,
+    undefined,
+  );
+  assert.equal(p.el("keyframe-target").value, "");
+  await p.propertyAction(false);
+  assert.ok(calls.some((c) => c.action === "preview_properties"));
+});
+test("SVG target management refuses duplicate/invalid IDs, unsupported layers, oversized count and invalid times", async () => {
+  const { p } = await svgManagementPanel();
+  for (const id of ["", "has space", "1start", "<svg>", "x".repeat(129)]) {
+    p.el("svg-target-id").value = id;
+    p.manageSvgTarget(false);
+    assert.equal(p.propertyDirty, false);
+  }
+  p.el("svg-target-id").value = "__proto__";
+  p.manageSvgTarget(false);
+  assert.ok(
+    Object.hasOwn(
+      JSON.parse(p.el("property-content").value).svg_elements,
+      "__proto__",
+    ),
+  );
+  const before = p.el("property-content").value;
+  p.el("svg-target-id").value = "__proto__";
+  p.manageSvgTarget(false);
+  assert.equal(p.el("property-content").value, before);
+  assert.match(p.el("svg-target-status").textContent, /already configured/);
+  p.keyframeInvalid = true;
+  p.form();
+  p.el("svg-target-id").value = "next";
+  p.manageSvgTarget(false);
+  assert.equal(p.el("property-content").value, before);
+  const plain = await panel(fullPropertyModel(), fullHandler);
+  assert.equal(plain.p.el("svg-target-add").disabled, true);
+});
+test("removing an existing SVG target emits an unset without deleting its siblings or YAML", async () => {
+  const { p, calls } = await svgTimelinePanel();
+  p.manageSvgTarget(true);
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.ok(
+    patch.unset.some(
+      (path) =>
+        JSON.stringify(path) === JSON.stringify(["svg_elements", "blades"]),
+    ),
+  );
+  const content = JSON.parse(p.el("property-content").value);
+  assert.equal(content.svg_elements.blades, undefined);
+  assert.equal(content.svg_elements.hub.fill, "red");
+  assert.equal(
+    calls.some((c) => c.action === "save_source"),
+    false,
+  );
+});
+test("SVG target creation enforces the 32-target limit and re-enables after removing one", async () => {
+  const { p } = await svgManagementPanel();
+  const content = JSON.parse(p.el("property-content").value);
+  content.svg_elements = Object.fromEntries(
+    Array.from({ length: 32 }, (_, i) => ["id" + i, { origin: [0, 0] }]),
+  );
+  fieldEdit(p, "property-content", JSON.stringify(content));
+  assert.equal(p.el("svg-target-add").disabled, true);
+  p.el("keyframe-target").value = "id0";
+  p.el("keyframe-target").onchange();
+  p.form();
+  p.manageSvgTarget(true);
+  assert.equal(p.el("svg-target-add").disabled, false);
+});

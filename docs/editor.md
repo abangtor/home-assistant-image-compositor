@@ -1030,3 +1030,13 @@ Valid drafts survive target switching; timeline undo history resets per scope.
 Animation/content/full-patch JSON stays locked while visual mode is open. Target
 creation, origin and static styles remain JSON/YAML. No new persisted settings.
 [All controls, defaults, units and limits](keyframes.md#svg-target-timelines-053).
+
+
+### SVG target management (0.54)
+
+Create/remove draft SVG control bindings under **Visual keyframe timeline → Manage
+SVG target definitions**. Existing source IDs only; no artwork creation. Add defaults
+to origin `[0,0]` and empty tracks; removal requires confirmation, preserves siblings
+and unsets the optional map when last target is removed. Normal32-target cap and
+Preview/Save guards apply. No new integration settings or file writes.
+[All controls, defaults, limits and removal behavior](keyframes.md#manage-svg-target-definitions-054).

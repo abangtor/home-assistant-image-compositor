@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.54.0 — SVG target management
+
+- Create target definitions in the inspector without editing JSON; defaults origin
+  to [0,0], then select the new target for timeline editing. Source layers only.
+- Confirm removal of target controls/tracks from drafts, preserving source artwork
+  and sibling definitions. Last removal unsets the entire optional mapping.
+- Duplicate/ID/count validation, invalid-draft/gesture guards and explicit Preview/Save.
+- Does not create SVG artwork, discover IDs or rewrite SVG/YAML/include files.
+
 ## 0.53.0 — SVG target timelines
 
 - Select configured SVG IDs and edit all nine numeric/color tracks visually.

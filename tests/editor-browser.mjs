@@ -1883,6 +1883,7 @@ try {
       const p = window.panel;
       for (const n of [p.model.layers[0], p.model.object_tree[0]]) {
         n.source_fields ||= structuredClone(p.model.layers[0].source_fields);
+        n.source_fields.source = "fan.svg";
         n.source_fields.svg_elements = {
           blades: {
             origin: [12, 12],
@@ -1898,6 +1899,24 @@ try {
       p.el("property-animation").closest("details").open = true;
       p.el("keyframe-panel").open = true;
     });
+    await page
+      .getByText("Manage SVG target definitions", { exact: true })
+      .click();
+    await page.getByLabel("New SVG target ID", { exact: true }).fill("spare");
+    await page
+      .getByRole("button", { name: "Add SVG target to draft", exact: true })
+      .click();
+    assert.equal(
+      await page.getByLabel("Timeline target", { exact: true }).inputValue(),
+      "spare",
+    );
+    await page
+      .getByRole("button", { name: "Remove selected SVG target", exact: true })
+      .click();
+    assert.equal(
+      await page.getByLabel("Timeline target", { exact: true }).inputValue(),
+      "",
+    );
     await page
       .getByLabel("Timeline target", { exact: true })
       .selectOption("blades");
