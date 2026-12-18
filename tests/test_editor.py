@@ -2220,3 +2220,127 @@ async def test_upload_reports_late_settings_change_after_success(hass, tmp_path)
         )
     assert result["settings_changed"] and result["uploaded"]
     assert (tmp_path / "assets/new.png").exists()
+
+
+async def test_structure_compaction_preview_save_reload_preserves_includes(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.structure_editor import STRUCTURE
+
+    e = await entry(hass, tmp_path)
+    journal = [{"action": "move", "id": "room", "before": "hidden"}] * 256
+    files = {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    model = await get(hass, e)
+    options, frame = deepcopy(dict(e.options)), e.runtime_data.data
+    result = await handle_editor(
+        hass,
+        {
+            "action": "preview_structure",
+            "entry_id": e.entry_id,
+            "expected_revision": model["revision"],
+            "structure_operations": journal,
+            "compact_structure": True,
+        },
+    )
+    assert result["operations"] == []
+    assert result["compaction"]["operations_before"] == 256
+    assert result["compaction"]["changed"]
+    assert e.runtime_data.data is frame and dict(e.options) == options
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+    await structure_request(hass, e, result["operations"], save=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[STRUCTURE]["operations"] == []
+    assert e.runtime_data.last_update_success
+    path = tmp_path / "layers.yaml"
+    path.write_text(path.read_text().replace("fill: red", "fill: blue"))
+    e.runtime_data.reload_scene = True
+    await e.runtime_data.async_request_refresh()
+    assert e.runtime_data.scene["layers"][0]["shape_style"]["fill"] == "blue"
+    assert not list(tmp_path.glob("*.bak"))
+
+
+@pytest.mark.parametrize(
+    "action,edit",
+    [
+        ("save_structure", None),
+        ("preview_structure", {"action": "delete", "id": "room"}),
+    ],
+)
+async def test_compaction_requires_explicit_separate_preview(
+    hass, tmp_path, action, edit
+):
+    e = await entry(hass, tmp_path)
+    model = await get(hass, e)
+    options = deepcopy(dict(e.options))
+    with pytest.raises(ValueError, match="separate structural preview"):
+        await handle_editor(
+            hass,
+            {
+                "action": action,
+                "entry_id": e.entry_id,
+                "expected_revision": model["revision"],
+                "structure_operations": [],
+                "compact_structure": True,
+                **({"structure_edit": edit} if edit else {}),
+            },
+        )
+    assert dict(e.options) == options
+
+
+async def test_compaction_stale_and_invalid_requests_never_save(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    model = await get(hass, e)
+    options = deepcopy(dict(e.options))
+    for rev, journal, error in [
+        ("old", [], HomeAssistantError),
+        (model["revision"], [{"action": "delete", "id": "missing"}], ValueError),
+    ]:
+        e.runtime_data._editor_preview_at = 0
+        with pytest.raises(error):
+            await handle_editor(
+                hass,
+                {
+                    "action": "preview_structure",
+                    "entry_id": e.entry_id,
+                    "expected_revision": rev,
+                    "structure_operations": journal,
+                    "compact_structure": True,
+                },
+            )
+        assert dict(e.options) == options
+
+
+async def test_compaction_source_change_during_worker_rejected(hass, tmp_path):
+    from custom_components.image_compositor.structure_editor import compact_operations
+
+    e = await entry(hass, tmp_path)
+    model = await get(hass, e)
+    options, frame = deepcopy(dict(e.options)), e.runtime_data.data
+
+    def changed(*args):
+        result = compact_operations(*args)
+        path = tmp_path / "layers.yaml"
+        path.write_text(path.read_text().replace("fill: red", "fill: blue"))
+        return result
+
+    with patch(
+        "custom_components.image_compositor.editor.compact_operations",
+        side_effect=changed,
+    ):
+        with pytest.raises(
+            HomeAssistantError, match="changed during structural preview"
+        ):
+            await handle_editor(
+                hass,
+                {
+                    "action": "preview_structure",
+                    "entry_id": e.entry_id,
+                    "expected_revision": model["revision"],
+                    "structure_operations": [
+                        {"action": "move", "id": "room", "before": "hidden"}
+                    ]
+                    * 20,
+                    "compact_structure": True,
+                },
+            )
+    assert dict(e.options) == options and e.runtime_data.data is frame

@@ -700,7 +700,8 @@ Preview/save source/settings/state guards match other editor operations, under
 the same lock/rate gate. Reset requires settings CAS only and works without valid
 replay. Structural preview trees omit variable payloads; raw journal is private
 admin data and excluded from diagnostics. Source-only YAML previews ignore the
-journal; effective YAML previews replay it. No source serialization or compaction.
+journal; effective YAML previews replay it. No source serialization. Explicit
+non-destructive journal compaction is described below.
 
 
 ### Reparent semantics and tree drops
@@ -814,3 +815,29 @@ A successful write may outlive source/settings changes or network loss: report
 uploaded=true with settings_changed rather than claiming no mutation. UI confirms
 before FileReader, sends only on explicit consent, never inserts object/draft path
 or retries automatically. Existing references may resolve on normal refresh.
+
+
+### Structural journal compaction (0.36)
+
+A separate preview_structure request with compact_structure=true (no edit and
+never save_structure) runs on the worker. Replay/validate the original first.
+Classify retained source IDs versus explicit created/recreated definitions. Detach
+changed source edges, rescue surviving descendants, delete removed ancestors,
+create new group shells/objects in preorder, attach source survivors to final
+parents, then reorder siblings using a longest already-correct subsequence. All
+steps use the ordinary validated replay function and unchanged 128-node/depth,
+source-reference and timeline limits. Candidate construction emits at most256
+operations; validate total JSON bounds and exact full scene equality. Return the
+original on representability/budget failure, or if operation count would increase
+or JSON bytes would not strictly decrease. No greedy retry/search explosion or
+snapshotting surviving source bodies. Explicit created IDs stay snapshots even
+when their current bodies happen to match deleted source definitions.
+
+Normal private render and source/settings/state CAS still gate successful preview;
+save receives the explicit returned journal and never auto compacts. Browser undo
+stores successful pre-action journals as JSON, max50 snapshots/1MiB UTF-8 total;
+unchanged previews do not consume history and failed undo retains it. Compaction
+and save do not touch property/position overrides, source files, includes, assets
+or live rendered bytes before reload. No stored format migration. Future YAML
+changes are not equivalent to replaying every original intermediate dependency:
+removed no-ops/lifetimes no longer constrain future source relationships/IDs.

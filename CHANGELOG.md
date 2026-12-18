@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.36.0 — Structural edit-history compaction
+
+- Explicit Compact journal privately previews a smaller equivalent structural
+  journal against the current expanded source; Save objects remains required.
+- Eliminate temporary add/delete lifetimes and redundant ordering/reparent history
+  without materializing surviving source definitions or rewriting YAML/includes.
+- Validate original history, every candidate operation and full final-scene equality;
+  keep original if not representable within existing budgets or not smaller.
+- Undo draft action restores compaction and ordinary edits; at most 50 snapshots
+  / 1 MiB total UTF-8 history per open editing session. No storage migration.
+
 ## 0.35.0 — Guarded scene-local asset uploads
 
 - Confirm static PNG/JPEG/WebP/SVG uploads from the editor. Files are validated

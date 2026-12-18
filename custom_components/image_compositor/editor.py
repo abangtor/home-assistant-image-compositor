@@ -50,6 +50,7 @@ from .source_editor import (
 from .structure_editor import (
     STRUCTURE,
     apply_structure,
+    compact_operations,
     duplicate_operation,
     operations,
     stored_operations,
@@ -929,11 +930,20 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
     if "structure_operations" not in msg:
         raise ValueError("Explicit structural journal required")
     journal = operations(msg["structure_operations"])
+    compaction = None
+    if msg.get("compact_structure") and (
+        msg["action"] != "preview_structure" or msg.get("structure_edit")
+    ):
+        raise ValueError("Compaction requires a separate structural preview")
     base = await hass.async_add_executor_job(
         load_with_revision, c.root, entry.data["scene_file"]
     )
     if base["_editor_source_revision"] != fresh:
         raise HomeAssistantError("Source changed")
+    if msg.get("compact_structure"):
+        journal, compaction = await hass.async_add_executor_job(
+            compact_operations, base, journal
+        )
     edit = msg.get("structure_edit")
     if edit:
         if edit.get("action") == "duplicate":
@@ -1006,6 +1016,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
     return {
         **result,
         "operations": journal,
+        "compaction": compaction,
         "object_tree": tree,
         "selected_id": edit.get("layer", {}).get("id")
         if edit and edit["action"] == "add"
@@ -1046,6 +1057,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("asset_data"): vol.All(str, vol.Length(max=MAX_ENCODED)),
         vol.Optional("structure_operations"): operations,
         vol.Optional("structure_edit"): dict,
+        vol.Optional("compact_structure", default=False): bool,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
         vol.Optional("layouts"): dict,
@@ -1116,7 +1128,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.35.0",
+            module_url="/image_compositor/editor.js?v=0.36.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

@@ -49,6 +49,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   and empty groups; no JSON needed for the initial definition.
 - Add concrete objects, duplicate definitions, delete subtrees and reorder siblings
   through a non-destructive structural journal, with preview/confirmed saves.
+  Compact redundant structural history with an undoable private preview.
   Reparent with explicit local-coordinate semantics; desktop drag/drop and
   keyboard/mobile destination controls share the same guarded workflow.
 - Download a flattened effective scene with saved editor changes applied, preserving
@@ -71,7 +72,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.35.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.36.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

@@ -5,7 +5,7 @@ from copy import deepcopy
 
 import voluptuous as vol
 
-from .scene import validate_scene, walk_layers
+from .scene import validate_layer, validate_scene, walk_layers
 
 STRUCTURE = "editor_structure"
 ID = vol.All(str, vol.Length(min=1, max=128))
@@ -186,3 +186,146 @@ def duplicate_operation(scene, identifier, new_id):
         None,
     )
     return {"action": "add", "layer": node, "parent": parent}
+
+
+def compact_operations(scene, journal):
+    """Build a smaller equivalent journal, keeping surviving source nodes live.
+
+    Only explicit user-created/recreated definitions are snapshotted. Validate the
+    original first, every generated step, and exact final equality. On budget or
+    representability failure retain the original, never partially compact it.
+    """
+    original = operations(journal)
+    expected = apply_structure(scene, original)
+    current = deepcopy(scene)
+    candidate = []
+
+    def index(value):
+        nodes, parents = {}, {}
+
+        def visit(layers, parent=None):
+            for node in layers:
+                nodes[node["id"]] = node
+                parents[node["id"]] = parent
+                if "group" in node:
+                    visit(node["group"]["layers"], node["id"])
+
+        visit(value["layers"])
+        return nodes, parents
+
+    source, old_parents = index(scene)
+    final, new_parents = index(expected)
+    created = {
+        node["id"]
+        for op in original
+        if op["action"] == "add"
+        for node, _ in walk_layers([validate_layer(deepcopy(op["layer"]))])
+    }
+    retained = (source.keys() & final.keys()) - created
+    removed = source.keys() - retained
+
+    def emit(op):
+        nonlocal current
+        if len(candidate) >= 256:
+            raise ValueError("Compacted journal exceeds operation budget")
+        current = apply_structure(current, [op])
+        candidate.append(op)
+
+    try:
+        # Detach changed source edges before removing/recreating ancestors. This
+        # also breaks ancestry inversions without ever duplicating an ID.
+        for identifier in source:
+            if identifier in retained and old_parents[identifier] is not None:
+                if old_parents[identifier] in removed or (
+                    old_parents[identifier] != new_parents[identifier]
+                ):
+                    emit(
+                        {
+                            "action": "reparent",
+                            "id": identifier,
+                            "parent": None,
+                            "coordinates": "local",
+                        }
+                    )
+        for identifier in source:
+            if identifier in removed and old_parents[identifier] not in removed:
+                emit({"action": "delete", "id": identifier})
+        # Preorder guarantees destination groups exist; children are added
+        # separately so source survivors are never frozen into a group payload.
+        for identifier, node in final.items():
+            if identifier not in retained:
+                body = deepcopy(node)
+                if "group" in body:
+                    body["group"]["layers"] = []
+                emit(
+                    {
+                        "action": "add",
+                        "layer": body,
+                        "parent": new_parents[identifier],
+                    }
+                )
+        for identifier in final:
+            if identifier in retained and new_parents[identifier] is not None:
+                _, parents = index(current)
+                if parents[identifier] != new_parents[identifier]:
+                    emit(
+                        {
+                            "action": "reparent",
+                            "id": identifier,
+                            "parent": new_parents[identifier],
+                            "coordinates": "local",
+                        }
+                    )
+
+        def order(layers):
+            # Preserve a longest already-ordered subsequence; move only the rest.
+            # Unique IDs bound this quadratic search to 128 small entries.
+            siblings = locate(current["layers"], layers[0]["id"])[0] if layers else []
+            positions = {node["id"]: i for i, node in enumerate(siblings)}
+            chains = []
+            for node in layers:
+                prior = max(
+                    (
+                        chain
+                        for chain in chains
+                        if positions[chain[-1]] < positions[node["id"]]
+                    ),
+                    key=len,
+                    default=[],
+                )
+                chains.append([*prior, node["id"]])
+            keep = set(max(chains, key=len, default=[]))
+            before = None
+            for node in reversed(layers):
+                siblings, position, _ = locate(current["layers"], node["id"])
+                following = (
+                    siblings[position + 1]["id"]
+                    if position + 1 < len(siblings)
+                    else None
+                )
+                if node["id"] not in keep and following != before:
+                    emit({"action": "move", "id": node["id"], "before": before})
+                before = node["id"]
+            for node in layers:
+                if "group" in node:
+                    order(node["group"]["layers"])
+
+        order(expected["layers"])
+        candidate = operations(candidate)
+        if current != expected:
+            raise ValueError("Compacted journal differs from original scene")
+    except (ValueError, vol.Invalid):
+        candidate = original
+
+    def size(value):
+        return len(json.dumps(value, allow_nan=False).encode())
+
+    if len(candidate) > len(original) or size(candidate) >= size(original):
+        candidate = original
+    return candidate, {
+        "changed": candidate != original,
+        "operations_before": len(original),
+        "operations_after": len(candidate),
+        "bytes_before": size(original),
+        "bytes_after": size(candidate),
+    }

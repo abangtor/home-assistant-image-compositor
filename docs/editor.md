@@ -564,7 +564,8 @@ without hand-written YAML. Storage is not fileless.
 | Duplicate selected / Duplicate ID | Snapshot current expanded definition, including saved property/numeric overrides. Descendant IDs remap under new prefix; collisions/oversized IDs rejected. The concrete copy is independent of later original-definition/property edits. Entity references and inherited/quoted Jinja still work normally, not frozen pixel/state snapshots. |
 | Delete selected | Confirmation previews removal of that object and all descendants. Source remains intact; Save objects persists the deletion override. |
 | Move earlier/later | Reorder among current siblings, without changing coordinates or variable scope. Desktop drag/drop can also reorder or reparent; cross-parent moves require explicit scope confirmation. |
-| Undo draft operation | Remove the last operation added since opening this mode, then revalidate/render. Saved operations are not undone individually here. |
+| Undo draft action | Restore the journal before a successful draft edit or compaction, then revalidate/render. History is browser-only: ≤50 snapshots / 1 MiB total UTF-8. Closing, saving or reloading clears it; original saved operations are not individually undone. |
+| Compact journal | Explicitly build and preview a shorter equivalent journal against current source. Shows before/after operations and JSON bytes. Does not save automatically; Undo draft action restores the previous history. Save objects persists the previewed result. |
 | Preview objects | Resample the current structural draft against current states without adding an operation or saving. |
 | Save objects | Confirm the complete previewed journal, rerun schema/conditions/Jinja/current-state/private render and revision checks, then save and reload this helper. No YAML/include/backup files rewritten. |
 | Reset all structural edits | Confirm removal of all saved structural operations and current draft. Added/copied objects disappear, source deletions/reorders revert. Separate property/numeric overrides remain; reused IDs may pick those up. Works even when replay/scene loading failed. |
@@ -581,8 +582,23 @@ create a concrete JSON object or use the source editor instead.
 The journal is bounded to **256 operations / 256 KiB**, JSON depth **40** and
 **100000 visited values**, with full normal 128-node/depth/source/timeline budgets
 validated after every operation. There is no automatic compaction into YAML.
-Reset restores source structure. In-place journal compaction is not added;
-Download scene YAML can export the effective scene into a separate file.
+Reset restores source structure. **Compact journal** can remove redundant moves,
+reparents and temporary added/deleted objects without flattening source definitions.
+It validates the original journal first and every generated step, then compares the
+entire resulting scene before property/numeric overrides. It keeps a candidate only when it
+fits the budgets, is no larger in operation count and is strictly smaller in
+serialized JSON bytes; otherwise it retains the original. This is conservative, not a guaranteed minimal
+journal. Invalid/missing-target histories still require repair/reset. At the
+256-operation limit, compact before trying another edit; neither limit is raised.
+
+Compaction preserves the **current** scene, not every possible future source edit.
+Removed no-op ordering/history dependencies no longer pin those relationships or
+require intermediate source IDs. Surviving source definitions remain live, while
+explicit added/recreated/duplicated definitions remain snapshots. Later additions,
+renames or reparenting in YAML/includes can change the result or invalidate replay:
+refresh and review after source edits. Preview is undoable; after Save objects,
+resetting restores source structure, not the pre-compaction saved journal.
+Download scene YAML can separately export the effective scene.
 Changing `scene_file` ignores the old binding; disabling the editor retains its
 operations. Malformed or missing-target journals fail rather than silently
 selecting another object. Use Reset all structural edits to recover, then rebuild
@@ -633,7 +649,7 @@ Sibling drops do not change variable scope. Node/descendant IDs remain stable,
 including component-expanded IDs whose textual prefix names their old parent.
 
 This is not a promise of pixel-perfect preserved placement after a group change.
-Review the first-frame preview before saving; Undo draft operation can revert an
+Review the first-frame preview before saving; Undo draft action can revert an
 accepted move before Save objects. Saved moves follow normal journal reset rules.
 
 
@@ -777,7 +793,7 @@ If final file creation succeeds but HA setup later fails, the file may remain.
 Choose existing-file mode to reuse/repair it; retries never overwrite it. Partial
 write faults attempt cleanup only for the newly created inode, and may leave the
 new directory or a recoverable file if the filesystem itself fails. This is not
-an asset-upload feature or in-place journal compaction.
+an asset-upload or journal-compaction action. Those controls live in the editor.
 
 ## Browse local assets
 

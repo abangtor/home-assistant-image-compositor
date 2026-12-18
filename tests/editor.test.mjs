@@ -2163,3 +2163,88 @@ test("uncertain upload failures preserve drafts and never auto-retry", async () 
     /List the folder before retrying/,
   );
 });
+
+test("structural compaction is an explicit unsaved preview and can be undone to saved history", async () => {
+  const history = [
+    { action: "move", id: "root" },
+    { action: "move", id: "root" },
+  ];
+  const { p, calls } = await panel(model(), (m, d) => {
+    if (m.action === "structure")
+      return { operations: history, settings_revision: "settings-one" };
+    if (m.action === "preview_structure" && m.compact_structure)
+      return {
+        ...structuralHandler(m, d),
+        operations: [],
+        compaction: {
+          changed: true,
+          operations_before: 2,
+          operations_after: 0,
+          bytes_before: 80,
+          bytes_after: 2,
+        },
+      };
+    return structuralHandler(m, d);
+  });
+  await p.openStructure();
+  assert.equal(p.el("structure-undo").disabled, true);
+  assert.equal(p.el("structure-compact").disabled, false);
+  await p.structureRequest(null, false, null, true);
+  assert.ok(calls.find((c) => c.compact_structure));
+  assert.deepEqual(p.structureJournal, []);
+  assert.ok(p.structureDirty);
+  assert.match(p.el("structure-status").textContent, /Compacted 2 → 0/);
+  assert.equal(p.el("structure-undo").disabled, false);
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+  await p.el("structure-undo").onclick();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(p.structureJournal, history);
+  assert.equal(p.structureDirty, false);
+  assert.equal(p.structureUndo.length, 0);
+});
+
+test("failed compaction or undo retains draft history without automatic save", async () => {
+  let fail = false;
+  const { p, calls } = await panel(model(), (m, d) => {
+    if (fail && m.action === "preview_structure") throw Error("State changed");
+    return structuralHandler(m, d);
+  });
+  await p.openStructure();
+  await p.structureRequest({ action: "move", id: "root" });
+  const before = JSON.stringify(p.structureJournal),
+    undo = JSON.stringify(p.structureUndo);
+  fail = true;
+  await p.structureRequest(null, false, null, true);
+  await p.structureRequest(null, false, [], false, true);
+  assert.equal(JSON.stringify(p.structureJournal), before);
+  assert.equal(JSON.stringify(p.structureUndo), undo);
+  assert.match(p.el("structure-status").textContent, /State changed/);
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+});
+
+test("structural undo snapshots are bounded and unchanged previews do not consume history", async () => {
+  const { p } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  for (let i = 0; i < 52; i++)
+    await p.structureRequest({ action: "move", id: "root" });
+  assert.equal(p.structureUndo.length, 50);
+  await p.structureRequest();
+  assert.equal(p.structureUndo.length, 50);
+  // Artificially large but bounded saved journals check the independent byte cap.
+  p.structureJournal = [
+    { action: "add", layer: { id: "new", text: "a".repeat(250000) } },
+  ];
+  p.structureUndo = [];
+  for (let i = 0; i < 6; i++)
+    await p.structureRequest({ action: "move", id: "root" });
+  assert.ok(p.structureUndo.length < 6);
+  assert.ok(
+    p.structureUndo.reduce(
+      (n, v) => n + new TextEncoder().encode(v).length,
+      0,
+    ) <=
+      1024 * 1024,
+  );
+  p.closeStructure(true);
+  assert.equal(p.structureUndo.length, 0);
+});
