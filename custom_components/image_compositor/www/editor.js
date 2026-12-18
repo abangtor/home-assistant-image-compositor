@@ -1059,9 +1059,10 @@ export class ImageCompositorEditor extends HTMLElement {
       this.el("draft").disabled = true;
       this.el("auto-preview").disabled = true;
     }
-    this.el("preview-help").textContent = this.poseMode
-      ? "Frozen pose: handles edit untracked geometry or the explicitly selected endpoint. Validate & preview properties renders the chosen frame. Save properties is explicit; no keyframes are inserted."
-      : "Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.";
+    if (!this.yamlMode)
+      this.el("preview-help").textContent = this.poseMode
+        ? "Frozen pose: handles edit untracked geometry or the explicitly selected endpoint. Validate & preview properties renders the chosen frame. Save properties is explicit; no keyframes are inserted."
+        : "Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.";
     const endpointNote = this.selectedEndpoint(layer);
     if (endpointNote)
       this.el("pose-status").textContent = endpointNote.supported
