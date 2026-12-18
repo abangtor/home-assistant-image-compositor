@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.44.0 — Frozen animation poses and own-template graphical editing
+
+- Explicit frame slider/Freeze/Exit workflow with native selected-pose geometry
+  and isolated still PNGs. Correct track/sequence/import/SVG timing; live playback
+  and files remain unchanged. Untracked local edits under animated parents supported.
+- Own Jinja text/image/icon/style controls plus confirmed, bounded expression
+  adjustments for supported position/width/rotation syntax. Original expressions
+  stay live; repeated gestures rebase instead of growing nested wrappers.
+- Combine pose and template control restrictions, preserve snapshot/pose guards
+  through graphical and manual previews, and keep tracked-base edits read-only.
+- Fresh asset remeasurement closes same-path dimension/aspect staleness; independent
+  safety tests cover frame parity, wrapper tampering/recursion and source/state races.
+
 ## 0.43.0 — Snapshot-safe templated parent editing
 
 - Graphically edit static children under Jinja-driven parent geometry without

@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.43.0**.
+This reference describes **all integration-owned configuration fields in 0.44.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1044,3 +1044,23 @@ unchanged-scene resolution differing from the stored frame rejects preview/save.
 No automatic retries; drafts retained. Tokens are private admin metadata, never
 entity attributes. Parent Jinja preserved, local child patches only. Animated
 geometry and own templated intrinsic geometry still require inspector/YAML.
+
+### Frozen frames and own-template controls (0.44)
+
+No scene YAML/helper options are added. These are private admin editor controls:
+
+| Control / metadata | Default / bounds | Behavior |
+| --- | --- | --- |
+| Animation frame slider | Frame0; integer0–count−1, at most119 | Moves requested selection only; normal loop/once sampling, sequence holds/reverse/ping-pong, imported sources and SVG tracks preserved. |
+| Freeze frame | Explicit request; active timeline only | Native canvas geometry plus still PNG≤1024px longest side/6MiB; one isolated frame, unchanged live caches/files/settings. Native animation resource limits still apply. |
+| Exit frame | Explicit; discard confirmation when dirty | Returns to saved helper output; successful Save properties also exits. |
+| Frozen editing | Per-control eligibility | Own left/top tracks block Move, width track blocks Resize, rotation track blocks Rotate. Other eligible controls remain; no implicit keyframe insertion or tracked-base baking. |
+| Pose cache | One private signature per helper; no retained PNG | Frame/image/geometry/live-token bound. New pose or normal metadata GET invalidates previous context; another editor can therefore invalidate it. Re-render unchanged selected pose before/after candidate preview/save. |
+| Manual property preview in pose | Chosen frame retained | Sends pose guard even without a prior canvas gesture. Track edits are explicit inspector operations; no guessing endpoint changes. |
+| Own Jinja field adjustment | Explicit confirmation per gesture | Additive local position/angle offsets; calibrated width factor. Runtime numeric/percent detection and one evaluation. Rebase recognized wrappers rather than nesting. |
+| Supported expression source | Single AST-validated output, optional literal `%` suffix;≤4096UTF-8 bytes | Statement blocks/multiple outputs/unsupported syntax disable affected control, not unrelated literal controls. Current templated auto width disables Resize; future auto stays auto. |
+| Wrapper bounds |≤16384UTF-8 bytes; finite offsets≤1e6, factor1e−12–1e12 | Exact canonical header/body reconstruction; malformed/recursive/oversized data refused. Parent/source expressions remain live. |
+| Template control metadata |≤16KiB/object; shared256KiB/model | Private controls/reasons. Oversized controls fall back to inspector; ordinary source fields retain existing budgets. |
+| Asset geometry guard | Every non-pose guarded preview/save | Fresh isolated frame-zero measurement, with published native/reduced grid reproduced; encode only1×1 for measurement. Same resolved path is not assumed to mean unchanged image/font/SVG dimensions. |
+
+[Frame guide](animation-editor.md) · [Template guide](template-adjustments.md).

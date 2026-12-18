@@ -940,3 +940,25 @@ available. Manual inspector edits without graphical history retain normal behavi
 Old browser clients cannot activate these snapshot-only handles; refresh after
 updating. Own templated content/geometry and animated ancestor geometry stay
 protected. There is no animation scrubber or live dragging against moving frames.
+
+
+## Animation poses and own-templated objects (0.44)
+
+Use **Animation frame → Freeze frame** to preview a selected timeline sample.
+The image and native geometry share that exact sample; merely scrubbing/freezing
+never saves or changes live output. Untracked children can be moved/resized/rotated
+under animated parents. Own tracked properties remain graphical read-only:
+edit their explicit tracks in the inspector/YAML rather than inserting implicit
+keyframes. Manual property previews also stay on the chosen pose.
+
+Own Jinja content/styles/image paths can use snapshot controls. When the property
+you drag is itself a supported Jinja expression, explicit per-gesture consent
+creates a bounded, rebased expression adjustment instead of baking its current
+value. Source files remain untouched; Save properties still requires confirmation.
+Unsupported multi-output/statement templates and currently-auto templated widths
+keep the affected control in the inspector. Frame tokens, state/source/settings
+CAS and fresh asset-geometry checks prevent stale transforms. Very dynamic scenes
+may reject gestures conservatively and require refresh/reapplication.
+
+See [frozen-frame semantics and limits](animation-editor.md) and
+[template adjustments, supported syntax and defaults](template-adjustments.md).

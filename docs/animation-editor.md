@@ -56,3 +56,11 @@ frozen mode. Position-only auto preview is disabled; use **Validate & preview
 properties**, which preserves the chosen frame. Explicit **Save properties** and
 its existing confirmation remain necessary. Source files, includes, templates and
 live helper output are not changed by merely freezing/scrubbing frames.
+
+
+Own templated content/geometry can also participate using the confirmed adjustments
+in [the template guide](template-adjustments.md); both template restrictions and
+track restrictions apply. Manual inspector previews stay on the selected frame,
+even when no graphical gesture preceded them. Only one pose context is retained
+per helper, so another client choosing a pose or loading live metadata may invalidate
+it. [Complete option reference](configuration.md).

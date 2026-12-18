@@ -2774,6 +2774,10 @@ test("root own-position template uses guarded Move without baking inactive numer
   const { p } = await panel(m, fullHandler);
   p.selectLayer("root");
   assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  assert.match(
+    p.el("layer-note").textContent,
+    /Snapshot canvas controls available/,
+  );
   gesture(p, "move", 10, 10);
   p.transformMove({ pointerId: 8, clientX: 20, clientY: 10 });
   p.endTransform({ pointerId: 8 });
@@ -2850,4 +2854,21 @@ test("failed or malformed pose preview keeps existing scene and never saves", as
   assert.equal(p.poseMode, false);
   assert.match(p.el("pose-status").textContent, /Invalid frozen pose/);
   assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+});
+
+test("manual inspector preview stays on the frozen pose without a preceding gesture", async () => {
+  const m = nestedCanvasModel();
+  m.timeline = { count: 4, duration: 1, fps: 4, loop: false };
+  m.state_revision = 1;
+  const { p, calls } = await panel(m, poseHandler);
+  p.el("pose-frame").value = "3";
+  await p.freezePose();
+  p.selectLayer("root.child");
+  assert.equal(p.propertyGeometryGuard, null);
+  await p.propertyAction(false);
+  const request = calls.find((c) => c.action === "preview_properties");
+  assert.equal(request.pose_frame, 3);
+  assert.equal(request.canvas_edit, true);
+  assert.equal(request.expected_geometry_revision, "f".repeat(64));
+  assert.ok(p.poseMode);
 });

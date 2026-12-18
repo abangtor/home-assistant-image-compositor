@@ -970,3 +970,25 @@ Run second check BEFORE final source reread and normal state/dependency/settings
 CAS, with no new await between final validation and options update. Whole-scene
 comparison conservative, not pixel-only or ancestry-only. Reset/manual inspector
 requests unchanged. No coordinator listener/cache changes or source mutation.
+
+
+### Parallel pose/template integration and asset freshness (0.44)
+
+Intersect pose_controls with template_control_blocked in one gesture eligibility
+helper. Build template controls from the selected sampled snapshot, using a shared
+256KiB model budget, effective raw definitions and original source expressions.
+Keep root Move support for templated positions; preserve pose_frame in the guarded
+gesture. Manual inspector actions in pose also derive the selected token/frame,
+not a live frame-zero preview. No rebase into resolved constants or automatic track
+endpoint edits. Re-render selected pose signatures to reject changed artwork;
+non-pose guards independently remeasure frame-zero assets and compare actual native
+(or matching published reduced-grid) geometry with the live frame. Encode1×1 only
+for non-pose measurements and keep source/SVG/decode budgets. Guard work precedes
+the final source/state/settings CAS; no extra await before options update.
+
+Independent tests include playback-byte parity, wrapper tampering/recursion,
+once-only evaluation, token substitution/cache retention and source/settings races.
+Combined tests edit own Jinja position/width/rotation at frame3 beneath animated
+parents, save only child overrides, then verify later state changes still flow
+through original expressions. Browser tests confirm explicit consent and guarded
+payload for a templated child at a nonzero frozen frame on mouse and touch.

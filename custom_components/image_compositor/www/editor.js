@@ -1046,9 +1046,9 @@ export class ImageCompositorEditor extends HTMLElement {
       this.el("auto-preview").disabled = true;
     }
     this.el("layer-note").textContent = layer?.nested
-      ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. ${layer.transform_editable ? "Canvas move/resize/rotate use parent-local units; Save properties applies them." : layer.canvas_reason || "Use the property inspector for local editing."}`
+      ? `${layer.id} · Nested ${layer.kind} under ${layer.root_id}. ${this.canTransform(layer) ? "Available snapshot canvas controls use parent-local units; Save properties applies them." : layer.canvas_reason || "Use the property inspector for local editing."}`
       : layer
-        ? `${layer.id} · ${layer.nested ? "Nested object — edit in YAML. " : ""}${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
+        ? `${layer.id} · ${layer.nested ? "Nested object — edit in YAML. " : ""}${layer.anchor === "top_left" ? "Top-left" : "Center"} anchor. ${layer.editable ? "Editable root layer." : !layer.visible ? "Hidden by its conditions." : this.model?.stale ? "YAML changed; reload before editing." : !this.model?.ready ? "Preview unavailable or updating." : this.canTransform(layer) ? "Snapshot canvas controls available; numeric dragging may be disabled. Jinja adjustments require confirmation." : "Dragging disabled for templated/animated positions. Use Position & Jinja below."}`
         : "";
   }
   move(id, left, top, record = true) {
@@ -2229,6 +2229,15 @@ export class ImageCompositorEditor extends HTMLElement {
     this.form();
     let saved = false;
     try {
+      const poseGuard = this.poseMode
+        ? {
+            expected_geometry_revision: this.model.geometry_revision,
+            expected_state_revision: this.model.state_revision,
+            pose_frame: this.model.pose_frame,
+          }
+        : null;
+      const actionGuard =
+        poseGuard || (!reset ? this.propertyGeometryGuard : null);
       const result = await this.ws(
         save ? "save_properties" : "preview_properties",
         {
@@ -2237,9 +2246,7 @@ export class ImageCompositorEditor extends HTMLElement {
           layer_id: layer.id,
           properties: reset ? {} : properties,
           reset_properties: reset,
-          ...(!reset && this.propertyGeometryGuard
-            ? { canvas_edit: true, ...this.propertyGeometryGuard }
-            : {}),
+          ...(actionGuard ? { canvas_edit: true, ...actionGuard } : {}),
         },
       );
       if (save) {

@@ -4,14 +4,14 @@ import base64
 import math
 
 import pytest
-from custom_components.image_compositor.template_adjustment import (
-    adjusted_template,
-    template_control,
-)
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers.template import Template
 
 from custom_components.image_compositor.resolution import coordinate
+from custom_components.image_compositor.template_adjustment import (
+    adjusted_template,
+    template_control,
+)
 
 
 def control(source="{{ value }}", resolved=25, kind="left", size=200):

@@ -58,3 +58,10 @@ No-op template resizing/rotation and pointer cancellation preserve the previous
 expression exactly. Graphical guards remain attached through mixed manual edits;
 saving a mixed draft cannot silently bypass snapshot freshness. Manual inspector
 editing without graphical history keeps its existing behavior.
+
+
+These adjustments work in [frozen animation poses](animation-editor.md) too, using
+the selected sample's dimensions. Track-controlled properties remain read-only
+regardless of expression support. Non-pose canvas guards freshly remeasure assets
+before/after candidate rendering, so replacing an image/font/SVG at the same path
+cannot preserve stale intrinsic dimensions. [Complete reference](configuration.md).
