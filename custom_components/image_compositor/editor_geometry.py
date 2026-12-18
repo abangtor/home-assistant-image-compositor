@@ -6,10 +6,9 @@ from .resolution import coordinate
 
 
 def measure_canvas(layers, plan, scene_size, working_size):
-    """Map fully contained native descendants through orthogonal affine chains.
+    """Map contained native descendants through stable affine ancestor chains.
 
-    Retain actual convex clipping rectangles at each raster stage. Nonuniform
-    scaling followed by rotation may shear a descendant: do not offer its handles.
+    Keep convex raster clipping polygons and reject nearly parallel mapping axes.
     """
     native = scene_size == working_size
     result = {}
@@ -17,8 +16,9 @@ def measure_canvas(layers, plan, scene_size, working_size):
     def walk(nodes, origin, matrix, clips, space, nested=False):
         a, b, c, d = matrix
         sx, sy = hypot(a, c), hypot(b, d)
-        if abs(a * b + c * d) > 1e-10 * sx * sy:
+        if not sx or not sy or (a * d - b * c) / (sx * sy) <= 1e-4:
             return
+        sheared = abs(a * b + c * d) > 1e-10 * sx * sy
 
         def inside(points, polygon):
             for first, last in zip(polygon, polygon[1:] + polygon[:1]):
@@ -68,6 +68,8 @@ def measure_canvas(layers, plan, scene_size, working_size):
                     parent_angle = quarter % 360
                 if parent_angle:
                     geometry["parent_rotation"] = parent_angle
+                if sheared:
+                    geometry["parent_basis"] = [a / sx, c / sx, b / sy, d / sy]
             result[node["id"]] = geometry
             if "group" in node and native and contained:
                 group = node["group"]

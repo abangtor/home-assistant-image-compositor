@@ -2186,6 +2186,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.canvasDraftGeometry?.id === layer.id
         ? this.canvasDraftGeometry.geometry
         : saved;
+    if (!this.parentBasis(geo)) return;
     const moved = this.dirty && !layer.nested ? this.point(layer) : null;
     const box = document.createElement("div");
     box.className = "selection-box";
@@ -2201,6 +2202,14 @@ export class ImageCompositorEditor extends HTMLElement {
     box.title =
       "Measured unrotated raster box; rotation is clipped inside this box.";
     const stageRect = this.el("stage").getBoundingClientRect();
+    if (geo.parent_basis && stageRect.width && stageRect.height) {
+      const [a, c, b, d] = geo.parent_basis;
+      const ratio =
+        stageRect.height /
+        this.model.canvas.height /
+        (stageRect.width / this.model.canvas.width);
+      box.style.transform = `matrix(${a},${c * ratio},${b / ratio},${d},0,0)`;
+    }
     const px = {
       left: (geo.left / this.model.canvas.width) * stageRect.width,
       top: (geo.top / this.model.canvas.height) * stageRect.height,
@@ -2211,6 +2220,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (
       layer.nested &&
       !geo.parent_rotation &&
+      !geo.parent_basis &&
       (px.width < 64 || px.height < 48) &&
       stageRect.width >= 90 &&
       stageRect.height >= 74
@@ -2331,7 +2341,20 @@ export class ImageCompositorEditor extends HTMLElement {
         geometry.height / 2,
       ),
       center = { x: geometry.left + offset.x, y: geometry.top + offset.y };
+    if (!Number.isFinite(center.x) || !Number.isFinite(center.y)) return true;
+    const basis = this.parentBasis(geometry),
+      det = basis[0] * basis[3] - basis[1] * basis[2];
+    const pixelNoise =
+      0.01 *
+      Math.max(
+        this.model.canvas.width / rect.width,
+        this.model.canvas.height / rect.height,
+      );
     this.transformGesture = {
+      noise: {
+        left: (pixelNoise * (Math.abs(basis[3]) + Math.abs(basis[2]))) / det,
+        top: (pixelNoise * (Math.abs(basis[1]) + Math.abs(basis[0]))) / det,
+      },
       kind,
       pointer: e.pointerId,
       id: layer.id,
@@ -2350,20 +2373,34 @@ export class ImageCompositorEditor extends HTMLElement {
     this.form();
     return true;
   }
-  parentDelta(geo, x, y) {
+  parentBasis(geo) {
+    if (geo.parent_basis !== undefined) {
+      const b = geo.parent_basis;
+      return Array.isArray(b) &&
+        b.length === 4 &&
+        b.every(Number.isFinite) &&
+        b[0] * b[3] - b[1] * b[2] > 1e-4
+        ? b
+        : null;
+    }
     const angle = ((geo.parent_rotation || 0) * Math.PI) / 180;
     const snap = (v) =>
       Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v;
-    const cosine = snap(Math.cos(angle)),
-      sine = snap(Math.sin(angle));
-    return { x: cosine * x + sine * y, y: -sine * x + cosine * y };
+    const c = snap(Math.cos(angle)),
+      s = snap(Math.sin(angle));
+    return [c, s, -s, c];
+  }
+  parentDelta(geo, x, y) {
+    const b = this.parentBasis(geo);
+    if (!b) return { x: NaN, y: NaN };
+    const det = b[0] * b[3] - b[1] * b[2];
+    return { x: (b[3] * x - b[2] * y) / det, y: (-b[1] * x + b[0] * y) / det };
   }
   sceneDelta(geo, x, y) {
-    return this.parentDelta(
-      { ...geo, parent_rotation: -(geo.parent_rotation || 0) },
-      x,
-      y,
-    );
+    const b = this.parentBasis(geo);
+    return b
+      ? { x: b[0] * x + b[2] * y, y: b[1] * x + b[3] * y }
+      : { x: NaN, y: NaN };
   }
   transformPoint(e) {
     const r = this.el("stage").getBoundingClientRect();
@@ -2400,7 +2437,7 @@ export class ImageCompositorEditor extends HTMLElement {
         ["left", "width", sx, localDelta.x],
         ["top", "height", sy, localDelta.y],
       ]) {
-        if (Math.abs(delta) < 1e-9) continue;
+        if (Math.abs(delta) < Math.max(1e-9, drag.noise?.[axis] || 0)) continue;
         const initial = drag.geometry["anchor_" + axis];
         if (!Number.isFinite(initial)) return;
         let local = initial + delta / scale;

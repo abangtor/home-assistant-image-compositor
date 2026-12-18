@@ -511,14 +511,16 @@ render and bounded editable metadata. Templated content/geometry and own positio
 width or rotation tracks are conservatively protected. A group's fixed local canvas
 still has stable bounds when only descendants' content is dynamic.
 
-For children, **every ancestor group must have static geometry with non-sheared cumulative mappings and be
+For children, **every ancestor group must have static geometry with stable cumulative mappings and be
 fully contained in its parent/canvas**. The child raster must also be fully
 contained. Scaled groups and multiple group levels are supported, including
-independently rounded X/Y scales. Arbitrary static angles are supported when the cumulative axes remain perpendicular.
-Selection boxes follow the parent orientation,
+independently rounded X/Y scales. Arbitrary static angles and sheared cumulative mappings are supported when the
+normalized mapping determinant is greater than 0.0001. Nearly parallel axes remain
+inspector-only to avoid unstable pointer inversion.
+Selection boxes follow the full parent mapping (parallelograms for shear),
 not the child’s own clipped rotation. Pointer deltas, proportional resize and angular
 deltas are converted back into parent-local coordinates. Child rotation itself is
-supported; sheared cumulative mappings keep descendants inspector-only. Templated or
+supported; numerically unstable cumulative mappings keep descendants inspector-only. Templated or
 animated ancestor positions/width/rotation, hidden/clipped content and reduced-grid
 renders stay inspector-only, with a reason in the selected object's note.
 

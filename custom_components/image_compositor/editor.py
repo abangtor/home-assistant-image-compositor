@@ -480,7 +480,8 @@ def nested_canvas_metadata(c, metadata, ready):
                     reason = "Native-grid measurements required; use inspector."
                 elif not geometry:
                     reason = (
-                        "Object/ancestor hidden, clipped or sheared; use inspector."
+                        "Object/ancestor hidden, clipped or numerically unstable; "
+                        "use inspector."
                     )
                 elif not static_canvas_content(layer):
                     reason = "Templated content or animated geometry; use inspector."
@@ -1127,7 +1128,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.38.0",
+            module_url="/image_compositor/editor.js?v=0.39.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

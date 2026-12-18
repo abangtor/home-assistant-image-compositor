@@ -2315,3 +2315,73 @@ for (const angle of [30, 45, 135, 90, 180, 270]) {
     p.cancelTransform();
   });
 }
+
+test("sheared basis preserves local movement, resize, rotation and hit selection", async () => {
+  const m = nestedCanvasModel(),
+    child = m.object_tree[0].children[0];
+  child.geometry.parent_basis = [1, 0, 0.6, 0.8];
+  const { p, calls } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  const center = p.sceneDelta(child.geometry, 10, 4);
+  p.selectLayer("root");
+  p.canvasSelect({
+    clientX: 40 + center.x,
+    clientY: 26 + center.y,
+    altKey: true,
+    target: p.el("stage"),
+  });
+  assert.equal(p.selected, "root.child");
+  assert.match(
+    p.el("stage").querySelector(".selection-box").style.transform,
+    /matrix\(/,
+  );
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 46.000001, clientY: 34 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().left, undefined);
+  assert.equal(p.readPropertyPatch().top, "75%");
+  const clear = () => {
+    p.canvasDraftGeometry = null;
+    p.propertyDirty = false;
+    p.el("property-patch").value = "{}";
+    p.form();
+  };
+  clear();
+  gesture(p, "resize", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 52.4, clientY: 29.2 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().fields.layout.width, 20);
+  clear();
+  const start = p.sceneDelta(child.geometry, 10, 0),
+    end = p.sceneDelta(child.geometry, 0, 10);
+  gesture(p, "rotate", 40 + center.x + start.x, 26 + center.y + start.y);
+  p.transformMove({
+    pointerId: 8,
+    clientX: 40 + center.x + end.x,
+    clientY: 26 + center.y + end.y,
+  });
+  p.endTransform({ pointerId: 8 });
+  assert.ok(Math.abs(p.readPropertyPatch().fields.rotation - 90) < 1e-8);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+});
+
+for (const basis of [
+  [1, 0, 1, 0],
+  [1, 0, 1, 0.00001],
+  [1, 2, 3],
+  [1, 0, NaN, 1],
+])
+  test(`invalid or unstable affine basis refuses gestures: ${basis}`, async () => {
+    const m = nestedCanvasModel();
+    m.object_tree[0].children[0].geometry.parent_basis = basis;
+    const { p } = await panel(m, fullHandler);
+    p.selectLayer("root.child");
+    assert.equal(p.el("stage").querySelector("[data-transform]"), null);
+    assert.ok(Number.isNaN(p.parentDelta({ parent_basis: basis }, 1, 1).x));
+  });

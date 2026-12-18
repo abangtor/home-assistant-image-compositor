@@ -1989,14 +1989,14 @@ async def test_nested_canvas_metadata_and_local_save_preserve_sources(hass, tmp_
             {"animate": {"width": {"from": 80, "to": 40}}},
             "Templated or animated ancestor",
         ),
-        ({"layout": {"width": 200}}, "hidden, clipped or sheared"),
+        ({"layout": {"width": 200}}, "hidden, clipped or numerically unstable"),
         (
             {
                 "conditions": [
                     {"condition": "state", "entity_id": "light.visible", "state": "on"}
                 ]
             },
-            "hidden, clipped or sheared",
+            "hidden, clipped or numerically unstable",
         ),
     ],
 )
@@ -2369,4 +2369,40 @@ async def test_quarter_turn_child_handles_save_local_coordinates(hass, tmp_path,
     await property_action(hass, e, "save_properties", "child", {"left": "55%"})
     await hass.async_block_till_done(wait_background_tasks=True)
     assert child_metadata(await get(hass, e))["geometry"]["anchor_left"] == 22
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+
+
+async def test_sheared_grandchild_save_preserves_local_definition_and_sources(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    path = tmp_path / "layers.yaml"
+    path.write_text("""- id: parent
+  layout: {left: 50, top: 25, width: 50}
+  group:
+    width: 31
+    height: 20
+    layers:
+      - id: inner
+        rotation: 30
+        layout: {left: 15, top: 10, width: 10}
+        group:
+          width: 20
+          height: 20
+          layers:
+            - id: deep
+              shape: rectangle
+              shape_style: {width: 4, height: 4}
+""")
+    e.runtime_data.reload_scene = True
+    await e.runtime_data.async_request_refresh()
+    data = await get(hass, e)
+    deep = data["object_tree"][0]["children"][0]["children"][0]
+    assert deep["transform_editable"] and len(deep["geometry"]["parent_basis"]) == 4
+    files = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    await property_action(hass, e, "save_properties", "deep", {"left": "55%"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    deep = (await get(hass, e))["object_tree"][0]["children"][0]["children"][0]
+    assert deep["geometry"]["anchor_left"] == 11
+    assert deep["transform_editable"]
     assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files

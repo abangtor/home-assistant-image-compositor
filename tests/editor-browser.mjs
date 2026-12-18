@@ -926,6 +926,91 @@ try {
     );
     assert.equal(savedChildMove.layer_id, "room-icon.label");
     assert.equal(savedChildMove.properties.left, movedPatch.left);
+    // Exercise a real CSS affine handle with mouse and mobile touch.
+    await page.evaluate(() => {
+      const p = window.panel;
+      p.selectLayer("room-icon.label");
+      const find = (nodes) => {
+        for (const n of nodes) {
+          if (n.id === "room-icon.label") return n;
+          const found = find(n.children || []);
+          if (found) return found;
+        }
+        return null;
+      };
+      const n = find(p.treeRoots());
+      window.affineNode = n;
+      window.affineOld = structuredClone(n.geometry);
+      n.geometry = {
+        ...n.geometry,
+        left: 250,
+        top: 150,
+        width: 180,
+        height: 80,
+        scale_x: 2,
+        scale_y: 2,
+        anchor_left: 20,
+        anchor_top: 10,
+        parent_basis: [1, 0, 0.6, 0.8],
+      };
+      n.coordinate_space = { width: 40, height: 20 };
+      n.transform_editable = true;
+      p.form();
+    });
+    const affineMove = page.getByRole("button", {
+      name: "Move room-icon.label",
+      exact: true,
+    });
+    await affineMove.scrollIntoViewIfNeeded();
+    const affineBox = await affineMove.boundingBox();
+    const ax = affineBox.x + affineBox.width / 2,
+      ay = affineBox.y + affineBox.height / 2;
+    assert.match(
+      await page.locator(".selection-box").getAttribute("style"),
+      /matrix\(/,
+    );
+    const affineStep = await page.evaluate(() => {
+      const p = window.panel,
+        r = p.el("stage").getBoundingClientRect();
+      return {
+        x: (24 * r.width) / p.model.canvas.width,
+        y: (32 * r.height) / p.model.canvas.height,
+      };
+    });
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: ax, y: ay, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: ax + affineStep.x, y: ay + affineStep.y, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await client.detach();
+    } else {
+      await page.mouse.move(ax, ay);
+      await page.mouse.down();
+      await page.mouse.move(ax + affineStep.x, ay + affineStep.y, { steps: 3 });
+      await page.mouse.up();
+    }
+    const affinePatch = await page.evaluate(() =>
+      window.panel.readPropertyPatch(),
+    );
+    assert.equal(affinePatch.left, undefined);
+    assert.ok(parseFloat(affinePatch.top) > 50);
+    await page.evaluate(() => {
+      const p = window.panel;
+      window.affineNode.geometry = window.affineOld;
+      p.canvasDraftGeometry = null;
+      p.propertyDirty = false;
+      p.el("property-patch").value = "{}";
+      p.form();
+    });
     await page.evaluate(() => window.panel.selectLayer("room-icon"));
     const resize = page.getByRole("button", {
       name: "Resize room-icon",

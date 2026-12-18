@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.39.0 — Stable sheared nested mappings
+
+- Edit contained children through static sheared ancestor mappings using the full
+  affine basis/inverse for movement, resize, rotation and hit selection.
+- Draw parallelogram outlines with viewport-corrected CSS matrices. Preserve
+  local definitions, normal explicit property saves and source/include files.
+- Reject nearly parallel or malformed bases rather than amplifying pointer motion;
+  dynamic/clipped/reduced-grid cases remain inspector-only.
+
 ## 0.38.0 — Arbitrary static nested rotations
 
 - Move/resize/rotate eligible children through arbitrary static group angles.

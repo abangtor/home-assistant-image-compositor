@@ -315,24 +315,24 @@ def test_rotated_clip_polygon_rejects_corner_inside_enclosing_box(tmp_path):
     assert "inner" in geo and "deep" not in geo
 
 
-def test_nonuniform_scaling_followed_by_rotation_guards_sheared_descendants(tmp_path):
+def test_nonuniform_scaling_followed_by_rotation_exposes_affine_basis(tmp_path):
     data = scene(
         {
-            "width": 3,
-            "height": 2,
+            "width": 31,
+            "height": 20,
             "layers": [
                 {
                     "id": "inner",
                     "rotation": 30,
-                    "layout": {"left": 1, "top": 1, "width": 1},
+                    "layout": {"left": 15, "top": 10, "width": 10},
                     "group": {
-                        "width": 10,
-                        "height": 10,
+                        "width": 20,
+                        "height": 20,
                         "layers": [
                             {
                                 "id": "deep",
                                 "shape": "rectangle",
-                                "shape_style": {"width": 1, "height": 1},
+                                "shape_style": {"width": 4, "height": 4},
                             }
                         ],
                     },
@@ -340,6 +340,13 @@ def test_nonuniform_scaling_followed_by_rotation_guards_sheared_descendants(tmp_
             ],
         }
     )
-    data["layers"][0]["layout"]["width"] = 5
-    geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
-    assert "inner" in geo and "deep" not in geo
+    data["layers"][0]["layout"]["width"] = 50
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    geo = frame.layer_geometry["deep"]
+    a, c, b, d = geo["parent_basis"]
+    assert abs(a * b + c * d) > 1e-4
+    assert a * d - b * c > 1e-4
+    image = Image.open(BytesIO(frame.content))
+    x = geo["left"] + (a * geo["width"] + b * geo["height"]) / 2
+    y = geo["top"] + (c * geo["width"] + d * geo["height"]) / 2
+    assert image.getpixel((int(x), int(y)))[3] > 100

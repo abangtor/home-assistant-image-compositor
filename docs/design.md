@@ -881,3 +881,27 @@ input clipping conservative through the chain. Hidden, clipped, dynamic, reduced
 native-grid or shear mappings still expose inspector only. Raster boxes describe
 logical support, not exact antialiased alpha fringes. No source changes or new
 persistent settings, and all normal preview/save/CAS and metadata budgets remain.
+
+
+### Stable affine nested editing (0.39)
+
+Remove the orthogonal-only gate; accept positive normalized determinant
+(a*d-b*c)/(norm(column1)*norm(column2)) >1e-4. Reject nearly parallel axes before
+measuring descendants. For nonorthogonal mappings expose normalized columns as
+private parent_basis=[a/sx,c/sx,b/sy,d/sy]. Existing length-valued width/height and
+scale_x/scale_y stay compatible; rotation-only/quarter-turn records are unchanged.
+Same convex clip polygons, local input containment, native-grid and dynamic guards.
+
+Browser parentDelta solves the normalized 2x2 system; sceneDelta multiplies it.
+Existing scale division then maps gestures to local space for position, width and
+angular changes. Box selection inversely tests parallelograms; CSS matrix columns
+include viewport Y/X ratio corrections. Center offsets use full basis, not first
+column angle. Disable screen-axis padded grips for shear. Refuse malformed,
+nonfinite or determinant<=1e-4 bases and avoid starting nonfinite gestures. No new
+persistent settings, source writes, animation-frame editing or clipped editing.
+
+Affine browser testing exposed subpixel input quantization leaking into an untouched
+axis. Move compares projected deltas to a 0.01 CSS-pixel uncertainty bound, scaled
+by viewport/scene ratio and absolute inverse-basis row sums. This suppresses tiny
+cross-axis numerical noise before creating a property override; explicit inspector
+inputs are unaffected. Gesture snapshots retain this bound with the starting basis.
