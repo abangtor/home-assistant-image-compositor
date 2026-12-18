@@ -1004,3 +1004,19 @@ Fresh scene/source/settings hashes and target existence are checked before leavi
 object mode. YAML links open the normal split view at the scalar line; layer links
 select/reveal the current tree ID. No automatic reference changes or saves.
 [Limits and stale-response behavior](asset-management.md#navigate-references-050).
+
+
+### Visual keyframe timeline (0.52)
+
+Open **Layer properties & Jinja → Conditions & animation → Visual keyframe
+timeline**. Create/convert numeric layer/group tracks, drag internal time markers,
+edit highlighted raw/Jinja values and outgoing easing, add/remove internal points,
+and undo/redo timeline edits. First/last times are locked0/1. Time and value edits
+are property drafts only: use explicit Preview/Save. The root animation timeline
+must already exist. SVG element tracks remain JSON/YAML-only.
+
+Invalid time inputs remain visible and block Preview/Save; repair them or confirm
+**Discard invalid inputs**. Close the visual panel to re-enable raw animation/full-
+patch JSON editors. A completed drag is one undo step; history is bounded and reset
+on context changes. These are time/value controls, not automatic canvas keyframing.
+[All controls, defaults and limits](keyframes.md#visual-timeline-editor-052).

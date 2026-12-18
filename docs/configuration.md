@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.51.0**.
+This reference describes **all integration-owned configuration fields in 0.52.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -902,7 +902,7 @@ but stream traffic scales with the number of connected clients.
 | Layer `height`, `scale`, arbitrary CSS `transform` | Aspect-preserving `layout.width`, whole-layer `rotation`, and final output width/height settings. |
 | `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` names, or a local `.svg` source. |
 | Animated GIF/APNG/WebP as one `source` | Use `animated_source` and a root timeline. `source` remains static-only; GIF/APNG export is unsupported. |
-| Custom easing functions, per-frame Jinja, automatic state crossfades | Unsupported. Multi-point keyframes and held segments are supported in0.51; no draggable timeline editor. |
+| Custom easing functions, per-frame Jinja, automatic state crossfades | Unsupported. Multi-point keyframes and held segments are supported in0.51; numeric layer/group tracks now have a draft-only visual timeline (0.52). |
 | Scene tap actions/navigation/visibility | Dashboard overlays/card visibility. Rendered pixels do not become interactive buttons. |
 | `render_time`, `render_error`, `cache_bytes` in YAML | Read-only attributes/diagnostics, not settings. |
 
@@ -1160,6 +1160,15 @@ See [restore workflow and limits](asset-management.md#restore-in-the-editor-048)
 | Track `ping_pong` | `false`; reflect full phase before segment selection/easing. | No |
 | Scene point cap |2048 across layers/groups/SVG targets; endpoint-only tracks excluded from this new cap. Existing frame/pixel/cache/editor limits remain. | No |
 | Inspector editing | Animation tracks JSON or YAML; explicit Preview/Save. Replace whole track form; inspector removes old endpoint keys. Full-override/shallow YAML merges must unset old keys explicitly. | Values only |
-| Canvas endpoint handles | Multi-point tracks intentionally read-only with explanation. No sampled base baking, implicit insertion or draggable timeline editor. | — |
+| Canvas endpoint handles | Multi-point tracks intentionally read-only with explanation. No sampled base baking or implicit insertion. A separate visual time/value editor is available for numeric layer/group tracks (0.52). | — |
 
 [Timing, editing, includes and runnable example](keyframes.md).
+
+
+### Visual keyframe controls (0.52)
+
+[Complete control/default/limit table](keyframes.md#visual-timeline-editor-052).
+Draft-only time markers, Jinja values, easing and add/remove;20-step/256KiB bounded
+history. Numeric layer/group tracks only, not SVG target tracks. A scene timeline
+is required; Preview/Save remain explicit. Raw track/full-patch editors are disabled
+while visual mode is open. No new persisted integration settings or schema fields.

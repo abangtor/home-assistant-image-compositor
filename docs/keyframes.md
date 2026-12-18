@@ -77,8 +77,44 @@ before merging `keyframes`, or validation rejects the ambiguous mapping. The sam
 warning applies to ordinary YAML merge keys: do not shallow-merge both track forms.
 Lists/track mappings can use normal `!include` files; positions remain static.
 
-**This release does not add a draggable timeline/keyframe-handle editor.** Multi-
-point tracks are inspector/YAML-only. Their Start/End canvas controls show a clear
-read-only reason rather than changing an ineffective endpoint or baking a sampled
-pose. Other untracked controls remain eligible. Frame selection/Preview/Save guards
-and source-editor backup/conflict rules are unchanged.
+## Visual timeline editor (0.52)
+
+Open **Properties → Layer properties & Jinja → Conditions & animation → Visual
+keyframe timeline**. This panel edits top-level numeric layer/group tracks:
+`rotation`, `opacity`, `left`, `top`, `width`, `hue`, `saturation`. Nested objects
+use the same inspector in their parent-local coordinates. SVG target tracks,
+colors and arbitrary track structures remain in JSON/YAML.
+
+| Control | Default / behavior | Limits / safety |
+| --- | --- | --- |
+| Track property | `rotation` selected | Seven numeric layer/group properties above. Selection never creates a track. |
+| Create keyframe track | Explicit default values | Rotation/hue0→360, opacity0→1, left/top0→100%, width1→100px, saturation1→1. These are constants, not sampled state. Does not create the scene timeline. |
+| Convert Start/End | Replace endpoint track with two points at0/1 | Preserves raw `from`/`to` expressions, easing and ping-pong; Preview/Save validates semantics. Undo is available. |
+| Time markers | Drag an internal point's time horizontally | Fractions0–1; cannot cross neighbors. Endpoints locked. Touch supported; Escape/cancel restores the old time. Dragging does not change values or insert points. |
+| Keyboard time movement | Left/Right arrows on a marker move1% | Shift moves5%. A move crossing a neighbor is refused. |
+| Shift-drag | Snap to nearest5% | Still clamped strictly between neighbors. Normal dragging has six-decimal precision; numeric inputs permit finer values. |
+| Point time | Required number0–1 | Strictly increasing; first0/last1 locked. Invalid entries stay visible and block Preview/Save; repair or explicitly discard invalid inputs. |
+| Point value | HA highlighted code editor with plain-text fallback | Finite numeric literals become numbers; other raw strings/Jinja stay strings. No browser template evaluation or sampled-state baking. Backend validates all values and property bounds. |
+| Track easing | `linear` when omitted | `linear`, `ease_in_out`, `step`. |
+| Ping-pong | `false` when omitted | Reflect entire track clock; does not alter point times. |
+| Outgoing easing | Inherit track default | Optional per-point override; final point disabled (no outgoing segment). |
+| Add after | Midpoint of selected interval | Copies preceding raw value/Jinja, without evaluating it. Disabled after final point, at32 points or when no representable midpoint remains. |
+| Remove | Internal points only | First/last cannot be removed. Whole-track removal remains JSON/YAML. |
+| Undo/Redo timeline | Up to20 entries per direction,256KiB total retained snapshots | One completed drag is one step. Value keystrokes can consume steps. New edits clear redo. Separate from position/code-editor history; cleared on layer/reload/Save or external raw track replacement. |
+| Discard invalid inputs | Explicit confirmation | Restores invalid local inputs to last valid track draft; keeps other valid property edits. |
+| Visual draft size |256KiB | Oversized tracks stay JSON/YAML-only. Oversized edits block Preview/Save until discarded. Existing smaller property-override/request budgets still apply. |
+| Preview / Save properties | Explicit actions only | Normal state/source/pose guards and confirmation remain. No timeline edit writes files or live helper output automatically. |
+
+While the visual timeline is open, the raw **Animation tracks** and **Full override
+patch** fields are disabled. Close it to edit raw JSON; first finish a drag or fix/
+discard invalid local inputs. Invalid raw property JSON must be repaired before
+opening the timeline. Switching layers or reloading asks before discarding edits.
+Native value-editor completions from previous contexts cannot edit the new layer.
+
+The existing **canvas** Start/End handles still refuse multi-point tracks instead
+of changing ineffective endpoints. This timeline changes point times/values, not
+canvas geometry: it does not insert keyframes by dragging the object on the canvas.
+Other untracked canvas controls remain eligible. Preview samples the first frame,
+or the chosen frozen frame, not the currently focused keyframe's exact time. Use
+Freeze frame to inspect output samples. All existing renderer/resource/save guards
+remain authoritative.

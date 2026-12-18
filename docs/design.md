@@ -1070,3 +1070,19 @@ clock. Width preparation and native bounds inspect every point's maximum, resolu
 projection changes value slots only, pose sampling reuses renderer. Multi-point
 endpoint metadata refuses canvas Start/End edits; existing inspector diff/unset
 logic converts forms safely. No new keyframe handles, per-frame templates or writes.
+
+
+### Draft-only keyframe timeline (0.52)
+
+keyframe-editor.js is a separate static module with bounded numeric-track controls;
+code-field uses the same module URL as the main editor to avoid duplicate custom
+registrations. Component events feed the existing property-animation diff/unset path,
+never WS writes directly. Echoed identical tracks preserve focus/private invalid inputs.
+Context/render generations invalidate old native field callbacks; history20 entries per
+direction /256KiB combined. Drag holds a private time until release (one history step);
+Escape/capture loss cancels. Active gestures block unrelated canvas/frame/layer edits.
+Invalid times/oversized values explicitly block Preview/Save. Raw animation/full-patch
+fields disabled while timeline open; cannot close with invalid inputs or active drag.
+Value editing preserves Jinja, no evaluation; Add copies preceding raw value, Convert
+preserves endpoints and flags. No SVG target UI, scene-timeline creation, automatic
+keyframing, continuous renderer preview or new backend editing/storage authority.

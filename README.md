@@ -16,6 +16,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Ordered PNG/JPEG/WebP picture sequences with per-picture holds, reverse and ping-pong.
 - Cached animation tracks: spinning, pulsing, movement, width and color effects;
   animated WebP image output and looping camera frames, without per-viewer rendering.
+- [Visual keyframe timelines](docs/keyframes.md#visual-timeline-editor-052): draggable
+  point times, highlighted Jinja values, easing and bounded undo/redo; explicit saves.
 - Offline MDI icon badges with dynamic glyphs, colors, backgrounds, borders,
   rotation and independent glyph/background opacity.
 - Templated multiline text with local fonts; rectangles, rounded rectangles,
@@ -82,7 +84,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.51.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.52.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

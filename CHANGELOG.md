@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.52.0 — Visual keyframe timeline
+
+- Draft-only numeric layer/group timelines: drag internal time markers, edit
+  highlighted Jinja values, add/remove points and choose outgoing easing.
+- Explicit Start/End conversion preserves expressions. Locked endpoints, strict
+  ordering, cancelled-drag recovery and bounded timeline undo/redo.
+- Invalid time inputs block Preview/Save and remain visible; raw JSON and timeline
+  editing are mutually exclusive. No automatic preview, saving or YAML rewriting.
+- SVG target tracks remain JSON/YAML-only; scene animation timeline still required.
+
 ## 0.51.0 — Multi-point animation keyframes
 
 - Intermediate keyframe values for layers/groups and SVG numeric/color tracks,

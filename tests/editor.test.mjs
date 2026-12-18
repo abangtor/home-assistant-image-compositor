@@ -10,6 +10,7 @@ for (const k of [
   "HTMLElement",
   "customElements",
   "Event",
+  "CustomEvent",
   "KeyboardEvent",
 ])
   globalThis[k] = k === "window" ? window : window[k];
@@ -3512,4 +3513,175 @@ test("keyframe tracks expose no misleading Start/End canvas handles", async () =
   p.selectLayer("root.child");
   assert.equal(p.el("stage").querySelector("[data-transform=move]"), null);
   assert.match(p.el("pose-status").textContent, /Multi-point keyframes/);
+});
+
+test("visual keyframe conversion becomes an explicit Jinja-preserving property draft", async () => {
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    n.source_fields.animate = { rotation: { from: "{{ start }}", to: 360 } };
+    n.fields = structuredClone(n.source_fields);
+  }
+  const { p, calls } = await panel(m, fullHandler);
+  p.el("keyframe-panel").open = true;
+  p.el("keyframe-panel").ontoggle();
+  const timeline = p.el("keyframes");
+  timeline.shadowRoot.getElementById("create").click();
+  assert.equal(p.propertyDirty, true);
+  assert.equal(p.el("property-animation").disabled, true);
+  assert.equal(p.el("property-patch").disabled, true);
+  assert.equal(
+    calls.some((c) => c.action === "save_properties"),
+    false,
+  );
+  await p.propertyAction(false);
+  const req = calls.find((c) => c.action === "preview_properties");
+  assert.deepEqual(req.properties.fields.animate.rotation.keyframes, [
+    { at: 0, value: "{{ start }}" },
+    { at: 1, value: 360 },
+  ]);
+  assert.ok(
+    req.properties.unset.some(
+      (path) =>
+        JSON.stringify(path) ===
+        JSON.stringify(["animate", "rotation", "from"]),
+    ),
+  );
+  p.el("keyframe-panel").open = false;
+  p.el("keyframe-panel").ontoggle();
+  assert.equal(p.el("property-animation").disabled, false);
+});
+async function visualPanel() {
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    n.source_fields.animate = {
+      rotation: {
+        keyframes: [
+          { at: 0, value: 0 },
+          { at: 0.5, value: 90 },
+          { at: 1, value: 360 },
+        ],
+      },
+    };
+    n.fields = structuredClone(n.source_fields);
+  }
+  const result = await panel(m, fullHandler);
+  result.p.el("keyframe-panel").open = true;
+  result.p.el("keyframe-panel").ontoggle();
+  return result;
+}
+test("invalid timeline inputs retain drafts, block preview/save and cannot be closed silently", async () => {
+  const { p, calls } = await visualPanel(),
+    component = p.el("keyframes"),
+    time = component.shadowRoot.querySelector('[aria-label="Keyframe 2 time"]');
+  time.value = "0";
+  time.dispatchEvent(new Event("input"));
+  assert.equal(p.keyframeInvalid, true);
+  assert.equal(p.unsaved(), true);
+  assert.equal(p.el("save-properties").disabled, true);
+  assert.equal(p.el("preview-properties").disabled, true);
+  await p.propertyAction(false);
+  await p.propertyAction(true);
+  assert.equal(
+    calls.filter((c) =>
+      ["save_properties", "preview_properties"].includes(c.action),
+    ).length,
+    0,
+  );
+  p.el("keyframe-panel").open = false;
+  p.el("keyframe-panel").ontoggle();
+  assert.equal(p.el("keyframe-panel").open, true);
+  p.el("property-content").value = "{";
+  p.propertyEdited("property-content");
+  p.el("keyframe-panel").ontoggle();
+  assert.equal(p.el("keyframe-panel").open, true);
+  globalThis.confirm = () => false;
+  assert.equal(p.selectLayer("root.child"), false);
+  assert.equal(time.value, "0");
+  globalThis.confirm = () => true;
+  component.shadowRoot.getElementById("discard").click();
+  assert.equal(p.keyframeInvalid, false);
+});
+test("active timeline drag prevents frame/layer/canvas changes and saves; cancellation is clean", async () => {
+  const { p, calls } = await visualPanel(),
+    component = p.el("keyframes"),
+    marker = component.shadowRoot.querySelectorAll(".marker")[1];
+  marker.parentElement.getBoundingClientRect = () => ({ left: 0, width: 200 });
+  marker.onpointerdown({
+    button: 0,
+    pointerId: 1,
+    isPrimary: true,
+    preventDefault() {},
+  });
+  assert.equal(p.keyframeGesture, true);
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.unsaved(), true);
+  assert.equal(p.el("preview-properties").disabled, true);
+  assert.equal(p.selectLayer("root.child"), false);
+  p.move("root", 80, 80);
+  assert.equal(p.dirty, false);
+  await p.freezePose();
+  await p.propertyAction(true);
+  assert.equal(
+    calls.filter((c) => ["preview_pose", "save_properties"].includes(c.action))
+      .length,
+    0,
+  );
+  marker.onpointercancel();
+  assert.equal(p.keyframeGesture, false);
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.unsaved(), false);
+});
+test("invalid raw property JSON must be repaired before opening visual mode", async () => {
+  const { p } = await panel(fullPropertyModel(), fullHandler);
+  fieldEdit(p, "property-animation", "{");
+  p.el("keyframe-panel").open = true;
+  p.el("keyframe-panel").ontoggle();
+  assert.equal(p.el("keyframe-panel").open, false);
+  assert.equal(p.el("property-animation").disabled, false);
+  assert.match(
+    p.el("property-status").textContent,
+    /Fix invalid property JSON/,
+  );
+});
+test("confirmed selection/reload discards invalid private inputs and timeline history", async () => {
+  const { p } = await visualPanel(),
+    component = p.el("keyframes"),
+    time = component.shadowRoot.querySelector('[aria-label="Keyframe 2 time"]');
+  time.value = "0.3";
+  time.dispatchEvent(new Event("input"));
+  time.value = "0";
+  time.dispatchEvent(new Event("input"));
+  assert.equal(component.history.length, 1);
+  await p.load();
+  assert.equal(p.keyframeInvalid, false);
+  assert.equal(p.keyframeGesture, false);
+  assert.equal(p.propertyDirty, false);
+  assert.equal(component.history.length, 0);
+  assert.equal(component.errors.size, 0);
+});
+
+test("timeline undo retains unrelated appearance drafts and Ctrl+Z stays with nested code fields", async () => {
+  const { p } = await visualPanel(),
+    component = p.el("keyframes");
+  fieldEdit(p, "property-opacity", "0.7");
+  const time = component.shadowRoot.querySelector(
+    '[aria-label="Keyframe 2 time"]',
+  );
+  time.value = "0.3";
+  time.dispatchEvent(new Event("input"));
+  component.shadowRoot.getElementById("undo").click();
+  const patch = p.readPropertyPatch();
+  assert.equal(patch.fields.opacity, 0.7);
+  assert.equal(component.tracks.rotation.keyframes[1].at, 0.5);
+  let intercepted = 0;
+  p.travel = () => intercepted++;
+  component.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(intercepted, 0);
 });

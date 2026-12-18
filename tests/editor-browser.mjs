@@ -70,6 +70,15 @@ const server = createServer(async (req, res) => {
         "utf8",
       );
       type = "text/javascript";
+    } else if (path === "/keyframe-editor.js") {
+      body = await readFile(
+        new URL(
+          "../custom_components/image_compositor/www/keyframe-editor.js",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      type = "text/javascript";
     } else if (path === "/code-field.js") {
       body = codeFieldScript;
       type = "text/javascript";
@@ -1747,6 +1756,128 @@ try {
     assert.deepEqual(
       keySave.properties.fields.animate.rotation.keyframes,
       keyframes,
+    );
+    // Visual timeline: native highlighted values, real mouse/touch time dragging,
+    // one-step undo, invalid-input guards and explicit preview/save.
+    await page.evaluate(() => {
+      window.panel.el("property-inspector").open = true;
+      window.panel.el("property-animation").closest("details").open = true;
+      window.panel.el("keyframe-panel").open = true;
+    });
+    await page
+      .getByRole("button", { name: "Create keyframe track", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Add keyframe after 1", exact: true })
+      .click();
+    await page
+      .getByLabel("Keyframe 2 value", { exact: true })
+      .fill("{{ 45 + 45 }}");
+    await page
+      .getByLabel("Keyframe 2 outgoing easing", { exact: true })
+      .selectOption("step");
+    const timelineMarker = page.getByRole("slider", {
+      name: "Keyframe 2 time marker",
+      exact: true,
+    });
+    await timelineMarker.scrollIntoViewIfNeeded();
+    const markerBox = await timelineMarker.boundingBox(),
+      tx = markerBox.x + markerBox.width / 2,
+      ty = markerBox.y + markerBox.height / 2;
+    const oldTime = Number(await timelineMarker.getAttribute("aria-valuenow"));
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: tx, y: ty, id: 1 }],
+      });
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Save properties", exact: true })
+          .isEnabled(),
+        false,
+      );
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: tx + 30, y: ty, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } else {
+      await page.mouse.move(tx, ty);
+      await page.mouse.down();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Save properties", exact: true })
+          .isEnabled(),
+        false,
+      );
+      await page.mouse.move(tx + 30, ty, { steps: 3 });
+      await page.mouse.up();
+    }
+    const movedTime = Number(
+      await timelineMarker.getAttribute("aria-valuenow"),
+    );
+    assert.ok(movedTime > oldTime);
+    await page
+      .getByRole("button", { name: "Undo timeline", exact: true })
+      .click();
+    assert.equal(
+      Number(await timelineMarker.getAttribute("aria-valuenow")),
+      oldTime,
+    );
+    await page
+      .getByRole("button", { name: "Redo timeline", exact: true })
+      .click();
+    const timeInput = page.getByLabel("Keyframe 2 time", { exact: true });
+    await timeInput.fill("0");
+    assert.equal(
+      await page
+        .getByRole("button", {
+          name: "Validate & preview properties",
+          exact: true,
+        })
+        .isEnabled(),
+      false,
+    );
+    await timeInput.fill("0.65");
+    await page
+      .getByRole("button", {
+        name: "Validate & preview properties",
+        exact: true,
+      })
+      .click();
+    await page.waitForFunction(() => !window.panel.pending);
+    const visualPreview = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "preview_properties").at(-1),
+    );
+    assert.deepEqual(
+      visualPreview.properties.fields.animate.rotation.keyframes,
+      [
+        { at: 0, value: 0 },
+        { at: 0.65, value: "{{ 45 + 45 }}", easing: "step" },
+        { at: 1, value: 360 },
+      ],
+    );
+    await timelineMarker.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: out + "/" + name + "-keyframes.png",
+      fullPage: false,
+    });
+    await page
+      .getByRole("button", { name: "Save properties", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.pending && !window.panel.propertyDirty,
+    );
+    const visualSave = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "save_properties").at(-1),
+    );
+    assert.deepEqual(
+      visualSave.properties.fields.animate.rotation.keyframes,
+      visualPreview.properties.fields.animate.rotation.keyframes,
     );
     assert.deepEqual(errors, []);
     await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });

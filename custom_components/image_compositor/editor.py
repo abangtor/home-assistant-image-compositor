@@ -1549,6 +1549,11 @@ async def setup_panel(hass, entry):
                     False,
                 ),
                 StaticPathConfig(
+                    "/image_compositor/keyframe-editor.js",
+                    str(Path(__file__).parent / "www/keyframe-editor.js"),
+                    False,
+                ),
+                StaticPathConfig(
                     "/image_compositor/editor.js",
                     str(Path(__file__).parent / "www/editor.js"),
                     False,
@@ -1563,7 +1568,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.51.0",
+            module_url="/image_compositor/editor.js?v=0.52.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
