@@ -42,7 +42,7 @@ const nested=model.object_tree[0].children[0];nested.properties_editable=true;ne
 for(const root of model.layers){root.fields=structuredClone(inspectorFields);root.source_fields=structuredClone(inspectorFields);root.property_patch={};root.coordinate_space={width:1000,height:500};root.fields.layout.left=root.source_properties?.left || '20%';root.source_fields.layout.left=root.fields.layout.left;root.fields.variables=root.source_properties?.variables || {};root.source_fields.variables=structuredClone(root.fields.variables);}
 for(const root of model.layers){root.properties_editable=true;root.fields.layout.top=root.source_properties?.top || String(root.top)+'%';root.source_fields.layout.top=root.fields.layout.top;root.properties ||= {left:root.fields.layout.left,top:root.fields.layout.top,variables:{}};root.source_properties ||= structuredClone(root.properties);}
 model.layers[0].geometry={left:100,top:100,width:200,height:100,rotation:0,native:true};model.layers[0].transform_editable=true;
-window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='preview_pose'){const f=structuredClone(p.model);f.timeline={count:4,duration:1,fps:4,loop:false};f.pose_frame=m.pose_frame;f.geometry_revision='e'.repeat(63)+String(m.pose_frame);f.ready=true;f.stale=false;const root=f.object_tree[0];root.geometry={left:100+m.pose_frame*20,top:100,width:200,height:100,rotation:0,native:true};root.pose_controls=['resize','rotate'];root.transform_editable=false;root.snapshot_transform_editable=true;root.editable=false;Object.assign(f.layers[0],root);const n=root.children[0];n.geometry={left:160+m.pose_frame*20,top:135,width:80,height:30,rotation:0,native:true,parent_left:100+m.pose_frame*20,parent_top:100,scale_x:1,scale_y:1,anchor_left:100,anchor_top:50};n.coordinate_space={width:200,height:100};n.fields.text=n.source_fields.text="{{ states('sensor.label') }}";n.pose_controls=['move','resize','rotate'];n.transform_editable=false;n.snapshot_transform_editable=true;n.fields.layout.left=n.source_fields.layout.left='{{ 50 }}%';n.template_controls={left:{supported:true,source:'{{ 50 }}%',expression:' 50 ',suffix:true,kind:'left',adjustment:{pixels:0,percent:0,factor:1},resolved_pixels:100}};n.template_control_blocked={};const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.fillStyle='#1976d2';x.fillRect(n.geometry.left,n.geometry.top,80,30);return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,model:f};}if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='export_scene')return{filename:'scene-effective.yaml',directory:'.',bytes:51,text:'version: 1\\ncanvas: {width: 10, height: 10}\\nlayers: []\\n',counts:{structural_operations:0,properties_applied:0,properties_ignored:0,positions_applied:0,positions_ignored:0}};if(m.action==='upload_asset')return{uploaded:true,source:'assets/uploaded.png',bytes:68,width:1,height:1,settings_changed:false};if(m.action==='assets')return{root:m.asset_root,folder:m.asset_folder||'',items:m.asset_folder?[{name:'art.svg',folder:null,source:'/local/holidays/art.svg',bytes:100}]:[{name:'holidays',folder:'holidays',source:null,bytes:null}]};if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one',locations:{ids:{'room-icon':[{filename:'fragment.yaml',line:2,kind:'id'}],'room-icon.label':[{filename:'fragment.yaml',line:2,kind:'id'}]},templates:{},warnings:[]}};if(m.action==='structure')return{operations:window.journal||[],settings_revision:'settings-one',problem:null};if(m.action==='reset_structure'){window.journal=[];return{saved:true};}if(m.action==='save_structure'){window.journal=m.structure_operations;const node={id:'created',kind:'text',root_id:'created',children:[]};model.object_tree.push(node);model.layers.push({...node,visible:true,editable:false});return{saved:true};}if(m.action==='overrides')return{settings_revision:'settings-one',groups:[{kind:'position',present:true,bound:true,binding:'scene.yaml',total:1,rows:[{id:'room-icon',value:JSON.stringify(model.overrides?.['room-icon']||{left:20,top:30},null,2),status:'applies when visible',removable:true}]},{kind:'properties',present:false,bound:false,rows:[],total:0}]};if(m.action==='remove_overrides'){delete model.overrides['room-icon'];return{saved:true};}if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'||m.action==='preview_source'||m.action==='preview_structure'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,canvas:{width:1000,height:500},apply_saved_overrides:m.apply_saved_overrides!==false,property_override_count:0,position_override_count:Object.keys(model.overrides||{}).length,...(m.action==='preview_structure'?{operations:m.compact_structure?m.structure_operations.slice(-1):[...m.structure_operations,...(m.structure_edit?[m.structure_edit]:[])],...(m.compact_structure?{compaction:{changed:true,operations_before:m.structure_operations.length,operations_after:1,bytes_before:200,bytes_after:100}}:{}),object_tree:[...model.object_tree,...(m.structure_edit?.action==='add'?[{id:'created',kind:'text',root_id:'created',children:[]}]:[])],selected_id:m.structure_edit?.action==='add'?'created':null}:{})};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
+window.sourceText='version: 1\\nlayers: []\\n';window.calls=[];const p=document.createElement('image-compositor-editor');p.hass={states:{'image.mock':{attributes:{entity_picture:'/api/image_proxy/image.mock'}}},callWS:async m=>{window.calls.push(m);if(m.action==='preview_pose'){const f=structuredClone(p.model);f.timeline={count:4,duration:1,fps:4,loop:false};f.pose_frame=m.pose_frame;f.geometry_revision='e'.repeat(63)+String(m.pose_frame);f.ready=true;f.stale=false;const root=f.object_tree[0];root.geometry={left:100+m.pose_frame*20,top:100,width:200,height:100,rotation:0,native:true};root.pose_controls=['resize','rotate'];root.transform_editable=false;root.snapshot_transform_editable=true;root.editable=false;Object.assign(f.layers[0],root);const n=root.children[0];n.geometry={left:160+m.pose_frame*20,top:135,width:80,height:30,rotation:0,native:true,parent_left:100+m.pose_frame*20,parent_top:100,scale_x:1,scale_y:1,anchor_left:100,anchor_top:50};n.coordinate_space={width:200,height:100};n.fields.text=n.source_fields.text="{{ states('sensor.label') }}";n.pose_controls=['move','resize','rotate'];n.transform_editable=false;n.snapshot_transform_editable=true;n.fields.layout.left=n.source_fields.layout.left='{{ 50 }}%';n.template_controls={left:{supported:true,source:'{{ 50 }}%',expression:' 50 ',suffix:true,kind:'left',adjustment:{pixels:0,percent:0,factor:1},resolved_pixels:100}};n.template_control_blocked={};n.track_endpoints={left:{to:{supported:true,reason:null,value:100,weight:1,percent:false,size:200,property:'left',endpoint:'to',kind:'move'}}};const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.fillStyle='#1976d2';x.fillRect(n.geometry.left,n.geometry.top,80,30);return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,model:f};}if(m.action==='list')return[{entry_id:'a',title:model.title}];if(m.action==='get')return structuredClone(model);if(m.action==='export_scene')return{filename:'scene-effective.yaml',directory:'.',bytes:51,text:'version: 1\\ncanvas: {width: 10, height: 10}\\nlayers: []\\n',counts:{structural_operations:0,properties_applied:0,properties_ignored:0,positions_applied:0,positions_ignored:0}};if(m.action==='upload_asset')return{uploaded:true,source:'assets/uploaded.png',bytes:68,width:1,height:1,settings_changed:false};if(m.action==='assets')return{root:m.asset_root,folder:m.asset_folder||'',items:m.asset_folder?[{name:'art.svg',folder:null,source:'/local/holidays/art.svg',bytes:100}]:[{name:'holidays',folder:'holidays',source:null,bytes:null}]};if(m.action==='sources')return{files:{'scene.yaml':window.sourceText,'fragment.yaml':'# Fragment\\nlayers: []\\n'},source_revision:'source-one',settings_revision:'settings-one',locations:{ids:{'room-icon':[{filename:'fragment.yaml',line:2,kind:'id'}],'room-icon.label':[{filename:'fragment.yaml',line:2,kind:'id'}]},templates:{},warnings:[]}};if(m.action==='structure')return{operations:window.journal||[],settings_revision:'settings-one',problem:null};if(m.action==='reset_structure'){window.journal=[];return{saved:true};}if(m.action==='save_structure'){window.journal=m.structure_operations;const node={id:'created',kind:'text',root_id:'created',children:[]};model.object_tree.push(node);model.layers.push({...node,visible:true,editable:false});return{saved:true};}if(m.action==='overrides')return{settings_revision:'settings-one',groups:[{kind:'position',present:true,bound:true,binding:'scene.yaml',total:1,rows:[{id:'room-icon',value:JSON.stringify(model.overrides?.['room-icon']||{left:20,top:30},null,2),status:'applies when visible',removable:true}]},{kind:'properties',present:false,bound:false,rows:[],total:0}]};if(m.action==='remove_overrides'){delete model.overrides['room-icon'];return{saved:true};}if(m.action==='validate_source')return{valid:true};if(m.action==='save_source'){window.sourceText=m.text;return{backup:'.scene.yaml.test.bak'};}if(m.action==='save_properties')return{saved:true};if(m.action==='preview'||m.action==='preview_properties'||m.action==='preview_source'||m.action==='preview_structure'){const c=document.createElement('canvas');c.width=1000;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8eef4';x.fillRect(0,0,1000,500);x.strokeStyle='#526778';x.lineWidth=12;x.strokeRect(30,30,940,440);x.beginPath();x.moveTo(350,30);x.lineTo(350,470);x.moveTo(650,30);x.lineTo(650,300);x.lineTo(970,300);x.stroke();const pos=(m.layouts||{})['room-icon']||{left:20,top:30};x.beginPath();x.arc(pos.left*10,pos.top*5,35,0,2*Math.PI);x.fillStyle='#1976d2';x.fill();return{png:c.toDataURL('image/png').split(',')[1],width:1000,height:500,canvas:{width:1000,height:500},apply_saved_overrides:m.apply_saved_overrides!==false,property_override_count:0,position_override_count:Object.keys(model.overrides||{}).length,...(m.action==='preview_structure'?{operations:m.compact_structure?m.structure_operations.slice(-1):[...m.structure_operations,...(m.structure_edit?[m.structure_edit]:[])],...(m.compact_structure?{compaction:{changed:true,operations_before:m.structure_operations.length,operations_after:1,bytes_before:200,bytes_after:100}}:{}),object_tree:[...model.object_tree,...(m.structure_edit?.action==='add'?[{id:'created',kind:'text',root_id:'created',children:[]}]:[])],selected_id:m.structure_edit?.action==='add'?'created':null}:{})};}model.overrides=m.layouts;model.revision='two';return{revision:'two',overrides:m.layouts};},callService:async()=>{throw new Error('No HA services in this mock browser test');}};document.body.append(p);${nativeRoot ? `p.hass={...p.hass,entities:{},devices:{},areas:{},floors:{},localize:(key)=>({'ui.common.undo':'Undo','ui.common.redo':'Redo','ui.components.yaml-editor.copy_to_clipboard':'Copy to Clipboard','ui.components.yaml-editor.enter_fullscreen':'Enter fullscreen','ui.components.yaml-editor.exit_fullscreen':'Exit fullscreen'}[key]||key),formatEntityState:s=>s.state,formatEntityName:s=>s.attributes.friendly_name||s.entity_id,language:'en',locale:{language:'en'},states:{...p.hass.states,'sensor.editor_demo':{entity_id:'sensor.editor_demo',state:'25',attributes:{friendly_name:'Demo temperature'}}}};p.hass.states['image.mock'].entity_id='image.mock';p.hass.states['image.mock'].state='2025-12-01';` : ""}window.panel=p;window.ready=p.ready;
 </script>`;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="#e8eef4"/><path d="M30 30H970V470H30ZM350 30V470M650 30V300H970M30 300H350" fill="none" stroke="#526778" stroke-width="12"/><circle cx="200" cy="150" r="35" fill="#1976d2"/><text x="500" y="440" font-size="28">Synthetic layout preview</text></svg>';
@@ -1228,6 +1228,76 @@ try {
     );
     assert.equal(frozenHeader.source, "{{ 50 }}%");
     assert.ok(Number(frozenHeader.pixels) > 0);
+    // Explicit track editing updates only the chosen endpoint, including on touch.
+    await page.evaluate(() => {
+      window.panel.model.timeline = {
+        count: 4,
+        duration: 1,
+        fps: 4,
+        loop: false,
+      };
+      window.panel.form();
+    });
+    await page.getByLabel("Animation frame", { exact: true }).fill("3");
+    await page
+      .getByRole("button", { name: "Freeze frame", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => window.panel.poseMode && !window.panel.pending,
+    );
+    await page.evaluate(() => window.panel.selectLayer("room-icon.label"));
+    await page
+      .getByLabel("Graphical target", { exact: true })
+      .selectOption("left");
+    await page.getByLabel("Endpoint", { exact: true }).selectOption("to");
+    await frozenMove.scrollIntoViewIfNeeded();
+    const tm = await frozenMove.boundingBox();
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: tm.x + 13, y: tm.y + 13, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: tm.x + 23, y: tm.y + 15, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await client.detach();
+    } else {
+      await page.mouse.move(tm.x + 13, tm.y + 13);
+      await page.mouse.down();
+      await page.mouse.move(tm.x + 23, tm.y + 15, { steps: 3 });
+      await page.mouse.up();
+    }
+    assert.equal(await page.evaluate(() => window.panel.propertyDirty), true);
+    await page.screenshot({
+      path: out + "/" + name + "-track.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Save properties", exact: true })
+      .click();
+    await page.waitForFunction(
+      () =>
+        !window.panel.pending &&
+        !window.panel.propertyDirty &&
+        !window.panel.poseMode,
+    );
+    const trackSave = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "save_properties").at(-1),
+    );
+    assert.ok(trackSave.properties.fields.animate.left.to > 100);
+    assert.equal(trackSave.properties.fields.animate.left.from, undefined);
+    assert.equal(trackSave.properties.left, undefined);
+    assert.equal(trackSave.properties.fields.layout, undefined);
+    assert.equal(trackSave.pose_frame, 3);
+    assert.equal(trackSave.canvas_edit, true);
+    assert.ok(dialogMessages.some((m) => m.startsWith("Adjust left.to")));
+
     await page
       .getByRole("button", { name: "Edit objects", exact: true })
       .click();

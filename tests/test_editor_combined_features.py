@@ -127,3 +127,44 @@ async def test_pose_cannot_write_ineffective_tracked_parent_base(hass, tmp_path)
     with pytest.raises(HomeAssistantError, match="Tracked base geometry"):
         await guarded(hass, entry, model, "parent", {"left": 90}, "save_properties")
     assert dict(entry.options) == before
+
+
+@pytest.mark.parametrize("endpoint,value", [("from", "15%"), ("to", "75%")])
+async def test_explicit_track_endpoint_save_is_isolated(
+    hass, tmp_path, endpoint, value
+):
+    entry, model = await combined_entry(hass, tmp_path)
+    source = (tmp_path / "scene.yaml").read_bytes()
+    before = deepcopy(dict(entry.options))
+    parent = model["object_tree"][0]
+    controls = parent["track_endpoints"]["left"]
+    assert controls["to"]["weight"] == 1
+    assert not controls["from"]["supported"]
+    patch = {"fields": {"animate": {"left": {endpoint: value}}}}
+    await guarded(hass, entry, model, "parent", patch)
+    assert dict(entry.options) == before
+    await guarded(hass, entry, model, "parent", patch, "save_properties")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    resolved = entry.runtime_data.editor_snapshot["layers"][0]
+    assert resolved["animate"]["left"][endpoint] == value
+    other = "to" if endpoint == "from" else "from"
+    assert resolved["animate"]["left"][other] == (80 if other == "to" else 40)
+    assert resolved["layout"]["left"] == 40
+    assert (tmp_path / "scene.yaml").read_bytes() == source
+    assert entry.runtime_data.last_update_success
+
+
+async def test_endpoint_edit_rejects_superseded_pose(hass, tmp_path):
+    entry, model = await combined_entry(hass, tmp_path)
+    before = deepcopy(dict(entry.options))
+    await handle_editor(hass, {"action": "get", "entry_id": entry.entry_id})
+    with pytest.raises(HomeAssistantError, match="snapshot changed"):
+        await guarded(
+            hass,
+            entry,
+            model,
+            "parent",
+            {"fields": {"animate": {"left": {"to": 90}}}},
+            "save_properties",
+        )
+    assert dict(entry.options) == before

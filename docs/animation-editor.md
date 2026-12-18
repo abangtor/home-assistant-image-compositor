@@ -26,7 +26,7 @@ because its configured live outputs render at a reduced resolution.
 
 Untracked children may be moved/resized/rotated under frozen animated parents;
 all edits remain immediate-parent-local property overrides. Own tracked geometry
-is not baked into ineffective base fields:
+is not baked into ineffective base fields. With **Graphical target → Untracked geometry** (the default):
 
 | Control | Read-only when |
 | --- | --- |
@@ -36,9 +36,37 @@ is not baked into ineffective base fields:
 
 Other controls stay available. A root's untracked position normally uses the
 inspector, except an explicitly supported own-template position adjustment.
-Animation endpoints remain editable explicitly through the inspector/YAML, not
-through an implicit keyframe insertion or track rewrite. A frozen frame is not a
-new keyframe and the feature does not interpolate new endpoint values.
+Use the explicit endpoint mode below to change an existing track, or edit tracks
+in the inspector/YAML. A frozen frame is not a new keyframe.
+
+## Explicit graphical track endpoints (0.45)
+
+1. Freeze a frame and select an object in the tree.
+2. Choose **Graphical target → Left/Top/Width/Rotation track** and **Endpoint →
+   Start (from)** or **End (to)**. The track must already exist on that object.
+3. Read the endpoint influence in the status. Confirm the endpoint adjustment,
+   then use the one eligible canvas control (Move, Resize or Rotate).
+4. Use **Validate & preview properties** to see the actual changed pose, then
+   **Save properties** to persist the object override. The original YAML/includes
+   remain unchanged. Save exits frozen mode; freeze again for another edit.
+
+| Control | Default / limits | Behavior |
+| --- | --- | --- |
+| Graphical target | Untracked geometry | Explicit track selection enables only the corresponding control, including root Move. Left/Top edits one axis only. No automatic track creation. |
+| Endpoint | End (`to`) | Change only `animate.<property>.from` or `.to`. The opposite endpoint, easing, ping-pong and base geometry stay unchanged. |
+| Influence | At least 5% | Exact loop/once progress, ping-pong and easing determine the selected endpoint's influence. Low-influence endpoints are disabled; choose another frame. |
+| Values | Literal numeric/percentage endpoints | Percent units are preserved in immediate-parent canvas units. Jinja endpoints remain inspector/YAML-only; a Jinja opposite endpoint can stay live. |
+| Endpoint bounds | Finite, absolute value ≤1,000,000; width >0 and ≤4096px | Out-of-bounds gestures retain the previous draft. Ordinary scene/raster limits still apply and may reject Preview/Save. |
+| Rotation | Shortest signed delta per gesture (−180° to <180°) | Adds the adjusted delta to the endpoint, retaining its existing full turns rather than normalizing it to 0–360°. Use repeated gestures or the inspector for large changes. |
+| Draft mixing | Same endpoint until Save/discard | Selectors lock while a property draft exists. Repeated gestures accumulate; manual inspector edits disable further endpoint gestures until saved/discarded. |
+
+The renderer samples a track as `(1−weight) × from + weight × to`. To move the
+frozen pose by `delta`, the editor adjusts the chosen endpoint by `delta/influence`.
+For example, at 50% influence a 10px pose move changes that endpoint by 20px.
+This changes the **whole animation**, not just the selected frame. Raster rounding,
+clipping and changed width/aspect can make the logical outline differ from a fresh
+render: use Preview to confirm actual pixels. No color/opacity/SVG-sub-element
+endpoint handles or arbitrary keyframe insertion are supplied by this mode.
 
 ## Freshness and persistence
 

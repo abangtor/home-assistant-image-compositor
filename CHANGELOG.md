@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.45.0 — Explicit graphical animation endpoints
+
+- Frozen-frame Graphical target and Start/End selectors for existing left/top/width/
+  rotation tracks. Only the selected endpoint changes; no implicit keyframes or
+  ineffective tracked-base writes.
+- Weight-aware edits respect easing, ping-pong and loop/once timing, preserve
+  percentage units and full rotation turns. Low-influence/Jinja endpoints remain
+  inspector-only; invalid gestures retain drafts.
+- Repeated gestures accumulate; manual edits invalidate graphical endpoint context.
+  Existing guarded property previews/saves preserve source YAML and includes.
+- Measure nested anchors from the sampled local layouts, not track-overridden bases.
+
 ## 0.44.0 — Frozen animation poses and own-template graphical editing
 
 - Explicit frame slider/Freeze/Exit workflow with native selected-pose geometry

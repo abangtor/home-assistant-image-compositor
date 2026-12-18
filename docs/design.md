@@ -992,3 +992,19 @@ Combined tests edit own Jinja position/width/rotation at frame3 beneath animated
 parents, save only child overrides, then verify later state changes still flow
 through original expressions. Browser tests confirm explicit consent and guarded
 payload for a templated child at a nonzero frozen frame on mouse and touch.
+
+
+### Explicit endpoint gestures (0.45)
+
+A frozen pose publishes bounded per-property/per-endpoint numeric metadata, computed
+from effective raw tracks and resolved sampled values in the immediate parent space.
+Loop/once clock, ping-pong and easing match sample_layer; endpoints with influence
+below .05 or templated own values have no graphical control. Existing base-field
+restrictions remain unchanged. Selecting an endpoint explicitly allows only its
+move-axis/resize/rotate handle, never implicit track creation or keyframe insertion.
+Gesture delta is divided by influence and applied to just the chosen endpoint,
+preserving percent units and accumulated full turns. Repeated gestures use browser
+draft endpoint state; manual inspector edits invalidate that geometry context.
+Candidate edits use the existing property patch and pose signatures/CAS before and
+after rendering. Sampling now annotates nested anchors from sampled local layouts,
+not their ineffective base values. No new persistence format or source writes.

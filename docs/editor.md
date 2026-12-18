@@ -928,7 +928,7 @@ cropping calculations. All changes are drafts until explicit Save properties.
 Children with static intrinsic geometry can now use graphical controls when their
 parent coordinates/width/rotation come from Jinja or inherited variables. Controls
 operate in the displayed rendered snapshot; edits remain child-local and do not
-replace parent expressions. Animated geometry tracks remain inspector-only.
+replace parent expressions. Animated geometry tracks use the explicit frozen endpoint mode described below, or the inspector.
 
 Graphical drafts carry a private frame token and state revision through Preview
 and Save, including mixed inspector edits. The backend re-resolves the unchanged
@@ -947,9 +947,11 @@ protected. There is no animation scrubber or live dragging against moving frames
 Use **Animation frame → Freeze frame** to preview a selected timeline sample.
 The image and native geometry share that exact sample; merely scrubbing/freezing
 never saves or changes live output. Untracked children can be moved/resized/rotated
-under animated parents. Own tracked properties remain graphical read-only:
-edit their explicit tracks in the inspector/YAML rather than inserting implicit
-keyframes. Manual property previews also stay on the chosen pose.
+under animated parents. Own tracked base properties remain read-only in default
+Untracked geometry mode. For existing literal left/top/width/rotation tracks,
+choose Graphical target and Start/End endpoint to adjust that endpoint explicitly.
+Other endpoint/base fields stay unchanged; no implicit keyframes are inserted.
+Manual property previews also stay on the chosen pose.
 
 Own Jinja content/styles/image paths can use snapshot controls. When the property
 you drag is itself a supported Jinja expression, explicit per-gesture consent
@@ -962,3 +964,14 @@ may reject gestures conservatively and require refresh/reapplication.
 
 See [frozen-frame semantics and limits](animation-editor.md) and
 [template adjustments, supported syntax and defaults](template-adjustments.md).
+
+
+### Explicit track endpoint editing (0.45)
+
+Freeze a frame, select an object, then choose **Graphical target** and **Endpoint**.
+Only that track's control is enabled. A confirmation explains that the change affects
+the whole animation, not a new keyframe. Weight-aware inverse editing handles easing
+and ping-pong, preserves percentage units and original rotation turns, and refuses
+endpoints with less than 5% influence. Jinja endpoints stay inspector-only.
+Preview/Save properties preserve the frozen guard; files/includes stay untouched.
+See [workflow, controls and limits](animation-editor.md#explicit-graphical-track-endpoints-045).

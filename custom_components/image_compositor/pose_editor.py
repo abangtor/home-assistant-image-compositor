@@ -10,6 +10,7 @@ from .render_cache import fingerprint
 from .renderer import SceneRenderer, sampled_geometry_layers
 from .resolution import coordinate
 from .scene import scene_path, walk_layers
+from .track_editor import endpoint_metadata
 
 
 def timeline(snapshot):
@@ -43,12 +44,12 @@ def render_pose(root, name, snapshot, index):
     )
     sampled = sampled_geometry_layers(snapshot["layers"], progress, (width, height))
     geometry = dict(frame.layer_geometry)
-    for node in sampled:
+    for node, space in walk_layers(sampled, {"width": width, "height": height}):
         if node["id"] in geometry:
             geometry[node["id"]] = {
                 **geometry[node["id"]],
-                "anchor_left": coordinate(node["layout"]["left"], width),
-                "anchor_top": coordinate(node["layout"]["top"], height),
+                "anchor_left": coordinate(node["layout"]["left"], space["width"]),
+                "anchor_top": coordinate(node["layout"]["top"], space["height"]),
             }
     if len(frame.content) > 6 * 1024 * 1024:
         raise ValueError("Pose preview exceeds 6 MiB")
@@ -93,6 +94,15 @@ def pose_model(model, definitions, result, index, token, template_metadata=None)
         for node in nodes:
             raw = source[node["id"]]
             geometry = result["geometry"].get(node["id"])
+            if geometry and node.get("properties_editable") and node["id"] in sampled:
+                resolved, space = sampled[node["id"]]
+                count = model["timeline"]["count"]
+                progress = index / (
+                    count if model["timeline"]["loop"] else max(1, count - 1)
+                )
+                node["track_endpoints"] = endpoint_metadata(
+                    raw, resolved, space, progress
+                )
             if template_metadata and node["id"] in sampled:
                 resolved, space = sampled[node["id"]]
                 node.update(template_metadata(raw, resolved, space, budget))
@@ -122,11 +132,11 @@ def pose_model(model, definitions, result, index, token, template_metadata=None)
                 pose_frame=index,
                 canvas_reason=(
                     f"Frozen frame {index + 1}; "
-                    "only untracked geometry controls are enabled."
+                    "choose untracked geometry or an explicit track endpoint."
                 ),
                 pose_control_reason=(
-                    "Tracked properties remain read-only; "
-                    "edit animation tracks in the inspector."
+                    "Tracked base properties remain read-only; "
+                    "choose a graphical track endpoint or use the inspector."
                 ),
             )
             visit(node.get("children", []), True)

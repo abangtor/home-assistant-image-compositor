@@ -2872,3 +2872,174 @@ test("manual inspector preview stays on the frozen pose without a preceding gest
   assert.equal(request.expected_geometry_revision, "f".repeat(64));
   assert.ok(p.poseMode);
 });
+
+function endpointModel(property = "left", endpoint = "to", weight = 0.5) {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0];
+  m.pose_frame = 1;
+  m.geometry_revision = "a".repeat(64);
+  m.state_revision = 1;
+  n.pose_controls = [];
+  n.track_endpoints = {
+    [property]: {
+      [endpoint]: {
+        supported: true,
+        property,
+        endpoint,
+        weight,
+        value: property === "width" ? 10 : 20,
+        percent: property === "left",
+        size: 40,
+        kind:
+          property === "width"
+            ? "resize"
+            : property === "rotation"
+              ? "rotate"
+              : "move",
+      },
+    },
+  };
+  return m;
+}
+
+test("explicit endpoint move solves sensitivity, preserves units and never writes tracked base", async () => {
+  const { p, calls } = await panel(endpointModel(), fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "left";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root.child");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 36 });
+  p.endTransform({ pointerId: 8 });
+  const patch = p.readPropertyPatch();
+  assert.equal(patch.fields.animate.left.to, "75%");
+  assert.equal(patch.left, undefined);
+  assert.equal(patch.top, undefined);
+  assert.equal(patch.fields.animate.left.from, undefined);
+  assert.equal(p.canvasDraftGeometry.geometry.top, 26);
+  await p.propertyAction(false);
+  assert.equal(
+    calls.find((c) => c.action === "preview_properties").pose_frame,
+    1,
+  );
+  assert.match(p.el("preview-status").textContent, /frozen frame 2/);
+  assert.match(p.el("preview-help").textContent, /no keyframes/);
+});
+
+for (const property of ["width", "rotation"])
+  test(`endpoint ${property} edits one endpoint and cancel restores draft`, async () => {
+    const { p } = await panel(endpointModel(property), fullHandler);
+    p.poseMode = true;
+    p.el("track-property").value = property;
+    p.el("track-endpoint").value = "to";
+    p.selectLayer("root.child");
+    gesture(p, property === "width" ? "resize" : "rotate", 60, 34);
+    p.transformMove({
+      pointerId: 8,
+      clientX: property === "width" ? 70 : 46,
+      clientY: property === "width" ? 38 : 40,
+    });
+    const patch = p.readPropertyPatch();
+    assert.ok(Number.isFinite(patch.fields.animate[property].to));
+    assert.equal(patch.fields.layout, undefined);
+    assert.equal(patch.fields.rotation, undefined);
+    p.cancelTransform();
+    assert.equal(p.el("property-patch").value, "{}");
+    assert.equal(p.propertyDirty, false);
+  });
+
+test("endpoint consent and influence guard prevent accidental changes", async () => {
+  const m = endpointModel();
+  const n = m.object_tree[0].children[0];
+  n.track_endpoints.left.to.supported = false;
+  n.track_endpoints.left.to.reason = "Endpoint influence below 5%";
+  const { p } = await panel(m, fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "left";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root.child");
+  assert.equal(p.el("stage").querySelector("[data-transform=move]"), null);
+  assert.match(p.el("pose-status").textContent, /5%/);
+  p.model.object_tree[0].children[0].track_endpoints.left.to.supported = true;
+  p.form();
+  globalThis.confirm = () => false;
+  gesture(p, "move", 40, 26);
+  assert.equal(p.transformGesture == null, true);
+  assert.equal(p.propertyDirty, false);
+});
+
+test("endpoint gestures accumulate without nesting or overwriting manual drafts", async () => {
+  const { p } = await panel(endpointModel(), fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "left";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root.child");
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 44, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().fields.animate.left.to, "60%");
+  gesture(p, "move", 44, 26);
+  p.transformMove({ pointerId: 8, clientX: 48, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().fields.animate.left.to, "70%");
+  p.propertyEdited("property-patch");
+  assert.equal(p.canTransformControl(p.selectedObject(), "move"), false);
+});
+
+test("endpoint overflow retains the previous draft", async () => {
+  const m = endpointModel("width");
+  m.object_tree[0].children[0].track_endpoints.width.to.value = 4090;
+  const { p } = await panel(m, fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "width";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root.child");
+  gesture(p, "resize", 60, 34);
+  p.transformMove({ pointerId: 8, clientX: 80, clientY: 44 });
+  assert.equal(p.el("property-patch").value, "{}");
+  assert.equal(p.propertyDirty, false);
+  assert.match(p.el("property-status").textContent, /outside limits/);
+  p.cancelTransform();
+});
+
+test("root endpoint Move bypasses numeric overrides without baking the base", async () => {
+  const m = endpointModel();
+  for (const root of [m.layers[0], m.object_tree[0]]) {
+    root.geometry = {
+      left: 10,
+      top: 10,
+      width: 20,
+      height: 10,
+      rotation: 0,
+      native: true,
+      anchor_left: 20,
+      anchor_top: 15,
+    };
+    root.coordinate_space = { width: 100, height: 50 };
+    root.pose_controls = [];
+    root.track_endpoints = {
+      left: {
+        to: {
+          ...m.object_tree[0].children[0].track_endpoints.left.to,
+          percent: false,
+          size: 100,
+        },
+      },
+    };
+    root.editable = false;
+  }
+  m.overrides = { root: { left: 99, top: 99 } };
+  const { p } = await panel(m, fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "left";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  gesture(p, "move", 10, 10);
+  p.transformMove({ pointerId: 8, clientX: 20, clientY: 10 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().fields.animate.left.to, 40);
+  assert.equal(p.readPropertyPatch().left, undefined);
+  assert.equal(p.readPropertyPatch().top, undefined);
+});

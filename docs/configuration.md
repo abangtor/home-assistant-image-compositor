@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.44.0**.
+This reference describes **all integration-owned configuration fields in 0.45.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1054,9 +1054,9 @@ No scene YAML/helper options are added. These are private admin editor controls:
 | Animation frame slider | Frame0; integer0–count−1, at most119 | Moves requested selection only; normal loop/once sampling, sequence holds/reverse/ping-pong, imported sources and SVG tracks preserved. |
 | Freeze frame | Explicit request; active timeline only | Native canvas geometry plus still PNG≤1024px longest side/6MiB; one isolated frame, unchanged live caches/files/settings. Native animation resource limits still apply. |
 | Exit frame | Explicit; discard confirmation when dirty | Returns to saved helper output; successful Save properties also exits. |
-| Frozen editing | Per-control eligibility | Own left/top tracks block Move, width track blocks Resize, rotation track blocks Rotate. Other eligible controls remain; no implicit keyframe insertion or tracked-base baking. |
+| Frozen editing | Per-control eligibility | In default Untracked geometry mode, own left/top tracks block Move, width blocks Resize, rotation blocks Rotate. Explicit endpoint mode enables only the chosen track control; no tracked-base baking. |
 | Pose cache | One private signature per helper; no retained PNG | Frame/image/geometry/live-token bound. New pose or normal metadata GET invalidates previous context; another editor can therefore invalidate it. Re-render unchanged selected pose before/after candidate preview/save. |
-| Manual property preview in pose | Chosen frame retained | Sends pose guard even without a prior canvas gesture. Track edits are explicit inspector operations; no guessing endpoint changes. |
+| Manual property preview in pose | Chosen frame retained | Sends pose guard even without a prior canvas gesture. Inspector and explicit graphical endpoint edits retain the same pose guards. No guessed/implicit keyframes. |
 | Own Jinja field adjustment | Explicit confirmation per gesture | Additive local position/angle offsets; calibrated width factor. Runtime numeric/percent detection and one evaluation. Rebase recognized wrappers rather than nesting. |
 | Supported expression source | Single AST-validated output, optional literal `%` suffix;≤4096UTF-8 bytes | Statement blocks/multiple outputs/unsupported syntax disable affected control, not unrelated literal controls. Current templated auto width disables Resize; future auto stays auto. |
 | Wrapper bounds |≤16384UTF-8 bytes; finite offsets≤1e6, factor1e−12–1e12 | Exact canonical header/body reconstruction; malformed/recursive/oversized data refused. Parent/source expressions remain live. |
@@ -1064,3 +1064,18 @@ No scene YAML/helper options are added. These are private admin editor controls:
 | Asset geometry guard | Every non-pose guarded preview/save | Fresh isolated frame-zero measurement, with published native/reduced grid reproduced; encode only1×1 for measurement. Same resolved path is not assumed to mean unchanged image/font/SVG dimensions. |
 
 [Frame guide](animation-editor.md) · [Template guide](template-adjustments.md).
+
+
+### Explicit graphical track endpoint controls (0.45)
+
+| Editor control / metadata | Default / limits | Behavior |
+| --- | --- | --- |
+| Graphical target | Untracked geometry | After Freeze frame, select an existing own Left, Top, Width or Rotation track. Only its corresponding handle is enabled. |
+| Endpoint | End (`to`) | Start (`from`) or End (`to`); opposite endpoint/base geometry/easing remain unchanged. Selectors lock while drafting. |
+| Influence threshold | 5% minimum | Uses selected sample's exact easing/ping-pong/loop clock. Smaller influence is inspector-only to avoid unstable inverse edits. |
+| Endpoint values | Literal numbers or percentages | Preserve percentage units. Own templated endpoints require inspector/YAML; no expression wrapping in this mode. |
+| Graphical bounds | Absolute value≤1e6; width >0 and≤4096px | Invalid/overflow edits retain prior draft. Native raster and timeline limits still apply. Rotation uses shortest signed delta per gesture, preserving existing turns. |
+| `track_endpoints` | Private frozen metadata; ≤4 properties ×2 endpoints/object | Numeric local value, parent axis size, unit flag, interpolation weight, control kind, eligibility/reason. No new persisted setting or YAML syntax. |
+| Preview / Save properties | Explicit, existing confirmations/guards | Preview chosen pose; Save stores object property overrides and exits frozen mode. Source/includes remain unchanged. Manual inspector edits disable further endpoint gestures until Save/discard. |
+
+See [endpoint workflow and examples](animation-editor.md#explicit-graphical-track-endpoints-045).
