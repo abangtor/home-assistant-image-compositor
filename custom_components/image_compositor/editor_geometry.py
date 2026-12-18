@@ -74,15 +74,17 @@ def measure_canvas(layers, plan, scene_size, working_size):
             contained = all(inside(corners, clip) for clip in clips)
             if nested and (x < 0 or y < 0 or x + w > space[0] or y + h > space[1]):
                 contained = False
+            input_clip = [
+                point(0, 0),
+                point(space[0], 0),
+                point(*space),
+                point(0, space[1]),
+            ]
+            inherited = [*clips, input_clip]
             visible = corners
-            if nested and not contained:
-                input_clip = [
-                    point(0, 0),
-                    point(space[0], 0),
-                    point(*space),
-                    point(0, space[1]),
-                ]
-                for clip in [*clips, input_clip]:
+            has_visible = True
+            if not contained:
+                for clip in inherited:
                     visible = clip_polygon(visible, clip)
                 area = (
                     abs(
@@ -93,7 +95,8 @@ def measure_canvas(layers, plan, scene_size, working_size):
                     )
                     / 2
                 )
-                if len(visible) < 3 or len(visible) > 64 or area < 1e-6:
+                has_visible = len(visible) >= 3 and len(visible) <= 64 and area >= 1e-6
+                if nested and not has_visible:
                     continue
             geometry = {
                 "left": left,
@@ -123,7 +126,7 @@ def measure_canvas(layers, plan, scene_size, working_size):
                 if not contained:
                     geometry.update(clipped=True, visible_polygon=visible)
             result[node["id"]] = geometry
-            if "group" in node and native and contained:
+            if "group" in node and native and has_visible:
                 group = node["group"]
                 cosine, sine = (
                     ((1, 0), (0, 1), (-1, 0), (0, -1))[int(angle / 90) % 4]
@@ -144,7 +147,7 @@ def measure_canvas(layers, plan, scene_size, working_size):
                         (c * cosine + d * sine) * gx,
                         (-c * sine + d * cosine) * gy,
                     ),
-                    [*clips, corners],
+                    [*inherited, corners],
                     (group["width"], group["height"]),
                     True,
                 )

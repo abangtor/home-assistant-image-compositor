@@ -1989,7 +1989,6 @@ async def test_nested_canvas_metadata_and_local_save_preserve_sources(hass, tmp_
             {"animate": {"width": {"from": 80, "to": 40}}},
             "Templated or animated ancestor",
         ),
-        ({"layout": {"width": 200}}, "hidden, clipped or numerically unstable"),
         (
             {
                 "conditions": [
@@ -2434,4 +2433,46 @@ async def test_partial_clip_recovery_moves_child_back_without_source_changes(
     await hass.async_block_till_done(wait_background_tasks=True)
     child = child_metadata(await get(hass, e))
     assert child["transform_editable"] and not child["geometry"].get("clipped")
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+
+
+async def test_visible_descendant_of_clipped_group_remains_editable_and_source_safe(
+    hass, tmp_path
+):
+    e = await nested_canvas_entry(hass, tmp_path)
+    files = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "group",
+        {
+            "fields": {
+                "group": {"width": 40, "height": 20},
+                "layout": {"left": 50, "top": 25, "width": 200},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["transform_editable"] and not child["geometry"].get("clipped")
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"left": "0%", "fields": {"shape_style": {"width": 30, "height": 4}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["transform_editable"] and child["geometry"]["clipped"]
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"left": "50%", "fields": {"shape_style": {"width": 10, "height": 4}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not child_metadata(await get(hass, e))["geometry"].get("clipped")
     assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files

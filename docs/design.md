@@ -922,3 +922,18 @@ polygon ghost; it does not claim recomputed clipping before save/reload. Restric
 beginTransform to move for clipped geometry even for synthetic events. Parent basis
 inverse, pointer noise, undo/cancel and guarded property-save workflow unchanged.
 No alpha picking, clipped ancestor traversal, resizing or rotation recovery.
+
+
+### Clipped ancestor traversal (0.41)
+
+Recurse through a clipped group only when its output tile has a bounded positive
+visible intersection. Keep root geometry for backwards compatibility even when
+its tile is fully outside, but suppress traversal then. Inherited constraints now
+carry BOTH the current parent input canvas mapped to scene coordinates and each
+child group output tile, plus prior constraints. A clipped nested group must not
+lose pre-rotation input clipping when descending to grandchildren. Convex point
+containment grants ordinary handles only for descendants inside all constraints;
+partial intersections carry existing move-only recovery metadata. Never evaluate
+hidden source definitions or infer visible pixels from alpha. Same native/static/
+stale/numerically stable gates and64-vertex/area thresholds. No frontend persistence
+changes, no source flattening, no ancestor coordinate rewrites.

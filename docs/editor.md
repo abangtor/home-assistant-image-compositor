@@ -511,8 +511,7 @@ render and bounded editable metadata. Templated content/geometry and own positio
 width or rotation tracks are conservatively protected. A group's fixed local canvas
 still has stable bounds when only descendants' content is dynamic.
 
-For children, **every ancestor group must have static geometry with stable cumulative mappings and be
-fully contained in its parent/canvas**. The child raster must be fully
+For children, **every ancestor group must have static geometry with stable cumulative mappings**. The child raster must be fully
 contained for resize/rotation; partial clipping allows move-only recovery below. Scaled groups and multiple group levels are supported, including
 independently rounded X/Y scales. Arbitrary static angles and sheared cumulative mappings are supported when the
 normalized mapping determinant is greater than 0.0001. Nearly parallel axes remain
@@ -521,10 +520,10 @@ Selection boxes follow the full parent mapping (parallelograms for shear),
 not the child’s own clipped rotation. Pointer deltas, proportional resize and angular
 deltas are converted back into parent-local coordinates. Child rotation itself is
 supported; numerically unstable cumulative mappings keep descendants inspector-only. Templated or
-animated ancestor positions/width/rotation, fully hidden content, clipped ancestors and reduced-grid
+animated ancestor positions/width/rotation, fully hidden content, invisible ancestors and reduced-grid
 renders stay inspector-only, with a reason in the selected object's note.
 
-Moving/resizing into clipping can remove handles after the next save/refresh; use
+Moving/resizing into clipping can reduce controls to Move, or hide them when fully outside, after the next save/refresh; use
 the inspector to recover. Bounding boxes are logical raster extents, not alpha
 hit-tests or a pixel-perfect account of Lanczos edge fringes. Rotated tiny children use real-corner controls rather than padded screen-axis
 controls; zoom or use the inspector when those grips are crowded. Tiny children may be
@@ -897,6 +896,17 @@ object regains normal controls. YAML/includes stay unchanged.
 The dashed outline shows the full logical raster, not its crop. During an unsaved
 drag, the recovery handle/visible-region ghost follows the movement; it does not
 recompute clipping against the parent until save/refresh. Fully hidden objects,
-children beneath clipped groups, dynamic/unstable ancestors and reduced-grid
+dynamic/unstable ancestors and reduced-grid
 renders still require the inspector. Visibility is geometric, not alpha testing.
 Very small visible slivers may require zoom or tree/inspector selection.
+
+
+### Descendants of clipped groups (0.41)
+
+Visible descendants can now be edited even when an ancestor group is partly outside
+its parent or scene. Every ancestor input canvas and output raster remains a clip
+constraint. A descendant entirely within their visible intersection keeps normal
+move/resize/rotate controls; a partially visible descendant gets move-only recovery.
+Fully hidden descendants and subtrees remain inspector-only. Static, native-grid,
+non-singular and source/state freshness requirements remain unchanged. Saving one
+child changes its own local property override, not its ancestor or source files.

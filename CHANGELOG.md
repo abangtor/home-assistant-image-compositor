@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.41.0 — Recovery through clipped ancestor groups
+
+- Expose visible static descendants of clipped groups, preserving all inherited
+  input-canvas and output-raster clipping polygons.
+- Fully contained descendants keep normal controls; partly visible descendants
+  get move-only recovery. Fully hidden subtrees remain inspector-only.
+- Save local child overrides without rewriting ancestor coordinates or source files.
+  Native-grid, dynamic, stale and near-singular guards remain unchanged.
+
 ## 0.40.0 — Partially clipped child recovery
 
 - Move-only recovery handles inside the visible region of static partially clipped

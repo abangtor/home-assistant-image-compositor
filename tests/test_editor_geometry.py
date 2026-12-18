@@ -135,7 +135,9 @@ def test_nested_measurements_distinguish_partial_and_hidden(tmp_path, change):
         group["layout"]["left"] = 500
     geometry = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
     assert "parent" in geometry
-    if change == "child_clipped":
+    if change == "group_clipped":
+        assert "unrelated-id" in geometry
+    elif change == "child_clipped":
         assert geometry["unrelated-id"]["clipped"]
         assert set(geometry["unrelated-id"]["visible_polygon"]) == {
             (10, 26),
@@ -361,3 +363,98 @@ def test_nonuniform_scaling_followed_by_rotation_exposes_affine_basis(tmp_path):
     x = geo["left"] + (a * geo["width"] + b * geo["height"]) / 2
     y = geo["top"] + (c * geo["width"] + d * geo["height"]) / 2
     assert image.getpixel((int(x), int(y)))[3] > 100
+
+
+@pytest.mark.parametrize("angle", [0, 30, 90])
+def test_partially_off_canvas_group_exposes_visible_descendants(tmp_path, angle):
+    data = scene()
+    data["layers"][0]["layout"]["left"] = -1
+    data["layers"][0]["rotation"] = angle
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    assert "unrelated-id" in frame.layer_geometry
+    assert frame.layer_geometry["unrelated-id"]["native"]
+
+
+def test_clipped_nested_group_preserves_inherited_input_and_output_clips(tmp_path):
+    data = scene(
+        {
+            "width": 40,
+            "height": 20,
+            "layers": [
+                {
+                    "id": "inner",
+                    "rotation": 30,
+                    "layout": {"left": 0, "top": 10, "width": 20},
+                    "group": {
+                        "width": 20,
+                        "height": 20,
+                        "layers": [
+                            {
+                                "id": "partial",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 10, "height": 4},
+                            },
+                            {
+                                "id": "hidden",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 2, "height": 2},
+                                "layout": {"left": 0, "top": 0},
+                            },
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    frame = SceneRenderer(tmp_path, tmp_path).render(data)
+    geo = frame.layer_geometry
+    assert geo["inner"]["clipped"] and geo["partial"]["clipped"]
+    assert "hidden" not in geo
+    assert all(x >= 10 - 1e-7 for x, y in geo["partial"]["visible_polygon"])
+
+
+def test_fully_clipped_root_group_does_not_expose_descendants(tmp_path):
+    data = scene()
+    data["layers"][0]["layout"]["left"] = -100
+    geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert set(geo) == {"parent"}
+
+
+def test_rotated_clipped_ancestor_retains_input_canvas_for_grandchildren(tmp_path):
+    from math import cos, radians, sin
+
+    data = scene(
+        {
+            "width": 40,
+            "height": 20,
+            "layers": [
+                {
+                    "id": "inner",
+                    "layout": {"left": -5, "top": 10, "width": 20},
+                    "group": {
+                        "width": 20,
+                        "height": 20,
+                        "layers": [
+                            {
+                                "id": "deep",
+                                "shape": "rectangle",
+                                "shape_style": {"width": 10, "height": 10},
+                                "layout": {"left": 14, "top": 18},
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    data["layers"][0]["rotation"] = 45
+    geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+    assert geo["inner"]["clipped"] and geo["deep"]["clipped"]
+    r = radians(45)
+    ox = 50 - cos(r) * 40 + sin(r) * 20
+    oy = 30 - sin(r) * 40 - cos(r) * 20
+    for x, y in geo["deep"]["visible_polygon"]:
+        local_x = (cos(r) * (x - ox) + sin(r) * (y - oy)) / 2
+        local_y = (-sin(r) * (x - ox) + cos(r) * (y - oy)) / 2
+        assert -1e-7 <= local_x <= 40 + 1e-7
+        assert -1e-7 <= local_y <= 20 + 1e-7
