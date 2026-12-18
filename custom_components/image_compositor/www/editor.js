@@ -280,7 +280,7 @@ export class ImageCompositorEditor extends HTMLElement {
     </style>
     <header><h1>Image Compositor</h1><span id="dirty"></span><select id="scenes" aria-label="Scene"></select><button id="refresh">Refresh</button><button id="reload">Reload YAML</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save positions</button><button id="open-source">Edit all YAML</button><button id="open-overrides">Saved overrides</button><button id="open-structure">Edit objects</button><button id="export-scene" title="Download expanded scene with saved editor changes; does not write YAML or include assets">Download scene YAML</button></header>
     <section id="override-panel" class="override-manager" hidden aria-label="Saved overrides"><h2>Saved overrides</h2><p>These values are stored in this helper, not in YAML. Status is relative to loaded root definitions; hidden layers apply when visible. Removing entries does not rewrite source files. It may reveal YAML errors on the next render.</p><div class="tools"><button id="reload-overrides">Reload overrides</button><button id="clear-overrides">Clear all saved overrides</button><button id="close-overrides">Close overrides</button></div><label for="override-search">Filter override IDs</label><input id="override-search" type="search" placeholder="Search saved IDs…"><div id="override-groups"></div><p id="override-status" role="status"></p></section>
-    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft action</button><button id="structure-compact" title="Preview a smaller current-source journal; Save objects is still required. Removed history may behave differently after future YAML edits.">Compact journal</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><p>Build a concrete draft, then Preview add and Save objects. Nothing saves automatically.</p><label for="preset-kind">Object type</label><select id="preset-kind"><option value="text">Text</option><option value="icon">MDI icon</option><option value="source">Image / SVG</option><option value="group">Group</option>${SHAPE_PRESETS.map((k) => `<option value="${k}">${k.replaceAll("_", " ")}</option>`).join("")}</select><label for="preset-id">New object ID</label><input id="preset-id" maxlength="128"><button id="preset-suggest">Suggest unique ID</button><label for="preset-value">Text, MDI name or image path (Jinja allowed)</label><image-compositor-code-field id="preset-value" language="jinja2" label="Text, MDI name or image path (Jinja allowed)"></image-compositor-code-field><button id="browse-assets">Browse local assets</button><section id="asset-picker" hidden aria-label="Local asset picker"><h3>Local assets</h3><p>Metadata only; PNG/JPEG/WebP/SVG. Files populate a static image source. Browsing is read-only. Upload below requires separate confirmation; no automatic scene save.</p><label for="asset-root">Asset root</label><select id="asset-root"><option value="www">HA www (/local/)</option><option value="scene_assets">Scene directory / assets</option></select><label for="asset-folder">Folder below root (blank = root)</label><input id="asset-folder" maxlength="512"><div class="tools"><button id="asset-list">List folder</button><button id="asset-up">Up one folder</button><button id="asset-close">Close picker</button></div><label for="asset-filter">Filter listed names</label><input id="asset-filter" type="search"><div id="asset-items" style="max-height:280px;overflow:auto"></div><p id="asset-status" role="status"></p><details><summary>Upload new image (scene assets only)</summary><p>Choose Scene directory / assets above. Static PNG/JPEG/WebP/SVG, up to 2 MiB and 4 megapixels. Existing filenames are never overwritten. Upload writes a file immediately; discarded scene edits do not remove it. Existing references may use it on refresh.</p><label for="asset-upload-file">File to upload</label><input id="asset-upload-file" type="file" accept=".png,.jpg,.jpeg,.webp,.svg"><label for="asset-upload-name">Upload filename</label><input id="asset-upload-name" maxlength="80"><button id="asset-upload">Upload new asset</button><p id="asset-upload-status" role="status"></p></details><details><summary>Manage scene-local assets</summary><p>Rename without overwriting, or move to private trash (manual restoration). These change files immediately, not scene drafts. YAML/includes and references are never rewritten. Other scenes/Jinja can reference any file.</p><label for="asset-manage-name">Asset filename (current folder)</label><input id="asset-manage-name" maxlength="80"><button id="asset-inspect">Inspect asset</button><label for="asset-target">New filename (same extension)</label><input id="asset-target" maxlength="80"><div class="tools"><button id="asset-rename">Rename asset</button><button id="asset-trash">Move asset to trash</button></div><p id="asset-manage-status" role="status"></p></details></section><label for="preset-color">Primary color (CSS or Jinja)</label><image-compositor-code-field id="preset-color" language="jinja2" label="Primary color (CSS or Jinja)"></image-compositor-code-field><div class="row"><div><label for="preset-width">Local width (shape/group pixels)</label><input id="preset-width" type="number" min="1" max="4096" step="1" value="100"></div><div><label for="preset-height">Local height (shape/group pixels)</label><input id="preset-height" type="number" min="1" max="4096" step="1" value="60"></div></div><p>Circle uses width for both axes. Groups start empty/transparent. Image/SVG paths must already exist; text/icon/path fields and colors preserve Jinja.</p><button id="preset-build">Build object draft</button><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label id="nested-pick-control" title="Select nested objects by measured bounds; Alt-click also works"><input type="checkbox" id="nested-pick">Pick nested objects</label><span id="pose-tools"><label for="pose-frame">Animation frame</label><input id="pose-frame" type="range" min="0" max="119" step="1" value="0"><button id="freeze-pose">Freeze frame</button><button id="exit-pose">Exit frame</button><label for="track-property">Graphical target</label><select id="track-property"><option value="">Untracked geometry</option><option value="left">Left track</option><option value="top">Top track</option><option value="width">Width track</option><option value="rotation">Rotation track</option></select><label for="track-endpoint">Endpoint</label><select id="track-endpoint"><option value="from">Start (from)</option><option value="to">End (to)</option></select><span id="pose-status" role="status"></span></span><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
+    <section id="structure-panel" hidden style="padding:16px"><h2>Edit objects</h2><p>Structural drafts do not change YAML. Select objects in the tree, then preview changes and explicitly Save objects. Duplicates snapshot the current definition. Deleting groups also removes their children.</p><div class="tools"><button id="structure-preview">Preview objects</button><button id="structure-save">Save objects</button><button id="structure-undo">Undo draft action</button><button id="structure-compact" title="Preview a smaller current-source journal; Save objects is still required. Removed history may behave differently after future YAML edits.">Compact journal</button><button id="structure-reset">Reset all structural edits</button><button id="structure-close">Close object editing</button></div><details><summary>Add object</summary><p>Build a concrete draft, then Preview add and Save objects. Nothing saves automatically.</p><label for="preset-kind">Object type</label><select id="preset-kind"><option value="text">Text</option><option value="icon">MDI icon</option><option value="source">Image / SVG</option><option value="group">Group</option>${SHAPE_PRESETS.map((k) => `<option value="${k}">${k.replaceAll("_", " ")}</option>`).join("")}</select><label for="preset-id">New object ID</label><input id="preset-id" maxlength="128"><button id="preset-suggest">Suggest unique ID</button><label for="preset-value">Text, MDI name or image path (Jinja allowed)</label><image-compositor-code-field id="preset-value" language="jinja2" label="Text, MDI name or image path (Jinja allowed)"></image-compositor-code-field><button id="browse-assets">Browse local assets</button><section id="asset-picker" hidden aria-label="Local asset picker"><h3>Local assets</h3><p>Metadata only; PNG/JPEG/WebP/SVG. Files populate a static image source. Browsing is read-only. Upload below requires separate confirmation; no automatic scene save.</p><label for="asset-root">Asset root</label><select id="asset-root"><option value="www">HA www (/local/)</option><option value="scene_assets">Scene directory / assets</option></select><label for="asset-folder">Folder below root (blank = root)</label><input id="asset-folder" maxlength="512"><div class="tools"><button id="asset-list">List folder</button><button id="asset-up">Up one folder</button><button id="asset-close">Close picker</button></div><label for="asset-filter">Filter listed names</label><input id="asset-filter" type="search"><div id="asset-items" style="max-height:280px;overflow:auto"></div><p id="asset-status" role="status"></p><details><summary>Upload new image (scene assets only)</summary><p>Choose Scene directory / assets above. Static PNG/JPEG/WebP/SVG, up to 2 MiB and 4 megapixels. Existing filenames are never overwritten. Upload writes a file immediately; discarded scene edits do not remove it. Existing references may use it on refresh.</p><label for="asset-upload-file">File to upload</label><input id="asset-upload-file" type="file" accept=".png,.jpg,.jpeg,.webp,.svg"><label for="asset-upload-name">Upload filename</label><input id="asset-upload-name" maxlength="80"><button id="asset-upload">Upload new asset</button><p id="asset-upload-status" role="status"></p></details><details><summary>Manage scene-local assets</summary><p>Rename without overwriting, or move to private trash (explicit restoration). These change files immediately, not scene drafts. YAML/includes and references are never rewritten. Other scenes/Jinja can reference any file.</p><label for="asset-manage-name">Asset filename (current folder)</label><input id="asset-manage-name" maxlength="80"><button id="asset-inspect">Inspect asset</button><label for="asset-target">New filename (same extension)</label><input id="asset-target" maxlength="80"><div class="tools"><button id="asset-rename">Rename asset</button><button id="asset-trash">Move asset to trash</button></div><p id="asset-manage-status" role="status"></p><h4>Restore from this folder’s trash</h4><p>List, inspect, then confirm Restore. Existing files are never overwritten; references and helper settings stay unchanged.</p><button id="asset-trash-list">List trash</button><label for="asset-archive">Archived asset</label><select id="asset-archive"></select><button id="asset-trash-inspect">Inspect archived asset</button><button id="asset-restore">Restore archived asset</button></details></section><label for="preset-color">Primary color (CSS or Jinja)</label><image-compositor-code-field id="preset-color" language="jinja2" label="Primary color (CSS or Jinja)"></image-compositor-code-field><div class="row"><div><label for="preset-width">Local width (shape/group pixels)</label><input id="preset-width" type="number" min="1" max="4096" step="1" value="100"></div><div><label for="preset-height">Local height (shape/group pixels)</label><input id="preset-height" type="number" min="1" max="4096" step="1" value="60"></div></div><p>Circle uses width for both axes. Groups start empty/transparent. Image/SVG paths must already exist; text/icon/path fields and colors preserve Jinja.</p><button id="preset-build">Build object draft</button><label for="structure-parent">Parent group ID (blank = root)</label><input id="structure-parent"><label for="structure-before">Before sibling ID (blank = append)</label><input id="structure-before"><label for="structure-layer">New layer (JSON)</label><image-compositor-code-field id="structure-layer" language="yaml" label="New layer (JSON)"></image-compositor-code-field><button id="structure-add">Preview add</button></details><label for="structure-copy-id">Duplicate ID</label><input id="structure-copy-id" value="object_copy"><div class="tools"><button id="structure-duplicate">Duplicate selected</button><button id="structure-delete">Delete selected</button><button id="structure-up">Move earlier</button><button id="structure-down">Move later</button><button id="structure-root-drop">Drop at scene root</button></div><details><summary>Move to another group / root</summary><p>Keep local coordinate definitions and IDs. Visual position, scaling, visibility and inherited variables may change; root-only numeric overrides may stop/apply.</p><label for="structure-target-parent">Destination group ID (blank = root)</label><input id="structure-target-parent"><label for="structure-target-before">Before destination sibling ID (blank = append)</label><input id="structure-target-before"><button id="structure-reparent">Preview move to destination</button></details><details><summary>Stored/draft journal</summary><pre id="structure-journal" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><p id="structure-status" role="status"></p></section><div class="body" id="workspace"><nav class="object-pane" aria-label="Scene objects"><h2>Objects <span id="tree-count" aria-live="polite"></span></h2><label class="tree-search-label" for="search">Search objects</label><div class="tree-search"><input id="search" type="search" aria-label="Search layers" placeholder="Search objects…"><button id="clear-tree-search" aria-label="Clear object search" title="Clear search (Escape)" hidden>×</button></div><div class="tree-tools"><button id="expand-tree" aria-label="Expand all" title="Expand all groups">Expand</button><button id="collapse-tree" aria-label="Collapse all" title="Collapse all groups">Collapse</button></div><div class="tree-view-tools"><select id="tree-density" aria-label="Tree row density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select><button id="reveal-selected" title="Clear the filter and reveal the selected object">Reveal selected</button></div><div class="tree-scroll" id="tree-scroll"><div id="layers" role="tree" aria-label="Scene object tree"></div></div><div id="tree-height-divider" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize object tree height" aria-valuemin="120" aria-valuemax="900" aria-valuenow="360"></div><button id="reset-panes">Reset pane sizes</button><p class="tree-selection" id="tree-selection"></p></nav><div class="pane-divider" id="tree-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize object tree" aria-controls="tree-scroll" aria-valuemin="160" aria-valuemax="560" aria-valuenow="220"></div><main><div class="tools"><button id="draft">Preview draft</button><label id="auto-preview-control"><input type="checkbox" id="auto-preview" checked>Auto preview</label><span class="yaml-preview-controls"><button id="preview-source">Preview YAML</button><label><input type="checkbox" id="auto-preview-source" checked>Auto-preview YAML</label><label title="Match the helper's saved property and position overrides"><input type="checkbox" id="source-preview-overrides" checked>Apply saved overrides</label></span><label><input type="checkbox" id="grid">Grid</label><label id="markers-control"><input type="checkbox" id="markers" checked>Markers</label><label id="nested-pick-control" title="Select nested objects by measured bounds; Alt-click also works"><input type="checkbox" id="nested-pick">Pick nested objects</label><span id="pose-tools"><label for="pose-frame">Animation frame</label><input id="pose-frame" type="range" min="0" max="119" step="1" value="0"><button id="freeze-pose">Freeze frame</button><button id="exit-pose">Exit frame</button><label for="track-property">Graphical target</label><select id="track-property"><option value="">Untracked geometry</option><option value="left">Left track</option><option value="top">Top track</option><option value="width">Width track</option><option value="rotation">Rotation track</option></select><label for="track-endpoint">Endpoint</label><select id="track-endpoint"><option value="from">Start (from)</option><option value="to">End (to)</option></select><span id="pose-status" role="status"></span></span><label for="zoom">Zoom</label><select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div><div class="viewport"><div id="stage"><img id="preview" alt="Rendered scene preview"><div class="grid"></div></div></div><p id="preview-status" role="status">Saved output · edits are not saved automatically.</p><p id="preview-help">Drag a numbered anchor. Draft previews show unsaved pixels after a short pause; animations are sampled at their first frame. Save applies positions to the helper.</p></main>
     <div class="pane-divider" id="property-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize properties sidebar" aria-controls="properties-pane" aria-valuemin="240" aria-valuemax="560" aria-valuenow="340"></div><aside id="properties-pane" aria-label="Selected object properties"><h2>Properties</h2><p id="layer-note"></p><button id="find-source">Find in YAML</button><details id="property-inspector" class="inspector"><summary>Layer properties &amp; Jinja</summary><p id="property-context"></p><label for="property-left">Left expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-left" language="jinja2" label="Left expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-top">Top expression (pixels, % or Jinja)</label><image-compositor-code-field id="property-top" language="jinja2" label="Top expression (pixels, % or Jinja)"></image-compositor-code-field><label for="property-variables">Layer variables (JSON object; strings may contain Jinja)</label><image-compositor-code-field id="property-variables" language="yaml" label="Layer variables (JSON object; strings may contain Jinja)"></image-compositor-code-field><div id="full-properties"><details><summary>Appearance</summary><div id="appearance-fields"></div><label for="property-anchor">Anchor</label><select id="property-anchor"><option value="center">Center</option><option value="top_left">Top left</option></select><label for="property-blend">Blend mode</label><select id="property-blend"><option value="normal">Normal</option><option value="lighten">Lighten</option><option value="screen">Screen</option><option value="multiply">Multiply</option><option value="add">Add</option></select></details><details><summary>Content, styles &amp; SVG</summary><p>JSON fields for this object. Edit text/icon/source, shapes, styles, image sequences, SVG targets, or group width/height. Group children and IDs remain in YAML.</p><label for="property-content">Content and style fields (JSON)</label><image-compositor-code-field id="property-content" language="yaml" label="Content and style fields (JSON)"></image-compositor-code-field></details><details><summary>Conditions &amp; animation</summary><label for="property-conditions">Conditions (JSON list)</label><image-compositor-code-field id="property-conditions" language="yaml" label="Conditions (JSON list)"></image-compositor-code-field><label for="property-animation">Animation tracks (JSON object)</label><image-compositor-code-field id="property-animation" language="yaml" label="Animation tracks (JSON object)"></image-compositor-code-field></details><details><summary>Full override patch</summary><p>Advanced JSON: fields merges layer properties; unset is a list of key paths removed before merging. Existing left/top/variables keys remain supported. IDs, group children and scene-wide settings are not editable here.</p><label for="property-patch">Layer override patch (JSON)</label><image-compositor-code-field id="property-patch" language="yaml" label="Layer override patch (JSON)"></image-compositor-code-field></details></div><details><summary>Definition before property overrides</summary><pre id="property-original"></pre></details><button id="preview-properties">Validate &amp; preview properties</button><button id="save-properties">Save properties</button><button id="reset-properties">Restore properties from YAML</button><p id="property-status" role="status"></p></details><details id="numeric-controls" open><summary>Numeric positioning (static roots)</summary><div class="row"><div><label for="left">Left (%)</label><input id="left" type="number" min="0" max="100" step="0.1"></div><div><label for="top">Top (%)</label><input id="top" type="number" min="0" max="100" step="0.1"></div></div><div class="align"><button id="center-x">Center X</button><button id="center-y">Center Y</button></div><label for="step">Nudge step (%)</label><input id="step" type="number" min="0.01" max="100" step="0.1" value="1"><div class="nudge"><button id="nudge-left" aria-label="Nudge left">←</button><button id="nudge-up" aria-label="Nudge up">↑</button><button id="nudge-down" aria-label="Nudge down">↓</button><button id="nudge-right" aria-label="Nudge right">→</button></div><label for="snap">Drag snap (%)</label><input id="snap" type="number" min="0" max="10" step="0.1" value="0.5"><button id="reset">Reset selected to YAML</button><button id="reset-all">Reset all to YAML</button><p>Saved overrides stay separate from YAML, includes and templates. Only static-position root layers are editable. Hidden, templated-position and moving layers are read-only. A group moves as one root. Use the expression inspector below for Jinja positions.</p></details></aside><section id="source-panel" class="source" hidden><h2>Scene YAML and includes</h2><p>Edit every scene property here: nested layers/groups, text, shapes, SVG styling, size, rotation, opacity, conditions, templates, reusable components and animation. Only Save YAML writes files. Position overrides can still mask YAML positions: reset/save them separately when needed. Included files may be shared by other scenes.</p><label for="source-files">YAML file</label><select id="source-files"></select><div id="source-targets" hidden><label for="source-location">Object source locations</label><select id="source-location"></select><button id="reveal-source">Go to line</button><p id="source-location-note" class="source-location"></p></div><label for="source-text">YAML source</label><image-compositor-code-field id="source-text" language="yaml" label="YAML source"></image-compositor-code-field><div class="tools"><button id="validate-source">Validate YAML</button><button id="save-source">Save YAML</button><button id="close-source">Close YAML</button></div><p id="source-status" role="status"></p></section></div><div id="status" role="status" aria-live="polite"></div>`;
     this.propertyControlIds = [
       "property-left",
@@ -368,6 +368,8 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("asset-close").onclick = () => this.closeAssets();
     this.el("asset-list").onclick = () => this.loadAssets();
     this.el("asset-root").onchange = () => {
+      this.assetInspection = null;
+      this.el("asset-archive").replaceChildren();
       this.el("asset-folder").value = "";
       this.assetItems = [];
       this.drawAssets();
@@ -391,6 +393,14 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("asset-inspect").onclick = () => this.manageAsset("inspect_asset");
     this.el("asset-rename").onclick = () => this.manageAsset("rename_asset");
     this.el("asset-trash").onclick = () => this.manageAsset("trash_asset");
+    this.el("asset-trash-list").onclick = () => this.listTrash();
+    this.el("asset-trash-inspect").onclick = () =>
+      this.manageAsset("inspect_trash_asset");
+    this.el("asset-restore").onclick = () => this.manageAsset("restore_asset");
+    this.el("asset-archive").onchange = () => {
+      this.assetInspection = null;
+      this.form();
+    };
     this.el("asset-manage-name").oninput = () => {
       this.assetInspection = null;
       this.form();
@@ -1047,6 +1057,10 @@ export class ImageCompositorEditor extends HTMLElement {
       "asset-trash",
       "asset-manage-name",
       "asset-target",
+      "asset-trash-list",
+      "asset-archive",
+      "asset-trash-inspect",
+      "asset-restore",
     ])
       this.el(id).disabled =
         this.pending ||
@@ -1054,6 +1068,8 @@ export class ImageCompositorEditor extends HTMLElement {
         !this.structureMode ||
         !this.assetOpen ||
         this.el("asset-root").value !== "scene_assets";
+    for (const id of ["asset-trash-inspect", "asset-restore"])
+      this.el(id).disabled ||= !this.el("asset-archive").value;
     for (const b of this.el("asset-items").querySelectorAll("button"))
       b.disabled = this.pending || this.assetBusy || !this.structureMode;
     for (const id of ["asset-upload-file", "asset-upload-name", "asset-upload"])
@@ -3166,6 +3182,67 @@ export class ImageCompositorEditor extends HTMLElement {
     this.syncPropertyControls();
     this.form();
   }
+  async listTrash() {
+    if (
+      this.pending ||
+      this.assetBusy ||
+      !this.structureMode ||
+      !this.assetOpen ||
+      this.el("asset-root").value !== "scene_assets"
+    )
+      return;
+    const entry = this.entryId,
+      epoch = this.structureEpoch,
+      folder = this.el("asset-folder").value;
+    this.assetInspection = null;
+    this.el("asset-archive").replaceChildren();
+    this.pending = true;
+    this.form();
+    try {
+      const result = await this.ws("trash_assets", {
+        entry_id: entry,
+        asset_root: "scene_assets",
+        asset_folder: folder,
+        expected_revision: this.model.revision,
+      });
+      if (
+        !this.isConnected ||
+        entry !== this.entryId ||
+        epoch !== this.structureEpoch ||
+        !this.assetOpen ||
+        folder !== this.el("asset-folder").value
+      )
+        return;
+      if (
+        !Array.isArray(result.items) ||
+        result.items.length > 64 ||
+        !result.items.every(
+          (r) =>
+            typeof r.name === "string" &&
+            /^[0-9a-f]{32}-[a-z0-9][a-z0-9_-]{0,63}\.(png|jpe?g|webp|svg)$/i.test(
+              r.archive,
+            ) &&
+            Number.isInteger(r.bytes) &&
+            r.bytes > 0,
+        )
+      )
+        throw Error("Invalid trash listing");
+      for (const item of result.items) {
+        const o = document.createElement("option");
+        o.value = item.archive;
+        o.textContent = `${item.name} · ${item.bytes} bytes · ${item.archive.slice(0, 8)}`;
+        this.el("asset-archive").append(o);
+      }
+      this.el("asset-manage-status").textContent =
+        `${result.items.length} archived files. Select and inspect before restoring. No files changed.`;
+    } catch (error) {
+      this.el("asset-manage-status").textContent =
+        `Could not list trash: ${error.message || error}. No automatic retry.`;
+    } finally {
+      this.pending = false;
+      this.form();
+    }
+  }
   async manageAsset(action) {
     if (
       this.pending ||
@@ -3175,8 +3252,10 @@ export class ImageCompositorEditor extends HTMLElement {
       this.el("asset-root").value !== "scene_assets"
     )
       return;
+    const archived = ["inspect_trash_asset", "restore_asset"].includes(action),
+      inspecting = ["inspect_asset", "inspect_trash_asset"].includes(action);
     const status = this.el("asset-manage-status"),
-      name = this.el("asset-manage-name").value,
+      name = this.el(archived ? "asset-archive" : "asset-manage-name").value,
       folder = this.el("asset-folder").value,
       entry = this.entryId,
       epoch = this.structureEpoch;
@@ -3186,20 +3265,18 @@ export class ImageCompositorEditor extends HTMLElement {
       folder,
       name,
       this.model.revision,
+      archived,
     ]);
     const inspected = this.assetInspection;
-    if (
-      action !== "inspect_asset" &&
-      (!inspected || inspected.context !== context)
-    ) {
+    if (!inspecting && (!inspected || inspected.context !== context)) {
       status.textContent = "Inspect this asset again before changing files.";
       return;
     }
     const target = this.el("asset-target").value;
     if (
-      action !== "inspect_asset" &&
+      !inspecting &&
       !confirm(
-        `${action === "trash_asset" ? "Move to private trash" : "Rename to " + target}: assets/${folder}/${name}? ${inspected.reference_hints} current-helper reference hints. Other scenes and Jinja may also reference it. References will NOT be updated and renders may fail. This changes files immediately; discarding drafts cannot undo it.`,
+        `${action === "restore_asset" ? "Restore to " + target : action === "trash_asset" ? "Move to private trash" : "Rename to " + target}: assets/${folder}/${archived ? ".image-compositor-trash/" : ""}${name}? ${inspected.reference_hints} current-helper reference hints. Other scenes and Jinja may also reference it. References will NOT be updated and renders may fail. This changes files immediately; discarding drafts cannot undo it.`,
       )
     )
       return;
@@ -3211,8 +3288,8 @@ export class ImageCompositorEditor extends HTMLElement {
         expected_revision: this.model.revision,
         asset_root: "scene_assets",
         asset_folder: folder,
-        asset_name: name,
-        ...(action !== "inspect_asset"
+        ...(archived ? { asset_archive: name } : { asset_name: name }),
+        ...(!inspecting
           ? {
               asset_revision: inspected.asset_revision,
               asset_target: target,
@@ -3227,7 +3304,7 @@ export class ImageCompositorEditor extends HTMLElement {
         !this.assetOpen
       )
         return;
-      if (action === "inspect_asset") {
+      if (inspecting) {
         if (
           !/^[0-9a-f]{64}$/.test(result.asset_revision) ||
           !Number.isInteger(result.reference_hints) ||
@@ -3235,6 +3312,11 @@ export class ImageCompositorEditor extends HTMLElement {
         )
           throw Error("Invalid asset inspection");
         this.assetInspection = { ...result, context };
+        if (archived) {
+          if (typeof result.original_name !== "string")
+            throw Error("Invalid archive inspection");
+          this.el("asset-target").value = result.original_name;
+        }
         status.textContent = `${result.bytes} bytes; ${result.reference_hints} current-helper reference hints. Other scenes/Jinja may reference it. No files changed.`;
       } else {
         this.assetInspection = null;
@@ -3245,6 +3327,7 @@ export class ImageCompositorEditor extends HTMLElement {
         )
           throw Error("Uncertain asset result; inspect files manually");
         status.textContent = `File moved to ${result.target}. References were NOT updated. Inspect files manually before any retry.`;
+        this.el("asset-archive").replaceChildren();
         this.assetItems = [];
         this.drawAssets();
       }
@@ -3332,6 +3415,7 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   closeAssets() {
     this.assetInspection = null;
+    if (this.built) this.el("asset-archive").replaceChildren();
     this.assetRequestId = (this.assetRequestId || 0) + 1;
     this.assetOpen = this.assetBusy = false;
     this.assetItems = [];

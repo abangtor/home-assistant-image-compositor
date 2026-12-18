@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.48.0 — In-editor asset trash restoration
+
+- List private scene-local trash, inspect an archived asset and explicitly restore
+  to its original or another same-extension filename without overwrite.
+- Reuse content/identity/source/settings guards and bounded regular-file metadata
+  listing. No raw SVG contents, arbitrary hidden paths or permanent deletion.
+- Preserve YAML/references/helper options; no implicit reload or draft save.
+
 ## 0.47.0 — Guarded asset rename and recoverable deletion
 
 - Inspect scene-local image files, rename without overwrite, or move into bounded

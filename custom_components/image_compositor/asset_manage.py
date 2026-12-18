@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import stat
 from contextlib import contextmanager
 from pathlib import Path
@@ -38,8 +39,8 @@ def identity(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def inspect_fd(fd, filename):
-    upload_name(filename)
+def inspect_fd(fd, filename, validator=upload_name):
+    validator(filename)
     source = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     try:
         before = os.fstat(source)
@@ -109,33 +110,7 @@ def move_asset(root, scene, folder, filename, expected, target=None):
                     )
                 target = uuid4().hex + "-" + filename
                 archived = "/".join(("assets", *safe_parts(folder), TRASH, target))
-            os.link(
-                filename,
-                target,
-                src_dir_fd=fd,
-                dst_dir_fd=destination,
-                follow_symlinks=False,
-            )
-            linked = os.stat(target, dir_fd=destination, follow_symlinks=False)
-            current = os.stat(filename, dir_fd=fd, follow_symlinks=False)
-            # Linking changes ctime/link count; compare identity and content metadata.
-            captured = (
-                before.st_dev,
-                before.st_ino,
-                before.st_size,
-                before.st_mtime_ns,
-            )
-            if any(
-                (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns) != captured
-                for s in (linked, current)
-            ):
-                # Never clean up a substituted destination.
-                if (linked.st_dev, linked.st_ino) == (before.st_dev, before.st_ino):
-                    os.unlink(target, dir_fd=destination)
-                raise ValueError(
-                    "Asset changed during move; inspect files before retrying"
-                )
-            os.unlink(filename, dir_fd=fd)
+            move_name(fd, filename, destination, target, before)
             return {
                 "moved": True,
                 "source": "/".join(("assets", *safe_parts(folder), filename)),
@@ -146,3 +121,113 @@ def move_asset(root, scene, folder, filename, expected, target=None):
         finally:
             if destination != fd:
                 os.close(destination)
+
+
+def move_name(fd, filename, destination, target, before):
+    os.link(
+        filename,
+        target,
+        src_dir_fd=fd,
+        dst_dir_fd=destination,
+        follow_symlinks=False,
+    )
+    linked = os.stat(target, dir_fd=destination, follow_symlinks=False)
+    current = os.stat(filename, dir_fd=fd, follow_symlinks=False)
+    # Linking changes ctime/link count; compare identity and content metadata.
+    captured = (
+        before.st_dev,
+        before.st_ino,
+        before.st_size,
+        before.st_mtime_ns,
+    )
+    if any(
+        (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns) != captured
+        for s in (linked, current)
+    ):
+        # Never clean up a substituted destination.
+        if (linked.st_dev, linked.st_ino) == (before.st_dev, before.st_ino):
+            os.unlink(target, dir_fd=destination)
+        raise ValueError("Asset changed during move; inspect files before retrying")
+    os.unlink(filename, dir_fd=fd)
+
+
+def archive_name(value):
+    match = (
+        re.fullmatch(r"[0-9a-f]{32}-(.+)", value) if isinstance(value, str) else None
+    )
+    if not match:
+        raise ValueError("Invalid archive identifier")
+    return upload_name(match[1])
+
+
+@contextmanager
+def trash_directory(fd):
+    trash = os.open(TRASH, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    try:
+        if os.fstat(trash).st_mode & 0o077:
+            raise ValueError("Trash must be private (mode 0700); repair manually")
+        yield trash
+    finally:
+        os.close(trash)
+
+
+def list_trash(root, scene, folder):
+    with asset_directory(root, scene, folder) as fd:
+        try:
+            with trash_directory(fd) as trash:
+                rows = []
+                with os.scandir(trash) as entries:
+                    for index, item in enumerate(entries):
+                        if index >= 64:
+                            raise ValueError(
+                                "Trash exceeds 64 entries; manage manually"
+                            )
+                        try:
+                            original = archive_name(item.name)
+                            info = item.stat(follow_symlinks=False)
+                        except (ValueError, FileNotFoundError):
+                            continue
+                        if (
+                            stat.S_ISREG(info.st_mode)
+                            and info.st_nlink == 1
+                            and 0 < info.st_size <= MAX_FILE_BYTES
+                        ):
+                            rows.append(
+                                {
+                                    "archive": item.name,
+                                    "name": original,
+                                    "bytes": info.st_size,
+                                }
+                            )
+                return {
+                    "items": sorted(rows, key=lambda row: (row["name"], row["archive"]))
+                }
+        except FileNotFoundError:
+            return {"items": []}
+
+
+def inspect_trash(root, scene, folder, archive):
+    original = archive_name(archive)
+    with asset_directory(root, scene, folder) as fd, trash_directory(fd) as trash:
+        return {
+            **inspect_fd(trash, archive, archive_name)[0],
+            "original_name": original,
+        }
+
+
+def restore_asset(root, scene, folder, archive, expected, target):
+    original = archive_name(archive)
+    upload_name(target)
+    if Path(target).suffix.lower() != Path(original).suffix.lower():
+        raise ValueError("Restore must keep the original extension")
+    with asset_directory(root, scene, folder) as fd, trash_directory(fd) as trash:
+        info, before = inspect_fd(trash, archive, archive_name)
+        if info["asset_revision"] != expected:
+            raise ValueError("Archived asset changed; inspect again")
+        move_name(trash, archive, fd, target, before)
+        return {
+            "moved": True,
+            "restored": True,
+            "target": "/".join(("assets", *safe_parts(folder), target)),
+            "references_rewritten": False,
+        }

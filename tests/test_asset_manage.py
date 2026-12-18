@@ -155,3 +155,211 @@ async def test_api_confirmation_staleness_and_no_settings_writes(hass, tmp_path)
     )
     assert result["target"] == "assets/b.png" and dict(e.options) == options
     assert info["reference_hints"] >= 0
+
+
+def archived(root, filename="a.png"):
+    token = setup(root)
+    if filename != "a.png":
+        (root / "assets/a.png").rename(root / "assets" / filename)
+        token = inspect_asset(root, "scene.yaml", "", filename)["asset_revision"]
+    result = move_asset(root, "scene.yaml", "", filename, token)
+    return result["target"].split("/")[-1]
+
+
+def test_list_inspect_restore_roundtrip_with_long_name(tmp_path):
+    from custom_components.image_compositor.asset_manage import (
+        inspect_trash,
+        list_trash,
+        restore_asset,
+    )
+
+    filename = "a" * 64 + ".png"
+    archive = archived(tmp_path, filename)
+    row = list_trash(tmp_path, "scene.yaml", "")["items"][0]
+    assert row["archive"] == archive and row["name"] == filename
+    info = inspect_trash(tmp_path, "scene.yaml", "", archive)
+    assert info["original_name"] == filename
+    restore_asset(tmp_path, "scene.yaml", "", archive, info["asset_revision"], filename)
+    assert (tmp_path / "assets" / filename).read_bytes() == b"test artwork"
+    assert list_trash(tmp_path, "scene.yaml", "")["items"] == []
+
+
+@pytest.mark.parametrize(
+    "archive",
+    ["../a.png", "a.png", "/a.png", "f" * 32 + "-../a.png", "f" * 32 + "-.hidden.png"],
+)
+def test_restore_rejects_arbitrary_archive_paths(tmp_path, archive):
+    from custom_components.image_compositor.asset_manage import inspect_trash
+
+    setup(tmp_path)
+    with pytest.raises(ValueError):
+        inspect_trash(tmp_path, "scene.yaml", "", archive)
+
+
+def test_restore_collision_staleness_and_extension_keep_archive(tmp_path):
+    from custom_components.image_compositor.asset_manage import (
+        inspect_trash,
+        restore_asset,
+    )
+
+    archive = archived(tmp_path)
+    info = inspect_trash(tmp_path, "scene.yaml", "", archive)
+    (tmp_path / "assets/a.png").write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        restore_asset(
+            tmp_path, "scene.yaml", "", archive, info["asset_revision"], "a.png"
+        )
+    with pytest.raises(ValueError, match="extension"):
+        restore_asset(
+            tmp_path, "scene.yaml", "", archive, info["asset_revision"], "b.svg"
+        )
+    path = tmp_path / "assets" / TRASH / archive
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        restore_asset(
+            tmp_path, "scene.yaml", "", archive, info["asset_revision"], "b.png"
+        )
+    assert path.read_bytes() == b"changed"
+    assert (tmp_path / "assets/a.png").read_bytes() == b"keep"
+
+
+def test_trash_listing_missing_private_symlinks_and_limits(tmp_path):
+    from custom_components.image_compositor.asset_manage import (
+        inspect_trash,
+        list_trash,
+    )
+
+    setup(tmp_path)
+    assert list_trash(tmp_path, "scene.yaml", "") == {"items": []}
+    trash = tmp_path / "assets" / TRASH
+    assert not trash.exists()
+    trash.mkdir(mode=0o700)
+    archive = "f" * 32 + "-a.png"
+    (trash / archive).symlink_to(tmp_path / "assets/a.png")
+    assert list_trash(tmp_path, "scene.yaml", "") == {"items": []}
+    with pytest.raises(OSError):
+        inspect_trash(tmp_path, "scene.yaml", "", archive)
+    trash.chmod(0o755)
+    with pytest.raises(ValueError, match="private"):
+        list_trash(tmp_path, "scene.yaml", "")
+    trash.chmod(0o700)
+    for i in range(64):
+        (trash / str(i)).touch()
+    with pytest.raises(ValueError, match="64"):
+        list_trash(tmp_path, "scene.yaml", "")
+
+
+async def test_restore_api_requires_confirmation_and_keeps_scene_settings(
+    hass, tmp_path
+):
+    from copy import deepcopy
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.image_compositor.editor import handle_editor
+    from tests.test_editor import entry, get
+
+    e = await entry(hass, tmp_path)
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/a.png").write_bytes(b"asset")
+    before = deepcopy(dict(e.options))
+    model = await get(hass, e)
+    base = {
+        "entry_id": e.entry_id,
+        "asset_root": "scene_assets",
+        "expected_revision": model["revision"],
+    }
+    info = await handle_editor(
+        hass, {**base, "action": "inspect_asset", "asset_name": "a.png"}
+    )
+    await handle_editor(
+        hass,
+        {
+            **base,
+            "action": "trash_asset",
+            "asset_name": "a.png",
+            "confirm_asset": True,
+            "asset_revision": info["asset_revision"],
+        },
+    )
+    rows = await handle_editor(hass, {**base, "action": "trash_assets"})
+    archive = rows["items"][0]["archive"]
+    info = await handle_editor(
+        hass, {**base, "action": "inspect_trash_asset", "asset_archive": archive}
+    )
+    request = {
+        **base,
+        "action": "restore_asset",
+        "asset_archive": archive,
+        "asset_revision": info["asset_revision"],
+        "asset_target": "b.png",
+    }
+    with pytest.raises(HomeAssistantError, match="confirmation"):
+        await handle_editor(hass, request)
+    with pytest.raises(HomeAssistantError, match="scene-local"):
+        await handle_editor(
+            hass, {**request, "confirm_asset": True, "asset_root": "www"}
+        )
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(
+            hass, {**request, "confirm_asset": True, "expected_revision": "stale"}
+        )
+    result = await handle_editor(hass, {**request, "confirm_asset": True})
+    assert result["restored"] and (tmp_path / "assets/b.png").read_bytes() == b"asset"
+    assert dict(e.options) == before
+
+
+async def test_restore_recovers_referenced_artwork_after_failed_render(hass, tmp_path):
+    from copy import deepcopy
+
+    from PIL import Image
+
+    from custom_components.image_compositor.editor import handle_editor
+    from tests.test_editor import entry, get
+
+    (tmp_path / "assets").mkdir()
+    Image.new("RGBA", (4, 4), "red").save(tmp_path / "assets/a.png")
+    e = await entry(hass, tmp_path, "\n- id: artwork\n  source: assets/a.png\n")
+    original = (tmp_path / "layers.yaml").read_bytes()
+    before = deepcopy(dict(e.options))
+    model = await get(hass, e)
+    base = {
+        "entry_id": e.entry_id,
+        "asset_root": "scene_assets",
+        "asset_name": "a.png",
+        "expected_revision": model["revision"],
+    }
+    info = await handle_editor(hass, {**base, "action": "inspect_asset"})
+    await handle_editor(
+        hass,
+        {
+            **base,
+            "action": "trash_asset",
+            "confirm_asset": True,
+            "asset_revision": info["asset_revision"],
+        },
+    )
+    await e.runtime_data.async_refresh()
+    assert not e.runtime_data.last_update_success
+    model = await get(hass, e)
+    base["expected_revision"] = model["revision"]
+    rows = await handle_editor(hass, {**base, "action": "trash_assets"})
+    archive = rows["items"][0]["archive"]
+    info = await handle_editor(
+        hass, {**base, "action": "inspect_trash_asset", "asset_archive": archive}
+    )
+    await handle_editor(
+        hass,
+        {
+            **base,
+            "action": "restore_asset",
+            "asset_archive": archive,
+            "asset_target": "a.png",
+            "confirm_asset": True,
+            "asset_revision": info["asset_revision"],
+        },
+    )
+    await e.runtime_data.async_refresh()
+    assert e.runtime_data.last_update_success
+    assert dict(e.options) == before
+    assert (tmp_path / "layers.yaml").read_bytes() == original

@@ -3181,3 +3181,79 @@ test("asset inspection is scoped to folder/name and failed moves are never retri
   await p.manageAsset("inspect_asset");
   assert.equal(calls.filter((c) => c.action === "inspect_asset").length, 1);
 });
+
+const archiveId = "a".repeat(32) + "-a.png";
+function restoreHandler(m, d) {
+  if (m.action === "trash_assets")
+    return { items: [{ archive: archiveId, name: "a.png", bytes: 12 }] };
+  if (m.action === "inspect_trash_asset")
+    return {
+      asset_revision: "e".repeat(64),
+      original_name: "a.png",
+      reference_hints: 0,
+      bytes: 12,
+    };
+  if (m.action === "restore_asset")
+    return {
+      restored: true,
+      moved: true,
+      target: "assets/a.png",
+      references_rewritten: false,
+    };
+  return managementHandler(m, d);
+}
+test("trash restoration lists and inspects before confirmed no-overwrite restore", async () => {
+  const { p, calls } = await managementPanel(restoreHandler);
+  p.el("preset-value").value = "keep";
+  assert.equal(p.el("asset-restore").disabled, true);
+  await p.listTrash();
+  assert.equal(p.el("asset-archive").options.length, 1);
+  assert.equal(p.el("asset-archive").value, archiveId);
+  await p.manageAsset("restore_asset");
+  assert.equal(calls.filter((c) => c.action === "restore_asset").length, 0);
+  await p.manageAsset("inspect_trash_asset");
+  assert.equal(p.el("asset-target").value, "a.png");
+  globalThis.confirm = () => false;
+  await p.manageAsset("restore_asset");
+  assert.equal(calls.filter((c) => c.action === "restore_asset").length, 0);
+  globalThis.confirm = () => true;
+  await p.manageAsset("restore_asset");
+  const req = calls.find((c) => c.action === "restore_asset");
+  assert.equal(req.asset_archive, archiveId);
+  assert.equal(req.asset_revision, "e".repeat(64));
+  assert.equal(req.confirm_asset, true);
+  assert.equal(req.asset_target, "a.png");
+  assert.equal(p.el("asset-archive").options.length, 0);
+  assert.equal(p.el("asset-restore").disabled, true);
+  assert.equal(p.el("preset-value").value, "keep");
+  assert.equal(p.assetInspection, null);
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+});
+test("trash listing rejects malformed rows, read-only root and late response after close", async () => {
+  let resolve;
+  const { p, calls } = await managementPanel((m, d) =>
+    m.action === "trash_assets"
+      ? new Promise((r) => (resolve = r))
+      : restoreHandler(m, d),
+  );
+  p.el("asset-root").value = "www";
+  await p.listTrash();
+  assert.equal(calls.filter((c) => c.action === "trash_assets").length, 0);
+  p.el("asset-root").value = "scene_assets";
+  const listing = p.listTrash();
+  await tick();
+  p.closeAssets();
+  resolve({ items: [{ archive: archiveId, name: "a.png", bytes: 12 }] });
+  await listing;
+  assert.equal(p.el("asset-archive").options.length, 0);
+  p.assetOpen = true;
+  const bad = p.listTrash();
+  await tick();
+  resolve({ items: [{ archive: "../bad", name: "x", bytes: 1 }] });
+  await bad;
+  assert.equal(p.el("asset-archive").options.length, 0);
+  assert.match(
+    p.el("asset-manage-status").textContent,
+    /Invalid trash listing/,
+  );
+});

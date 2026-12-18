@@ -1019,3 +1019,15 @@ Inverse interpolation determines the desired endpoint. Add positional/rotational
 deltas, or multiply width by desired/current endpoint value, using existing canonical
 wrappers. Repeated drafts calibrate against current factor; no nested expressions.
 No-op restores previous patch/context. Existing pose signatures/CAS protect saves.
+
+
+### Asset trash restoration (0.48)
+
+Generated UUID+original-upload-name identifiers only; hidden arbitrary paths never
+accepted. Bounded metadata scan, no decode/file contents to browser. One shared
+asset management lock/busy flag and existing source/settings CAS. Inspection hash
+uses same regular-file/nlink/content/identity checks; restore links exclusively to
+same asset folder and unlinks archive only after inode/content-metadata validation.
+Shared move_name preserves rename/trash safety; archive path parser supports original
+64-character stems despite UUID prefix. UI scopes inspection to helper/epoch/folder/
+archive/type; explicit confirmation; no automatic references or reloads.

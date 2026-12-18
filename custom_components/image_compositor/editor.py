@@ -16,7 +16,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import is_template_string
 
 from .asset_browser import list_assets
-from .asset_manage import inspect_asset, move_asset
+from .asset_manage import (
+    inspect_asset,
+    inspect_trash,
+    list_trash,
+    move_asset,
+    restore_asset,
+)
 from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .const import DOMAIN
@@ -79,10 +85,20 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
-    if msg["action"] in {"inspect_asset", "rename_asset", "trash_asset"}:
+    if msg["action"] in {
+        "inspect_asset",
+        "rename_asset",
+        "trash_asset",
+        "trash_assets",
+        "inspect_trash_asset",
+        "restore_asset",
+    }:
         if msg.get("asset_root") != "scene_assets":
             raise HomeAssistantError("Manage only scene-local assets")
-        if msg["action"] != "inspect_asset" and msg.get("confirm_asset") is not True:
+        if (
+            msg["action"] in {"rename_asset", "trash_asset", "restore_asset"}
+            and msg.get("confirm_asset") is not True
+        ):
             raise HomeAssistantError("Explicit asset confirmation required")
         if getattr(c, "_editor_asset_manage_busy", False):
             raise HomeAssistantError("Asset management busy; inspect again later")
@@ -109,14 +125,38 @@ async def handle_editor(hass, msg):
                     or msg.get("expected_revision") != revision(entry, c)
                 ):
                     raise HomeAssistantError("Scene/settings changed; reopen picker")
-                args = (root, name, msg.get("asset_folder", ""), msg.get("asset_name"))
-                if msg["action"] == "inspect_asset":
-                    result = await hass.async_add_executor_job(inspect_asset, *args)
+                if msg["action"] == "trash_assets":
+                    return await hass.async_add_executor_job(
+                        list_trash, root, name, msg.get("asset_folder", "")
+                    )
+                if msg["action"] == "restore_asset":
+                    return await hass.async_add_executor_job(
+                        restore_asset,
+                        root,
+                        name,
+                        msg.get("asset_folder", ""),
+                        msg.get("asset_archive"),
+                        msg.get("asset_revision"),
+                        msg.get("asset_target"),
+                    )
+                archived = msg["action"] == "inspect_trash_asset"
+                args = (
+                    root,
+                    name,
+                    msg.get("asset_folder", ""),
+                    msg.get("asset_archive") if archived else msg.get("asset_name"),
+                )
+                if msg["action"] in {"inspect_asset", "inspect_trash_asset"}:
+                    result = await hass.async_add_executor_job(
+                        inspect_trash if archived else inspect_asset, *args
+                    )
                     # Conservative current-helper hints, not a global reference index.
                     text = json.dumps(
                         [c.scene, dict(entry.options), c.editor_snapshot], default=str
                     )
-                    result["reference_hints"] = text.count(msg["asset_name"])
+                    result["reference_hints"] = text.count(
+                        result["original_name"] if archived else msg["asset_name"]
+                    )
                     result["warning"] = (
                         "Other scenes/Jinja may reference this asset. "
                         "References are never rewritten."
@@ -1385,6 +1425,9 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "inspect_asset",
                 "rename_asset",
                 "trash_asset",
+                "trash_assets",
+                "inspect_trash_asset",
+                "restore_asset",
                 "save",
                 "preview",
                 "sources",
@@ -1407,6 +1450,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("asset_root"): vol.In(["www", "scene_assets"]),
         vol.Optional("asset_folder"): vol.All(str, vol.Length(max=512)),
         vol.Optional("asset_name"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("asset_archive"): vol.All(str, vol.Length(max=128)),
         vol.Optional("asset_target"): vol.All(str, vol.Length(max=80)),
         vol.Optional("asset_revision"): vol.All(str, vol.Length(min=64, max=64)),
         vol.Optional("confirm_asset", default=False): bool,
@@ -1489,7 +1533,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.47.0",
+            module_url="/image_compositor/editor.js?v=0.48.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

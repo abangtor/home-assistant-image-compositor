@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.47.0**.
+This reference describes **all integration-owned configuration fields in 0.48.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1100,8 +1100,22 @@ See [endpoint workflow and examples](animation-editor.md#explicit-graphical-trac
 | Manage / Asset filename | Explicit selection in current scene-assets folder; simple upload-style filenames only. Public www remains read-only. |
 | Inspect asset | Read-only SHA/content/identity revision and conservative current-helper reference hints. Other scenes/dynamic references can be missed. |
 | New filename / Rename asset | Same folder/extension, no overwrite. Explicit inspection and confirmation required. |
-| Move asset to trash | Recoverable move into private per-folder `.image-compositor-trash/`;64-file/32MiB limit, no purge. Manual restore/cleanup only. |
+| Move asset to trash | Recoverable move into private per-folder `.image-compositor-trash/`;64-file/32MiB limit, no purge. Confirmed in-editor Restore (0.48); permanent cleanup manual only. |
 | Saved effect | Changes filesystem immediately, not draft/helper options. No automatic YAML/reference rewriting or helper reload. |
 | Stale / uncertain errors | Changed asset/source/settings refused; inspect files before retrying after partial I/O errors. No automatic retry. |
 
 See [complete limits and restoration instructions](asset-management.md).
+
+
+### In-editor asset trash restoration (0.48)
+
+| Editor control | Default / behavior |
+| --- | --- |
+| List trash | Read-only metadata listing for current scene-assets folder;≤64 entries. Missing trash returns empty without creation. |
+| Archived asset | Generated UUID-prefixed identifier, not arbitrary hidden paths; invalid/symlink/hard-linked/nonregular files omitted. |
+| Inspect archived asset | Capture content/identity revision and original-name reference hints; no file/settings changes. |
+| New filename (same extension) | Prefilled original filename after archive inspection; optional simple alternative, same folder/extension, no overwrite. |
+| Restore archived asset | Explicit confirmation and fresh source/settings/file guards; moves archive back to assets folder, clears context. No YAML/reference rewriting, helper reload or draft save. |
+| Error / cleanup policy | Failed or uncertain operations never auto-retry. No permanent deletion; manual file tools remain available. |
+
+See [restore workflow and limits](asset-management.md#restore-in-the-editor-048).

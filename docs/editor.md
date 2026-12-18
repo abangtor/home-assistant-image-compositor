@@ -982,5 +982,5 @@ See [workflow, controls and limits](animation-editor.md#explicit-graphical-track
 The asset picker now has explicit **Manage**, **Inspect asset**, **Rename asset**
 and **Move asset to trash** controls for scene-local files. File changes are separate
 from scene saves and require confirmation. References are never rewritten; hints
-cover the current helper only. Trash is recoverable with manual HA file tools.
+cover the current helper only. Trash is recoverable through confirmed List/Inspect/Restore controls (0.48), or manual HA file tools.
 [Workflow, limits, warnings and restoration](asset-management.md).
