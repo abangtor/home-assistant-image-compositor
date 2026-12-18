@@ -56,6 +56,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
   movement, resizing, rotation and oriented selection.
 - Edit partially clipped static children with a visible move/resize/rotate toolbar,
   including visible descendants of clipped groups.
+- Snapshot-bound graphical editing under Jinja-driven parent geometry; stale
+  measurements are rejected rather than overwriting expressions.
 - Download a flattened effective scene with saved editor changes applied, preserving
   Jinja and conditions without rewriting source files or bundling assets/settings.
 - Optional admin visual layout editor: unsaved draft previews, undo/redo, root-anchor
@@ -76,7 +78,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.42.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.43.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

@@ -2545,3 +2545,51 @@ test("clipped toolbar fits preview with separated unskewed controls and tiny fal
   p.form();
   assert.equal(p.el("stage").querySelectorAll("[data-transform]").length, 0);
 });
+
+test("templated-parent canvas drafts carry snapshot guards through mixed edits and failures", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0];
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  m.geometry_revision = "a".repeat(64);
+  m.state_revision = 3;
+  const { p, calls } = await panel(m, (msg, data) =>
+    msg.action === "save_properties"
+      ? Promise.reject(Error("Canvas snapshot changed"))
+      : fullHandler(msg, data),
+  );
+  p.selectLayer("root.child");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  await p.propertyAction(false);
+  const preview = calls.find((c) => c.action === "preview_properties");
+  assert.equal(preview.canvas_edit, true);
+  assert.equal(preview.expected_state_revision, 3);
+  assert.equal(preview.expected_geometry_revision, "a".repeat(64));
+  p.propertyEdited("property-patch");
+  assert.ok(p.propertyGeometryGuard);
+  await p.propertyAction(true);
+  assert.ok(p.propertyDirty);
+  assert.ok(p.propertyGeometryGuard);
+  assert.match(p.el("property-status").textContent, /snapshot changed/);
+});
+
+test("snapshot-only handles require fresh metadata and cancel restores previous guard", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0];
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  assert.equal(p.el("stage").querySelector("[data-transform]"), null);
+  p.model.geometry_revision = "b".repeat(64);
+  p.model.state_revision = 4;
+  p.form();
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  assert.ok(p.propertyGeometryGuard);
+  p.cancelTransform();
+  assert.equal(p.propertyGeometryGuard, null);
+});

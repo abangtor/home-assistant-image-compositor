@@ -511,7 +511,7 @@ render and bounded editable metadata. Templated content/geometry and own positio
 width or rotation tracks are conservatively protected. A group's fixed local canvas
 still has stable bounds when only descendants' content is dynamic.
 
-For children, **every ancestor group must have static geometry with stable cumulative mappings**. The child raster must be fully
+For children, **every ancestor group must have stable cumulative mappings, using static geometry or a guarded Jinja snapshot**. The child raster must be fully
 contained for resize/rotation; partial clipping provides a visible toolbar below. Scaled groups and multiple group levels are supported, including
 independently rounded X/Y scales. Arbitrary static angles and sheared cumulative mappings are supported when the
 normalized mapping determinant is greater than 0.0001. Nearly parallel axes remain
@@ -519,8 +519,7 @@ inspector-only to avoid unstable pointer inversion.
 Selection boxes follow the full parent mapping (parallelograms for shear),
 not the child’s own clipped rotation. Pointer deltas, proportional resize and angular
 deltas are converted back into parent-local coordinates. Child rotation itself is
-supported; numerically unstable cumulative mappings keep descendants inspector-only. Templated or
-animated ancestor positions/width/rotation, fully hidden content, invisible ancestors and reduced-grid
+supported; numerically unstable cumulative mappings keep descendants inspector-only. Animated ancestor positions/width/rotation, fully hidden content, invisible ancestors and reduced-grid
 renders stay inspector-only, with a reason in the selected object's note.
 
 Moving/resizing into clipping can reduce controls to Move, or hide them when fully outside, after the next save/refresh; use
@@ -922,3 +921,22 @@ top-left anchoring as configured. Rotation stays inside the existing fixed raste
 box, not an expanded SVG/browser rectangle. Clipping metadata and toolbar anchor
 are refreshed by Save/reload; unsaved outlines remain logical ghosts, not fresh
 cropping calculations. All changes are drafts until explicit Save properties.
+
+
+## State-driven parent geometry (0.43)
+
+Children with static intrinsic geometry can now use graphical controls when their
+parent coordinates/width/rotation come from Jinja or inherited variables. Controls
+operate in the displayed rendered snapshot; edits remain child-local and do not
+replace parent expressions. Animated geometry tracks remain inspector-only.
+
+Graphical drafts carry a private frame token and state revision through Preview
+and Save, including mixed inspector edits. The backend re-resolves the unchanged
+scene before/after rendering and rejects a mismatch or stale frame. The draft is
+retained on failure; refresh/discard and repeat against current geometry rather
+than blindly retrying. This comparison covers the whole scene conservatively,
+so unrelated rendered state changes can invalidate a gesture too. Reset remains
+available. Manual inspector edits without graphical history retain normal behavior.
+Old browser clients cannot activate these snapshot-only handles; refresh after
+updating. Own templated content/geometry and animated ancestor geometry stay
+protected. There is no animation scrubber or live dragging against moving frames.

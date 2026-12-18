@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.42.0**.
+This reference describes **all integration-owned configuration fields in 0.43.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -222,7 +222,7 @@ scene-bound helper overrides; it does not write YAML.
 | Grid | Boolean; default `false` | Temporary editor-only grid at `10%` intervals. Not saved into output. |
 | Markers | Boolean; default `true` | Toggle anchors, selection outlines and transform grips without changing layout. |
 | Pick nested objects | Boolean; default `false` per panel session | Bounding-box pick children in reverse paint order; Alt-click also works. Tree selection always supports children. No YAML/HA setting. |
-| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static rotated/sheared, numerically stable, ancestors may be clipped; partial children have a visible move/resize/rotate toolbar; inverse parent rotation and X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
+| Nested canvas transforms | Stable native-grid measurements; snapshot guard for templated parents | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Rotated/sheared, numerically stable ancestors may be clipped; templated parent geometry uses snapshot guards; partial children have a visible move/resize/rotate toolbar; inverse parent rotation and X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
 | Zoom | `Fit` (default), `150%`, `200%`, `300%` | Scroll inside enlarged preview; Fit constrains portrait height. Browser-only view preference. |
 
 Numeric position Save requires admin access, a current successful preview, matching settings/source
@@ -1031,3 +1031,16 @@ Clipped-object toolbar (0.42): no new settings. Move/Resize/Rotate are screen-al
 than90×26 CSS pixels, use inspector/zoom. Width and rotation use full parent-local
 geometry, not visible-crop size; standard bounds, snapping, cancellation, freshness
 and explicit property-save rules apply. No automatic source or helper writes.
+
+### Snapshot-bound parent geometry (0.43)
+
+No new YAML/helper setting. Private editor metadata adds `geometry_revision` (64-char
+frame token) and `snapshot_transform_editable` for children of templated parents.
+Legacy `transform_editable` stays false for those children to protect old clients.
+New clients use this capability only with valid frame/state metadata. Graphical
+property requests carry `canvas_edit`, `expected_geometry_revision` and
+`expected_state_revision`; mismatch, failed rendering, unavailable frame or fresh
+unchanged-scene resolution differing from the stored frame rejects preview/save.
+No automatic retries; drafts retained. Tokens are private admin metadata, never
+entity attributes. Parent Jinja preserved, local child patches only. Animated
+geometry and own templated intrinsic geometry still require inspector/YAML.

@@ -598,6 +598,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.closeOverrides(true);
     this.cancelTransform();
     this.canvasDraftGeometry = null;
+    this.propertyGeometryGuard = null;
     this.cancelSourcePreview(true);
     this.propertyDirty = false;
     this.propertyLayer = null;
@@ -1797,6 +1798,7 @@ export class ImageCompositorEditor extends HTMLElement {
     if (id !== this.selected) {
       this.propertyDirty = false;
       this.canvasDraftGeometry = null;
+      this.propertyGeometryGuard = null;
     }
     if (!this.allTreeNodes().some((n) => n.id === id)) return false;
     this.selected = id;
@@ -2094,6 +2096,9 @@ export class ImageCompositorEditor extends HTMLElement {
           layer_id: layer.id,
           properties: reset ? {} : properties,
           reset_properties: reset,
+          ...(!reset && this.propertyGeometryGuard
+            ? { canvas_edit: true, ...this.propertyGeometryGuard }
+            : {}),
         },
       );
       if (save) {
@@ -2191,6 +2196,16 @@ export class ImageCompositorEditor extends HTMLElement {
       const b = p[(i + 1) % p.length];
       return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= -1e-7;
     });
+  }
+  canTransform(layer) {
+    return (
+      !!layer?.transform_editable ||
+      !!(
+        layer?.snapshot_transform_editable &&
+        /^[0-9a-f]{64}$/.test(this.model?.geometry_revision || "") &&
+        Number.isInteger(this.model?.state_revision)
+      )
+    );
   }
   drawTransform() {
     this.el("stage").querySelector(".selection-box")?.remove();
@@ -2315,7 +2330,7 @@ export class ImageCompositorEditor extends HTMLElement {
         " Controls are spaced out for a small object; the dashed box is its actual raster size.";
     }
     if (
-      layer.transform_editable &&
+      this.canTransform(layer) &&
       !this.pending &&
       !this.dirty &&
       (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
@@ -2397,7 +2412,7 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.model?.ready ||
       this.model.stale ||
       this.structureMode ||
-      !layer?.transform_editable ||
+      !this.canTransform(layer) ||
       (kind === "move" && !layer.nested) ||
       (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
@@ -2431,6 +2446,14 @@ export class ImageCompositorEditor extends HTMLElement {
         this.model.canvas.height / rect.height,
       );
     this.transformGesture = {
+      previousGuard: this.propertyGeometryGuard || null,
+      guard:
+        typeof this.model.geometry_revision === "string"
+          ? {
+              expected_geometry_revision: this.model.geometry_revision,
+              expected_state_revision: this.model.state_revision,
+            }
+          : null,
       noise: {
         left: (pixelNoise * (Math.abs(basis[3]) + Math.abs(basis[2]))) / det,
         top: (pixelNoise * (Math.abs(basis[1]) + Math.abs(basis[0]))) / det,
@@ -2543,6 +2566,7 @@ export class ImageCompositorEditor extends HTMLElement {
       if (!changed) {
         this.el("property-patch").value = drag.patch;
         this.propertyDirty = drag.dirty;
+        this.propertyGeometryGuard = drag.previousGuard;
         this.canvasDraftGeometry = drag.draft;
         this.syncPropertyControls();
         this.form();
@@ -2610,6 +2634,7 @@ export class ImageCompositorEditor extends HTMLElement {
       geo.rotation = ((angle % 360) + 360) % 360;
       patch.fields.rotation = geo.rotation;
     }
+    this.propertyGeometryGuard = drag.guard;
     this.canvasDraftGeometry = { id: drag.id, geometry: geo };
     this.el("property-patch").value = JSON.stringify(patch, null, 2);
     this.propertyEdited("property-patch");
@@ -2628,6 +2653,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.transformGesture = null;
     this.el("property-patch").value = drag.patch;
     this.propertyDirty = drag.dirty;
+    this.propertyGeometryGuard = drag.previousGuard;
     this.canvasDraftGeometry = drag.draft;
     this.propertyErrors = {};
     this.syncPropertyControls();

@@ -1984,10 +1984,9 @@ async def test_nested_canvas_metadata_and_local_save_preserve_sources(hass, tmp_
 @pytest.mark.parametrize(
     "fields,reason",
     [
-        ({"layout": {"left": "{{ 50 }}"}}, "Templated or animated ancestor"),
         (
             {"animate": {"width": {"from": 80, "to": 40}}},
-            "Templated or animated ancestor",
+            "Animated ancestor",
         ),
         (
             {
@@ -2500,3 +2499,141 @@ async def test_clipped_child_width_and_rotation_save_keep_sources(hass, tmp_path
     assert child["transform_editable"] and child["geometry"]["clipped"]
     assert child["geometry"]["width"] == 40 and child["geometry"]["rotation"] == 45
     assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+
+
+async def templated_parent_entry(hass, tmp_path):
+    e = await nested_canvas_entry(hass, tmp_path)
+    hass.states.async_set("sensor.parent_x", "50")
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "group",
+        {
+            "fields": {
+                "group": {"width": 40, "height": 20},
+                "layout": {
+                    "left": "{{ states('sensor.parent_x')|float }}",
+                    "top": 25,
+                    "width": 80,
+                },
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return e
+
+
+async def canvas_action(hass, e, data, action="preview_properties"):
+    e.runtime_data._editor_preview_at = 0
+    return await handle_editor(
+        hass,
+        {
+            "action": action,
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "expected_state_revision": data["state_revision"],
+            "expected_geometry_revision": data["geometry_revision"],
+            "canvas_edit": True,
+            "layer_id": "child",
+            "properties": {"left": "55%"},
+        },
+    )
+
+
+async def test_templated_parent_snapshot_canvas_save_keeps_jinja(hass, tmp_path):
+    e = await templated_parent_entry(hass, tmp_path)
+    data = await get(hass, e)
+    child = child_metadata(data)
+    assert not child["transform_editable"] and child["snapshot_transform_editable"]
+    assert len(data["geometry_revision"]) == 64
+    files = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    options = deepcopy(dict(e.options))
+    await canvas_action(hass, e, data)
+    assert dict(e.options) == options
+    await canvas_action(hass, e, data, "save_properties")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert child_metadata(await get(hass, e))["geometry"]["anchor_left"] == 22
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+    assert "sensor.parent_x" in str(e.options)
+
+
+@pytest.mark.parametrize("kind", ["token", "state", "new_render", "missing"])
+async def test_canvas_snapshot_stale_request_retains_settings(hass, tmp_path, kind):
+    e = await templated_parent_entry(hass, tmp_path)
+    data = await get(hass, e)
+    options = deepcopy(dict(e.options))
+    if kind == "token":
+        data["geometry_revision"] = "0" * 64
+    elif kind == "state":
+        data["state_revision"] -= 1
+    elif kind == "missing":
+        data["geometry_revision"] = None
+    else:
+        hass.states.async_set("sensor.parent_x", "55")
+        await hass.async_block_till_done(wait_background_tasks=True)
+    with pytest.raises(HomeAssistantError, match="Canvas snapshot changed"):
+        await canvas_action(hass, e, data, "save_properties")
+    assert dict(e.options) == options
+
+
+async def test_canvas_guard_checks_fresh_resolution_not_only_event_revision(
+    hass, tmp_path
+):
+    from custom_components.image_compositor.editor import resolve_editor_snapshot
+
+    e = await templated_parent_entry(hass, tmp_path)
+    data = await get(hass, e)
+    options = deepcopy(dict(e.options))
+
+    async def changed(*args):
+        snapshot, deps = await resolve_editor_snapshot(*args)
+        snapshot["layers"][-1]["layout"]["left"] += 1
+        return snapshot, deps
+
+    with patch(
+        "custom_components.image_compositor.editor.resolve_editor_snapshot",
+        side_effect=changed,
+    ):
+        with pytest.raises(HomeAssistantError, match="Canvas geometry/state changed"):
+            await canvas_action(hass, e, data, "save_properties")
+    assert dict(e.options) == options
+
+
+@pytest.mark.parametrize("during", ["render", "final_resolution"])
+async def test_canvas_guard_rejects_mid_preview_changes(hass, tmp_path, during):
+    from custom_components.image_compositor.editor import (
+        render_preview,
+        resolve_editor_snapshot,
+    )
+
+    e = await templated_parent_entry(hass, tmp_path)
+    data = await get(hass, e)
+    options = deepcopy(dict(e.options))
+    frame = e.runtime_data.data
+    if during == "render":
+
+        def changed(*args):
+            result = render_preview(*args)
+            e.runtime_data._state_revision += 1
+            return result
+
+        target = "render_preview"
+    else:
+        count = 0
+
+        async def changed(*args):
+            nonlocal count
+            count += 1
+            snapshot, deps = await resolve_editor_snapshot(*args)
+            if count == 3:
+                snapshot["layers"][-1]["layout"]["left"] += 1
+            return snapshot, deps
+
+        target = "resolve_editor_snapshot"
+    with patch(
+        "custom_components.image_compositor.editor." + target, side_effect=changed
+    ):
+        with pytest.raises(HomeAssistantError, match="Canvas"):
+            await canvas_action(hass, e, data, "save_properties")
+    assert dict(e.options) == options and e.runtime_data.data is frame

@@ -451,6 +451,17 @@ def static_canvas_content(layer):
     )
 
 
+def geometry_revision(entry, c):
+    return fingerprint(
+        (
+            revision(entry, c),
+            c.editor_state_revision,
+            c.editor_snapshot,
+            c.data.layer_geometry,
+        )
+    ).hex()
+
+
 def nested_canvas_metadata(c, metadata, ready):
     """Attach local-space gestures only when every ancestor mapping is stable."""
     effective = getattr(c, "editor_effective", None) or c.scene
@@ -465,14 +476,13 @@ def nested_canvas_metadata(c, metadata, ready):
                 elif not node.get("properties_editable"):
                     reason = "Inspector metadata unavailable; use Edit all YAML."
                 elif any(
-                    dynamic_graphics([p["layout"], p["rotation"]])
-                    or any(
+                    any(
                         k in p.get("animate", {})
                         for k in ("left", "top", "width", "rotation")
                     )
                     for p in ancestors
                 ):
-                    reason = "Templated or animated ancestor geometry; use inspector."
+                    reason = "Animated ancestor geometry; use inspector."
                 elif (
                     c.data.layer_geometry.get(ancestors[0]["id"], {}).get("native")
                     is False
@@ -487,10 +497,22 @@ def nested_canvas_metadata(c, metadata, ready):
                     reason = "Templated content or animated geometry; use inspector."
                 else:
                     reason = None
+                templated_parent = any(
+                    dynamic_graphics(
+                        [p["layout"], p["rotation"], p.get("variables", {})]
+                    )
+                    for p in ancestors
+                )
                 node.update(
                     geometry=geometry,
-                    transform_editable=reason is None,
-                    canvas_reason=reason,
+                    transform_editable=reason is None and not templated_parent,
+                    snapshot_transform_editable=reason is None and templated_parent,
+                    canvas_reason=reason
+                    or (
+                        "Snapshot-bound parent geometry; refresh if states change."
+                        if templated_parent
+                        else None
+                    ),
                 )
             if "group" in layer:
                 walk(layer["group"]["layers"], (*ancestors, layer))
@@ -680,6 +702,9 @@ async def handle_scene(hass, entry, c, msg):
             "title": entry.title,
             "revision": revision(entry, c),
             "state_revision": c.editor_state_revision,
+            "geometry_revision": geometry_revision(entry, c)
+            if ready and not stale
+            else None,
             "canvas": dict(c.scene["canvas"]),
             "ready": ready,
             "stale": stale,
@@ -834,6 +859,27 @@ async def handle_source_preview(hass, entry, c, msg):
         }
 
 
+async def check_geometry_snapshot(hass, entry, c, msg, base, path):
+    if (
+        not c.last_update_success
+        or not c.scene_available
+        or c.data is None
+        or c.editor_snapshot is None
+        or c.editor_state_revision != c._state_revision
+        or msg.get("expected_state_revision") != c.editor_state_revision
+        or msg.get("expected_geometry_revision") != geometry_revision(entry, c)
+    ):
+        raise HomeAssistantError("Canvas snapshot changed; refresh before editing")
+    current = apply_properties(base, property_overrides(entry))
+    snapshot, _ = await resolve_editor_snapshot(
+        hass, entry, current, path, dict(overrides(entry))
+    )
+    if snapshot != c.editor_snapshot:
+        raise HomeAssistantError(
+            "Canvas geometry/state changed; refresh before editing"
+        )
+
+
 async def handle_properties(hass, entry, c, msg, stale, fresh):
     """Validate/render root expression overrides without touching live caches/files."""
     if stale or msg.get("expected_revision") != revision(entry, c):
@@ -866,6 +912,8 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
     path = await hass.async_add_executor_job(
         scene_path, c.root, entry.data["scene_file"]
     )
+    if msg.get("canvas_edit"):
+        await check_geometry_snapshot(hass, entry, c, msg, base, path)
     state_revision = c._state_revision
     layouts = dict(overrides(entry))
     layouts.pop(identifier, None)
@@ -883,6 +931,8 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         resolved_definitions,
         {},
     )
+    if msg.get("canvas_edit"):
+        await check_geometry_snapshot(hass, entry, c, msg, base, path)
     fresh_after = await hass.async_add_executor_job(
         read_revision, c.root, entry.data["scene_file"]
     )
@@ -1060,6 +1110,10 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("compact_structure", default=False): bool,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
+        vol.Optional("expected_geometry_revision"): vol.All(
+            str, vol.Length(min=64, max=64)
+        ),
+        vol.Optional("canvas_edit", default=False): bool,
         vol.Optional("layouts"): dict,
         vol.Optional("layer_id"): vol.All(str, vol.Length(min=1, max=128)),
         vol.Optional("properties"): property_values,
@@ -1128,7 +1182,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.42.0",
+            module_url="/image_compositor/editor.js?v=0.43.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

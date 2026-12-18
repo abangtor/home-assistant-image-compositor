@@ -950,3 +950,23 @@ Keep visible polygon picking/validation and refuse malformed clip metadata at
 gesture start. Existing canonical-corner resize/center math, affine inverse,
 fixed-box rotation, local patches and cancellation remain unchanged. Ghost clipping
 is not recomputed until save/reload; no backend/persistence schema changes.
+
+
+### Snapshot-bound templated parents (0.43)
+
+Permit static child intrinsic geometry under Jinja-driven parent layout/rotation,
+but keep animated geometry tracks blocked. Set new snapshot_transform_editable
+capability and leave legacy transform_editable false, so old clients cannot create
+unguarded gestures with new metadata. Frame token fingerprints source/settings
+revision, editor state revision, resolved snapshot and measured geometry. Browser
+carries token/state in graphical drafts, preserving guard through manual mixed
+edits and restoring previous guard on cancellation/no-op; load/discard clears it.
+
+For canvas_edit property requests, verify token, successful/available frame and
+state revision, then privately resolve unchanged source+existing patches+positions
+and compare structurally to published editor_snapshot before and after candidate
+rendering. This catches state/clock changes without relying only on queued events.
+Run second check BEFORE final source reread and normal state/dependency/settings
+CAS, with no new await between final validation and options update. Whole-scene
+comparison conservative, not pixel-only or ancestry-only. Reset/manual inspector
+requests unchanged. No coordinator listener/cache changes or source mutation.

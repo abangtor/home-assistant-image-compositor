@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.43.0 — Snapshot-safe templated parent editing
+
+- Graphically edit static children under Jinja-driven parent geometry without
+  overwriting parent expressions. New snapshot-only capability protects old clients.
+- Carry frame/state guards through graphical drafts; re-resolve unchanged scene
+  before/after rendering and reject stale preview/saves with edits retained.
+- Animated geometry remains protected; manual inspector and Reset behavior unchanged.
+
 ## 0.42.0 — Full clipped-object transform toolbar
 
 - Move, resize and rotate partially clipped static objects using full local raster

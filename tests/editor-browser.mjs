@@ -843,7 +843,9 @@ try {
         anchor_left: 100,
         anchor_top: 50,
       };
-      n.transform_editable = true;
+      n.transform_editable = false;
+      n.snapshot_transform_editable = true;
+      p.model.geometry_revision = "d".repeat(64);
       p.form();
     });
     const nestedSavesBefore = await page.evaluate(
@@ -924,6 +926,9 @@ try {
     const savedChildMove = await page.evaluate(() =>
       window.calls.filter((c) => c.action === "save_properties").at(-1),
     );
+    assert.equal(savedChildMove.canvas_edit, true);
+    assert.equal(savedChildMove.expected_geometry_revision, "d".repeat(64));
+    assert.equal(savedChildMove.expected_state_revision, 1);
     assert.equal(savedChildMove.layer_id, "room-icon.label");
     assert.equal(savedChildMove.properties.left, movedPatch.left);
     // Exercise a real CSS affine handle with mouse and mobile touch.
