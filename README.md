@@ -43,8 +43,8 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Static native-grid roots/groups and eligible nested children have measured canvas
   selection, proportional resize and rotation. Child Move handles use local coordinates;
   all transforms remain explicit property drafts, never automatic source rewrites.
-- Read-only asset picker for `/local/` and scene-local `assets/` images/SVGs;
-  no uploads, raw SVG browser previews or automatic saves.
+- Asset picker for `/local/` and scene-local `assets/` images/SVGs, with explicit
+  validated uploads to scene-local assets only. No overwrites or raw SVG previews.
 - Guided creation presets for text, MDI icons, existing images/SVGs, eight shapes
   and empty groups; no JSON needed for the initial definition.
 - Add concrete objects, duplicate definitions, delete subtrees and reorder siblings
@@ -71,7 +71,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.34.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.35.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

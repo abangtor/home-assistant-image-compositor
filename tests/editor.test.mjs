@@ -2092,3 +2092,74 @@ test("asset errors retain guided input and do not retry or write settings", asyn
   assert.equal(calls.filter((c) => c.action === "assets").length, 1);
   assert.equal(p.assetBusy, false);
 });
+
+function selectUpload(p) {
+  p.assetOpen = true;
+  p.el("asset-root").value = "scene_assets";
+  Object.defineProperty(p.el("asset-upload-file"), "files", {
+    configurable: true,
+    value: [{ name: "new.png", size: 10 }],
+  });
+  p.el("asset-upload-name").value = "new.png";
+  p.readAssetFile = async () => "base64";
+}
+test("upload requires confirmation and does not add or replace a guided object", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "upload_asset"
+      ? { source: "assets/new.png", bytes: 10, width: 8, height: 4 }
+      : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  selectUpload(p);
+  p.el("preset-value").value = "{{ keep }}";
+  globalThis.confirm = () => false;
+  await p.uploadAsset();
+  assert.equal(calls.filter((c) => c.action === "upload_asset").length, 0);
+  globalThis.confirm = () => true;
+  await p.uploadAsset();
+  const call = calls.find((c) => c.action === "upload_asset");
+  assert.equal(call.expected_revision, "one");
+  assert.equal(call.asset_data, "base64");
+  assert.equal(p.el("preset-value").value, "{{ keep }}");
+  assert.equal(
+    calls.filter(
+      (c) => c.action === "preview_structure" || c.action === "save_structure",
+    ).length,
+    0,
+  );
+  assert.match(p.el("asset-upload-status").textContent, /Uploaded assets/);
+});
+test("upload rejects public root and oversized files without reading bytes", async () => {
+  const { p, calls } = await panel(model(), structuralHandler);
+  await p.openStructure();
+  selectUpload(p);
+  p.readAssetFile = () => assert.fail("No file read");
+  p.el("asset-root").value = "www";
+  await p.uploadAsset();
+  p.el("asset-root").value = "scene_assets";
+  Object.defineProperty(p.el("asset-upload-file"), "files", {
+    configurable: true,
+    value: [{ name: "new.png", size: 3 * 1024 * 1024 }],
+  });
+  await p.uploadAsset();
+  assert.equal(calls.filter((c) => c.action === "upload_asset").length, 0);
+  assert.match(p.el("asset-upload-status").textContent, /2 MiB/);
+});
+test("uncertain upload failures preserve drafts and never auto-retry", async () => {
+  const { p, calls } = await panel(model(), (m, d) =>
+    m.action === "upload_asset"
+      ? Promise.reject(new Error("file exists"))
+      : structuralHandler(m, d),
+  );
+  await p.openStructure();
+  selectUpload(p);
+  p.el("preset-value").value = "keep";
+  await p.uploadAsset();
+  assert.equal(calls.filter((c) => c.action === "upload_asset").length, 1);
+  assert.equal(p.el("preset-value").value, "keep");
+  assert.equal(p.pending, false);
+  assert.match(
+    p.el("asset-upload-status").textContent,
+    /List the folder before retrying/,
+  );
+});

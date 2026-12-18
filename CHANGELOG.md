@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.0 — Guarded scene-local asset uploads
+
+- Confirm static PNG/JPEG/WebP/SVG uploads from the editor. Files are validated
+  before writing: ≤2 MiB, ≤4096 per side/4 MP; extension must match decoded format.
+- Existing SVG safety rules and raster decoding reject malformed/unsafe artwork.
+  Animated uploads are rejected; normal manually placed animated sources unchanged.
+- Only scene-local assets, not www; no-follow directories and exclusive mode0600
+  writes. Create only base assets directory; existing subfolders only, no overwrite.
+- Uploads persist independently of drafts and can satisfy existing references on
+  normal refresh. No automatic object insertion or retry. Stale-before-write guards
+  and honest late-settings-change reporting preserve clear file-write semantics.
+
 ## 0.34.0 — Local asset picker
 
 - Browse existing static PNG/JPEG/WebP/SVG assets in www or an assets folder beside

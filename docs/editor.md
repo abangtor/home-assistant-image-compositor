@@ -798,7 +798,7 @@ confirmation. **Preview add → Save objects** still applies. Merely browsing do
 not mark a scene dirty; selection marks an unsaved guided draft. Closing the picker
 or leaving object mode invalidates outstanding responses. No automatic retries.
 
-This picker is **read-only**. Missing folders are not created; use your normal HA
+Browsing is **read-only**; uploading is a separate confirmed action described below. Missing folders are not created; use your normal HA
 file tools to place assets first. It never sends raw bytes/thumbnails to the
 browser or displays SVG directly. Listings contain names, paths and file sizes,
 not a promise the extension is genuine or the contents render successfully.
@@ -822,6 +822,44 @@ files may still change later, and preview always rechecks them.
 Paths inserted by this builder use static `source`. Animated WebP files do not
 automatically create an animation timeline; use `animated_source` and the normal
 animation settings through advanced editing when desired. GIF/APNG are not listed
-here. No uploads, asset renaming/deletion, recursive search or automatic creation
+here. No asset renaming/deletion, recursive search or automatic creation
 of fileless storage is added. Lists stay in panel memory, not saved settings,
 entity attributes or diagnostics; the API remains admin/editor-enabled only.
+
+
+## Upload a new scene asset
+
+Open **Edit objects → Add object → Browse local assets**, select **Scene directory /
+assets**, then expand **Upload new image**. Choose a file, enter a simple filename
+and click **Upload new asset**. Confirmation is required **before bytes are read
+and sent**. The server validates the contents before creating a file; extensions
+alone and the browser's MIME type are not trusted.
+
+| Rule | Behavior |
+| --- | --- |
+| Destination | The resolved main scene's `assets/` directory only, never the public www tree. The base assets directory may be created (0700); nested destination folders must exist already. No arbitrary config paths or symlink traversal. |
+| Filename | ASCII alphanumeric first character, then letters/digits/underscore/hyphen; stem1–64, extension png/jpg/jpeg/webp/svg. No spaces or path separators. Rename the upload in the field if needed. |
+| File limits | Nonempty, ≤2 MiB binary, ≤4096 pixels per side and≤4 megapixels. PNG/JPEG/WebP fully decoded with extension/format checks. SVG uses the existing no-script/no-external-resource subset and rasterization checks. |
+| Animation | Uploads are static only. Place animated GIF/WebP/APNG files through normal HA file tools and use existing animated_source/timeline settings. |
+| Creation | Exclusive no-follow create, mode0600. Existing files, directories and dangling symlink names are refused, not replaced or auto-renamed. Filesystem errors attempt cleanup only of the newly created inode while it remains open. |
+| Freshness | Source/settings checked before write; stale requests cannot create files. If settings change after a successful write, the response reports the file as uploaded and warns to reopen editing rather than pretending no write occurred. |
+
+**This is an immediate file operation, separate from scene drafts.** Cancelling
+before confirmation writes nothing. After upload, closing/discarding scene edits
+will **not remove the file**. Existing references to a previously missing filename
+may use it on the next normal refresh. No new object or guided path is inserted
+automatically: list the folder, select the file, then Build/Preview/Save separately.
+
+No upload is allowed to www, and no raw SVG preview is embedded. Scene-local does
+not guarantee private access under every custom server configuration: check any
+extra HTTP routes, www symlink aliases and backup-sharing policies you maintain.
+Bytes travel through HA's authenticated admin WebSocket; treat sensitive images
+and debug logs accordingly. Asset metadata/content is not put in entity attributes
+or integration diagnostics by this component.
+
+One upload may be in flight per scene and starts are spaced at least1 second.
+The UI blocks duplicate submissions and warns before leaving while an upload is
+pending. Network errors can be ambiguous: **list the folder before retrying**.
+There is no automatic retry or undo/delete endpoint. Uploaded files or a newly
+created assets directory can remain after later setup/preview/network/filesystem
+failure. Clean them up through your normal HA file tools if needed.

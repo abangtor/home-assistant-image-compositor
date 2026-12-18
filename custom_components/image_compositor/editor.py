@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import is_template_string
 
 from .asset_browser import list_assets
+from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .const import DOMAIN
 from .layout_editor import (
     ENABLED,
@@ -73,6 +74,57 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] == "upload_asset":
+        if msg.get("asset_root", "scene_assets") != "scene_assets":
+            raise HomeAssistantError("Uploads only support scene-local assets")
+        now = hass.loop.time()
+        if getattr(c, "_editor_upload_busy", False) or now < getattr(
+            c, "_editor_upload_at", 0
+        ):
+            raise HomeAssistantError("Upload busy; wait before trying again")
+        c._editor_upload_busy, c._editor_upload_at = True, now + 1
+        try:
+            expected = msg.get("expected_revision")
+            async with c._lock:
+                if (
+                    not c.scene
+                    or entry.runtime_data is not c
+                    or c._stopped
+                    or entry.state is not ConfigEntryState.LOADED
+                    or not entry.options.get(ENABLED)
+                    or expected != revision(entry, c)
+                ):
+                    raise HomeAssistantError(
+                        "Scene/settings changed; reopen object editing"
+                    )
+                root, name = c.root, entry.data["scene_file"]
+            prepared = await hass.async_add_executor_job(
+                prepare_upload, msg.get("asset_name"), msg.get("asset_data")
+            )
+            async with c._lock:
+                fresh = await hass.async_add_executor_job(read_revision, root, name)
+                if (
+                    entry.runtime_data is not c
+                    or c._stopped
+                    or entry.state is not ConfigEntryState.LOADED
+                    or not entry.options.get(ENABLED)
+                    or expected != revision(entry, c)
+                    or fresh != c.scene["_editor_source_revision"]
+                ):
+                    raise HomeAssistantError(
+                        "Scene/settings changed before upload; reopen object editing"
+                    )
+                result = await hass.async_add_executor_job(
+                    save_upload, root, name, msg.get("asset_folder", ""), prepared
+                )
+                result["settings_changed"] = (
+                    entry.runtime_data is not c
+                    or c._stopped
+                    or expected != revision(entry, c)
+                )
+                return result
+        finally:
+            c._editor_upload_busy = False
     if msg["action"] == "assets":
         now = hass.loop.time()
         if getattr(c, "_editor_assets_busy", False) or now < getattr(
@@ -969,6 +1021,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "list",
                 "get",
                 "assets",
+                "upload_asset",
                 "save",
                 "preview",
                 "sources",
@@ -989,6 +1042,8 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("entry_id"): str,
         vol.Optional("asset_root"): vol.In(["www", "scene_assets"]),
         vol.Optional("asset_folder"): vol.All(str, vol.Length(max=512)),
+        vol.Optional("asset_name"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("asset_data"): vol.All(str, vol.Length(max=MAX_ENCODED)),
         vol.Optional("structure_operations"): operations,
         vol.Optional("structure_edit"): dict,
         vol.Optional("expected_revision"): str,
@@ -1061,7 +1116,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.34.0",
+            module_url="/image_compositor/editor.js?v=0.35.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

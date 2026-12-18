@@ -798,3 +798,19 @@ Metadata only. Never stream raw SVG/untrusted file contents into browser. Source
 is advisory, revalidated by the normal renderer at explicit preview/save. UI uses
 DOM text, local filter, request/entry/epoch/close guards; choosing a path is only a
 guided draft, not JSON replacement or persistence. No file mutation/endpoints.
+
+
+### Confirmed scene asset upload
+
+Separate mutation from asset listing: admin/editor-enabled loaded helper, explicit
+expected revision and source fingerprint, per-scene inflight/1s gate. Decode/validate
+base64/static artwork outside coordinator lock; reacquire/recheck before exclusive
+write. Files≤2MiB and4MP/4096 sides; extension matched to decoded PNG/JPEG/WebP or
+existing safe SVG schema+rasterizer. No animated uploads or browser SVG display.
+Only real scene-local assets trees outside resolved www; root assets may be mkdir,
+not nested folders. Pin dir fds/no-follow components and O_EXCL0600 final file;
+partial cleanup compares inode while descriptor is live. No overwrite or file undo.
+A successful write may outlive source/settings changes or network loss: report
+uploaded=true with settings_changed rather than claiming no mutation. UI confirms
+before FileReader, sends only on explicit consent, never inserts object/draft path
+or retries automatically. Existing references may resolve on normal refresh.

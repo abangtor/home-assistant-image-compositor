@@ -94,6 +94,7 @@ async def save(hass, e, data, layouts):
     [
         "list",
         "assets",
+        "upload_asset",
         "get",
         "save",
         "preview",
@@ -2109,3 +2110,113 @@ async def test_asset_listing_rejects_changed_settings(hass, tmp_path):
         with pytest.raises(HomeAssistantError, match="changed during listing"):
             await handle_editor(hass, {"action": "assets", "entry_id": e.entry_id})
     assert not e.runtime_data._editor_assets_busy
+
+
+async def test_upload_is_confirmed_new_file_not_scene_edit(hass, tmp_path):
+    from base64 import b64encode
+
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    buffer = BytesIO()
+    Image.new("RGB", (8, 4), "red").save(buffer, format="PNG")
+    options, frame = deepcopy(dict(e.options)), e.runtime_data.data
+    result = await handle_editor(
+        hass,
+        {
+            "action": "upload_asset",
+            "entry_id": e.entry_id,
+            "expected_revision": data["revision"],
+            "asset_name": "new.png",
+            "asset_data": b64encode(buffer.getvalue()).decode(),
+        },
+    )
+    assert result["uploaded"] and result["source"] == "assets/new.png"
+    assert (tmp_path / "assets/new.png").read_bytes() == buffer.getvalue()
+    assert dict(e.options) == options and e.runtime_data.data is frame
+    assert not e.runtime_data._editor_upload_busy
+    e.runtime_data._editor_upload_at = 0
+    with pytest.raises(FileExistsError):
+        await handle_editor(
+            hass,
+            {
+                "action": "upload_asset",
+                "entry_id": e.entry_id,
+                "expected_revision": data["revision"],
+                "asset_name": "new.png",
+                "asset_data": b64encode(buffer.getvalue()).decode(),
+            },
+        )
+
+
+async def test_upload_stale_request_cannot_create_file(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    with pytest.raises(HomeAssistantError, match="changed"):
+        await handle_editor(
+            hass,
+            {
+                "action": "upload_asset",
+                "entry_id": e.entry_id,
+                "expected_revision": "old",
+                "asset_name": "new.png",
+                "asset_data": "anything",
+            },
+        )
+    assert not (tmp_path / "assets").exists()
+
+
+async def test_upload_source_race_cannot_write(hass, tmp_path):
+    from base64 import b64encode
+
+    from custom_components.image_compositor.asset_upload import prepare_upload
+
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    buffer = BytesIO()
+    Image.new("RGB", (8, 4), "red").save(buffer, format="PNG")
+
+    def changed(*args):
+        result = prepare_upload(*args)
+        path = tmp_path / "s.yaml"
+        path.write_text(path.read_text().replace("width: 100", "width: 101"))
+        return result
+
+    with patch(
+        "custom_components.image_compositor.editor.prepare_upload", side_effect=changed
+    ):
+        with pytest.raises(HomeAssistantError, match="before upload"):
+            await handle_editor(
+                hass,
+                {
+                    "action": "upload_asset",
+                    "entry_id": e.entry_id,
+                    "expected_revision": data["revision"],
+                    "asset_name": "new.png",
+                    "asset_data": b64encode(buffer.getvalue()).decode(),
+                },
+            )
+    assert not (tmp_path / "assets").exists()
+
+
+async def test_upload_reports_late_settings_change_after_success(hass, tmp_path):
+    from base64 import b64encode
+
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    buffer = BytesIO()
+    Image.new("RGB", (8, 4), "red").save(buffer, format="PNG")
+    with patch(
+        "custom_components.image_compositor.editor.revision",
+        side_effect=[data["revision"], data["revision"], "changed"],
+    ):
+        result = await handle_editor(
+            hass,
+            {
+                "action": "upload_asset",
+                "entry_id": e.entry_id,
+                "expected_revision": data["revision"],
+                "asset_name": "new.png",
+                "asset_data": b64encode(buffer.getvalue()).decode(),
+            },
+        )
+    assert result["settings_changed"] and result["uploaded"]
+    assert (tmp_path / "assets/new.png").exists()
