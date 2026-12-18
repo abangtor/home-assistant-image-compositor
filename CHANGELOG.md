@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0 — Guarded asset rename and recoverable deletion
+
+- Inspect scene-local image files, rename without overwrite, or move into bounded
+  private trash. Explicit confirmation, source/file freshness and path guards.
+- Conservative current-helper reference warnings; no implicit YAML/include rewrite,
+  helper save/reload or permanent deletion. Manual restore/cleanup documented.
+
 ## 0.46.0 — Live Jinja track endpoint adjustments
 
 - Graphical Start/End edits preserve supported Jinja expressions instead of baking

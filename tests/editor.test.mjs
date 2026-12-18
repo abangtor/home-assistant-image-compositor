@@ -3118,3 +3118,66 @@ for (const prop of ["left", "width", "rotation"])
     }
     p.cancelTransform();
   });
+
+function managementHandler(m, d) {
+  if (m.action === "inspect_asset")
+    return { asset_revision: "f".repeat(64), bytes: 12, reference_hints: 2 };
+  if (["rename_asset", "trash_asset"].includes(m.action))
+    return {
+      moved: true,
+      target: "assets/new.png",
+      references_rewritten: false,
+    };
+  return structuralHandler(m, d);
+}
+async function managementPanel(handler = managementHandler) {
+  const result = await panel(model(), handler),
+    p = result.p;
+  await p.openStructure();
+  p.assetOpen = true;
+  p.el("asset-root").value = "scene_assets";
+  p.el("asset-manage-name").value = "a.png";
+  p.el("asset-target").value = "new.png";
+  p.form();
+  return result;
+}
+test("asset management requires inspection and explicit confirmation; never saves drafts", async () => {
+  const { p, calls } = await managementPanel();
+  p.el("preset-value").value = "keep";
+  await p.manageAsset("rename_asset");
+  assert.equal(calls.filter((c) => c.action === "rename_asset").length, 0);
+  await p.manageAsset("inspect_asset");
+  assert.match(p.el("asset-manage-status").textContent, /2 current-helper/);
+  globalThis.confirm = () => false;
+  await p.manageAsset("rename_asset");
+  assert.equal(calls.filter((c) => c.action === "rename_asset").length, 0);
+  globalThis.confirm = () => true;
+  await p.manageAsset("rename_asset");
+  const req = calls.find((c) => c.action === "rename_asset");
+  assert.equal(req.asset_revision, "f".repeat(64));
+  assert.equal(req.confirm_asset, true);
+  assert.equal(req.asset_target, "new.png");
+  assert.equal(p.el("preset-value").value, "keep");
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+  assert.match(p.el("asset-manage-status").textContent, /NOT updated/);
+  assert.equal(p.assetInspection, null);
+});
+test("asset inspection is scoped to folder/name and failed moves are never retried", async () => {
+  const { p, calls } = await managementPanel((m, d) =>
+    m.action === "trash_asset"
+      ? Promise.reject(Error("changed"))
+      : managementHandler(m, d),
+  );
+  await p.manageAsset("inspect_asset");
+  p.el("asset-folder").value = "other";
+  await p.manageAsset("trash_asset");
+  assert.equal(calls.filter((c) => c.action === "trash_asset").length, 0);
+  p.el("asset-folder").value = "";
+  await p.manageAsset("trash_asset");
+  assert.equal(calls.filter((c) => c.action === "trash_asset").length, 1);
+  assert.equal(p.assetInspection, null);
+  assert.match(p.el("asset-manage-status").textContent, /Inspect files/);
+  p.el("asset-root").value = "www";
+  await p.manageAsset("inspect_asset");
+  assert.equal(calls.filter((c) => c.action === "inspect_asset").length, 1);
+});

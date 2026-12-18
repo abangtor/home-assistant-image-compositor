@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import is_template_string
 
 from .asset_browser import list_assets
+from .asset_manage import inspect_asset, move_asset
 from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .const import DOMAIN
@@ -78,6 +79,61 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] in {"inspect_asset", "rename_asset", "trash_asset"}:
+        if msg.get("asset_root") != "scene_assets":
+            raise HomeAssistantError("Manage only scene-local assets")
+        if msg["action"] != "inspect_asset" and msg.get("confirm_asset") is not True:
+            raise HomeAssistantError("Explicit asset confirmation required")
+        if getattr(c, "_editor_asset_manage_busy", False):
+            raise HomeAssistantError("Asset management busy; inspect again later")
+        c._editor_asset_manage_busy = True
+        try:
+            async with c._lock:
+                if (
+                    not c.scene
+                    or c._stopped
+                    or entry.runtime_data is not c
+                    or entry.state is not ConfigEntryState.LOADED
+                    or not entry.options.get(ENABLED)
+                    or msg.get("expected_revision") != revision(entry, c)
+                ):
+                    raise HomeAssistantError("Scene/settings changed; reopen picker")
+                root, name = c.root, entry.data["scene_file"]
+                fresh = await hass.async_add_executor_job(read_revision, root, name)
+                if (
+                    entry.runtime_data is not c
+                    or c._stopped
+                    or entry.state is not ConfigEntryState.LOADED
+                    or not entry.options.get(ENABLED)
+                    or fresh != c.scene["_editor_source_revision"]
+                    or msg.get("expected_revision") != revision(entry, c)
+                ):
+                    raise HomeAssistantError("Scene/settings changed; reopen picker")
+                args = (root, name, msg.get("asset_folder", ""), msg.get("asset_name"))
+                if msg["action"] == "inspect_asset":
+                    result = await hass.async_add_executor_job(inspect_asset, *args)
+                    # Conservative current-helper hints, not a global reference index.
+                    text = json.dumps(
+                        [c.scene, dict(entry.options), c.editor_snapshot], default=str
+                    )
+                    result["reference_hints"] = text.count(msg["asset_name"])
+                    result["warning"] = (
+                        "Other scenes/Jinja may reference this asset. "
+                        "References are never rewritten."
+                    )
+                    return result
+                if msg["action"] == "rename_asset" and not msg.get("asset_target"):
+                    raise HomeAssistantError("Rename target required")
+                return await hass.async_add_executor_job(
+                    move_asset,
+                    *args,
+                    msg.get("asset_revision"),
+                    msg.get("asset_target")
+                    if msg["action"] == "rename_asset"
+                    else None,
+                )
+        finally:
+            c._editor_asset_manage_busy = False
     if msg["action"] == "upload_asset":
         if msg.get("asset_root", "scene_assets") != "scene_assets":
             raise HomeAssistantError("Uploads only support scene-local assets")
@@ -1326,6 +1382,9 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "get",
                 "assets",
                 "upload_asset",
+                "inspect_asset",
+                "rename_asset",
+                "trash_asset",
                 "save",
                 "preview",
                 "sources",
@@ -1348,6 +1407,9 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("asset_root"): vol.In(["www", "scene_assets"]),
         vol.Optional("asset_folder"): vol.All(str, vol.Length(max=512)),
         vol.Optional("asset_name"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("asset_target"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("asset_revision"): vol.All(str, vol.Length(min=64, max=64)),
+        vol.Optional("confirm_asset", default=False): bool,
         vol.Optional("asset_data"): vol.All(str, vol.Length(max=MAX_ENCODED)),
         vol.Optional("structure_operations"): operations,
         vol.Optional("structure_edit"): dict,
@@ -1427,7 +1489,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.46.0",
+            module_url="/image_compositor/editor.js?v=0.47.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

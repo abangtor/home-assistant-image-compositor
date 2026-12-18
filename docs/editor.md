@@ -975,3 +975,12 @@ and ping-pong, preserves percentage units and original rotation turns, and refus
 endpoints with less than 5% influence. Supported Jinja endpoints use live expression-preserving adjustments (0.46); unsupported expressions stay inspector-only.
 Preview/Save properties preserve the frozen guard; files/includes stay untouched.
 See [workflow, controls and limits](animation-editor.md#explicit-graphical-track-endpoints-045).
+
+
+## Scene-local asset management (0.47)
+
+The asset picker now has explicit **Manage**, **Inspect asset**, **Rename asset**
+and **Move asset to trash** controls for scene-local files. File changes are separate
+from scene saves and require confirmation. References are never rewritten; hints
+cover the current helper only. Trash is recoverable with manual HA file tools.
+[Workflow, limits, warnings and restoration](asset-management.md).

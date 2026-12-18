@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.46.0**.
+This reference describes **all integration-owned configuration fields in 0.47.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1091,3 +1091,17 @@ See [endpoint workflow and examples](animation-editor.md#explicit-graphical-trac
 | Metadata | Endpoint controls≤16KiB/object, shared256KiB per frozen model with base controls. Exhausted controls are inspector-only. |
 | Expression / wrapper |≤4096 /≤16384 UTF-8 bytes; offsets absolute≤1e6; width factors1e-12–1e12; endpoint/raster and5% influence limits still apply. |
 | Unsupported / future invalid values | Statements/multiple outputs/tampered wrappers refused graphically. Future invalid states fail normal scene rendering; no state value baking. |
+
+
+### Asset rename and recoverable deletion (0.47)
+
+| Editor control | Default / behavior |
+| --- | --- |
+| Manage / Asset filename | Explicit selection in current scene-assets folder; simple upload-style filenames only. Public www remains read-only. |
+| Inspect asset | Read-only SHA/content/identity revision and conservative current-helper reference hints. Other scenes/dynamic references can be missed. |
+| New filename / Rename asset | Same folder/extension, no overwrite. Explicit inspection and confirmation required. |
+| Move asset to trash | Recoverable move into private per-folder `.image-compositor-trash/`;64-file/32MiB limit, no purge. Manual restore/cleanup only. |
+| Saved effect | Changes filesystem immediately, not draft/helper options. No automatic YAML/reference rewriting or helper reload. |
+| Stale / uncertain errors | Changed asset/source/settings refused; inspect files before retrying after partial I/O errors. No automatic retry. |
+
+See [complete limits and restoration instructions](asset-management.md).
