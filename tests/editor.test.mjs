@@ -3043,3 +3043,78 @@ test("root endpoint Move bypasses numeric overrides without baking the base", as
   assert.equal(p.readPropertyPatch().left, undefined);
   assert.equal(p.readPropertyPatch().top, undefined);
 });
+
+for (const prop of ["left", "width", "rotation"])
+  test(`Jinja ${prop} endpoint stays live and repeated gestures rebase`, async () => {
+    const m = endpointModel(prop),
+      n = m.object_tree[0].children[0];
+    const value = prop === "width" ? 10 : 20;
+    const source = `{{ ${value} }}`;
+    n.fields.animate = n.source_fields.animate = {
+      [prop]: { from: 0, to: source },
+    };
+    n.track_endpoints[prop].to.template = {
+      supported: true,
+      source,
+      expression: ` ${value} `,
+      suffix: false,
+      kind: prop,
+      adjustment: { pixels: 0, percent: 0, factor: 1 },
+      resolved_pixels: value,
+    };
+    const { p } = await panel(m, fullHandler);
+    p.poseMode = true;
+    p.el("track-property").value = prop;
+    p.el("track-endpoint").value = "to";
+    p.selectLayer("root.child");
+    const kind =
+      prop === "left" ? "move" : prop === "width" ? "resize" : "rotate";
+    const start = prop === "left" ? [40, 26] : [60, 34],
+      end = prop === "left" ? [44, 26] : prop === "width" ? [64, 36] : [46, 40];
+    gesture(p, kind, ...start);
+    p.transformMove({ pointerId: 8, clientX: start[0], clientY: start[1] });
+    assert.equal(p.propertyDirty, false);
+    assert.equal(p.el("property-patch").value, "{}");
+    p.transformMove({ pointerId: 8, clientX: end[0], clientY: end[1] });
+    p.endTransform({ pointerId: 8 });
+    const raw = p.readPropertyPatch().fields.animate[prop].to;
+    assert.ok(raw.startsWith("{# ic-adjust:"));
+    const header = JSON.parse(
+      Buffer.from(raw.slice(13).split(" #}")[0], "base64").toString(),
+    );
+    assert.equal(header.source, source);
+    assert.equal(p.readPropertyPatch().fields.animate[prop].from, undefined);
+    if (prop === "left") {
+      gesture(p, kind, ...end);
+      p.transformMove({ pointerId: 8, clientX: 48, clientY: 26 });
+      p.endTransform({ pointerId: 8 });
+      const next = p.readPropertyPatch().fields.animate[prop].to;
+      const data = JSON.parse(
+        Buffer.from(next.slice(13).split(" #}")[0], "base64").toString(),
+      );
+      assert.equal(data.source, source);
+      assert.equal(Number(data.pixels), 8);
+      assert.equal(next.split("ic-adjust:").length, 2);
+    }
+    if (prop === "width") {
+      gesture(p, kind, ...end);
+      p.transformMove({
+        pointerId: 8,
+        clientX: end[0] + 4,
+        clientY: end[1] + 2,
+      });
+      p.endTransform({ pointerId: 8 });
+      const next = p.readPropertyPatch().fields.animate[prop].to;
+      const data = JSON.parse(
+        Buffer.from(next.slice(13).split(" #}")[0], "base64").toString(),
+      );
+      assert.equal(data.source, source);
+      assert.ok(Number(data.factor) > Number(header.factor));
+      assert.equal(
+        Number(data.factor),
+        p.canvasDraftGeometry.geometry.endpoint_value / value,
+      );
+      assert.equal(next.split("ic-adjust:").length, 2);
+    }
+    p.cancelTransform();
+  });

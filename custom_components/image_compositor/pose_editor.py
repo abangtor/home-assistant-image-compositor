@@ -101,7 +101,7 @@ def pose_model(model, definitions, result, index, token, template_metadata=None)
                     count if model["timeline"]["loop"] else max(1, count - 1)
                 )
                 node["track_endpoints"] = endpoint_metadata(
-                    raw, resolved, space, progress
+                    raw, resolved, space, progress, budget
                 )
             if template_metadata and node["id"] in sampled:
                 resolved, space = sampled[node["id"]]

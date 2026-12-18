@@ -55,7 +55,7 @@ in the inspector/YAML. A frozen frame is not a new keyframe.
 | Graphical target | Untracked geometry | Explicit track selection enables only the corresponding control, including root Move. Left/Top edits one axis only. No automatic track creation. |
 | Endpoint | End (`to`) | Change only `animate.<property>.from` or `.to`. The opposite endpoint, easing, ping-pong and base geometry stay unchanged. |
 | Influence | At least 5% | Exact loop/once progress, ping-pong and easing determine the selected endpoint's influence. Low-influence endpoints are disabled; choose another frame. |
-| Values | Literal numeric/percentage endpoints | Percent units are preserved in immediate-parent canvas units. Jinja endpoints remain inspector/YAML-only; a Jinja opposite endpoint can stay live. |
+| Values | Literal or supported Jinja endpoints | Percent units stay parent-local. Supported Jinja expressions receive a rebased adjustment; unsupported syntax stays inspector-only. |
 | Endpoint bounds | Finite, absolute value ≤1,000,000; width >0 and ≤4096px | Out-of-bounds gestures retain the previous draft. Ordinary scene/raster limits still apply and may reject Preview/Save. |
 | Rotation | Shortest signed delta per gesture (−180° to <180°) | Adds the adjusted delta to the endpoint, retaining its existing full turns rather than normalizing it to 0–360°. Use repeated gestures or the inspector for large changes. |
 | Draft mixing | Same endpoint until Save/discard | Selectors lock while a property draft exists. Repeated gestures accumulate; manual inspector edits disable further endpoint gestures until saved/discarded. |
@@ -92,3 +92,24 @@ track restrictions apply. Manual inspector previews stay on the selected frame,
 even when no graphical gesture preceded them. Only one pose context is retained
 per helper, so another client choosing a pose or loading live metadata may invalidate
 it. [Complete option reference](configuration.md).
+
+
+## Jinja endpoints (0.46)
+
+The same explicit Graphical target / Start / End controls now support a single
+Jinja expression (optionally followed by a literal `%`). Confirming a gesture
+preserves that expression in a helper override; later HA states still flow through
+it. Position and rotation receive additive offsets. Width gets a proportional
+factor calibrated to the selected endpoint value, not the interpolated pose width.
+The inverse influence calculation still determines the desired endpoint first.
+The opposite endpoint, easing, ping-pong and base fields are not rewritten.
+
+Repeated gestures rebase one canonical wrapper. No-op/cancel retain the previous
+draft. Statements, multiple outputs, malformed/recursive wrappers and oversized
+controls fall back to the inspector. Endpoint controls have a separate16KiB/object
+admission limit and share the frozen model's256KiB template-control budget with
+base geometry controls. Expressions are≤4096 UTF-8 bytes, wrappers≤16384, offsets
+absolute≤1e6 and factors1e-12–1e12; the existing5% influence and endpoint/raster
+limits also apply. Future states can still exceed scene limits or produce invalid
+values: they fail normal rendering, not silently freeze the previous value.
+See [expression syntax and wrapper semantics](template-adjustments.md).

@@ -2771,10 +2771,27 @@ export class ImageCompositorEditor extends HTMLElement {
       return true;
     }
     const endpoint = this.selectedEndpoint(layer);
+    let endpointControl = null;
+    if (endpoint?.template) {
+      try {
+        const fields = patchFields(
+          this.propertyBaseFields,
+          this.readPropertyPatch(),
+        );
+        endpointControl = currentTemplateControl(
+          endpoint.template,
+          fields.animate?.[endpoint.property]?.[endpoint.endpoint],
+        );
+      } catch (error) {
+        this.el("property-status").textContent =
+          `Not adjusted: ${error.message || error}. Previous draft retained.`;
+        return true;
+      }
+    }
     if (
       endpoint &&
       !confirm(
-        `Adjust ${endpoint.property}.${endpoint.endpoint} using frozen frame ${this.model.pose_frame + 1}? This changes the animation endpoint, not a keyframe. The other endpoint stays unchanged. Preview/Save required.`,
+        `Adjust ${endpoint.property}.${endpoint.endpoint} using frozen frame ${this.model.pose_frame + 1}? This changes the animation endpoint, not a keyframe.${endpointControl ? " Original Jinja stays live; width scales proportionally, position/rotation gain offsets." : ""} The other endpoint stays unchanged. Preview/Save required.`,
       )
     )
       return true;
@@ -2815,6 +2832,7 @@ export class ImageCompositorEditor extends HTMLElement {
       trackEdit: endpoint
         ? {
             ...endpoint,
+            template: endpointControl,
             value:
               geometry.endpoint_key ===
               endpoint.property + ":" + endpoint.endpoint
@@ -3059,6 +3077,10 @@ export class ImageCompositorEditor extends HTMLElement {
             : edit.property === "width"
               ? (geo.width - drag.geometry.width) / (geo.scale_x || 1)
               : ((geo.rotation - drag.geometry.rotation + 540) % 360) - 180;
+      if (Math.abs(delta) < 1e-9) {
+        this.restoreTemplateNoop(drag);
+        return;
+      }
       const value = edit.value + delta / edit.weight;
       if (
         !Number.isFinite(value) ||
@@ -3073,9 +3095,21 @@ export class ImageCompositorEditor extends HTMLElement {
       patch.fields ||= {};
       patch.fields.animate ||= {};
       patch.fields.animate[edit.property] ||= {};
-      patch.fields.animate[edit.property][edit.endpoint] = edit.percent
-        ? `${(value / edit.size) * 100}%`
-        : value;
+      const target = edit.template
+        ? this.templateAdjusted(
+            edit.template,
+            edit.property === "width"
+              ? { factor: value / edit.template.resolved_pixels }
+              : {
+                  pixels: delta / edit.weight,
+                  percent: (delta / edit.weight / edit.size) * 100,
+                },
+          )
+        : edit.percent
+          ? `${(value / edit.size) * 100}%`
+          : value;
+      if (target === null) return;
+      patch.fields.animate[edit.property][edit.endpoint] = target;
       geo.endpoint_key = edit.property + ":" + edit.endpoint;
       geo.endpoint_value = value;
     }

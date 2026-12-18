@@ -1,5 +1,6 @@
 """Combined own-template adjustments beneath a frozen animated parent."""
 
+import json
 from copy import deepcopy
 
 import pytest
@@ -13,7 +14,7 @@ from custom_components.image_compositor.resolution import coordinate
 from custom_components.image_compositor.template_adjustment import adjusted_template
 
 
-async def combined_entry(hass, root):
+async def combined_entry(hass, root, track_template=None):
     hass.config.config_dir = str(root)
     (root / "scene.yaml").write_text("""version: 1
 canvas: {width: 140, height: 80}
@@ -38,6 +39,22 @@ layers:
             width: "{{ states('sensor.width') | float }}"
           rotation: "{{ 5 }}"
 """)
+    if track_template:
+        path = root / "scene.yaml"
+        prop = "left" if track_template is True else track_template
+        original = {
+            "left": "left: {from: 40, to: 80}",
+            "width": "width: {from: 40, to: 60}",
+            "rotation": "rotation: {from: 0, to: 30}",
+        }[prop]
+        start = 0 if prop == "rotation" else 40
+        replacement = (
+            f"{prop}: {{from: {start}, to: "
+            + json.dumps("{{ states('sensor.endpoint') | float }}")
+            + "}"
+        )
+        path.write_text(path.read_text().replace(original, replacement))
+        hass.states.async_set("sensor.endpoint", "80")
     for entity, value in (
         ("sensor.dimension", "4"),
         ("sensor.position", "50"),
@@ -168,3 +185,37 @@ async def test_endpoint_edit_rejects_superseded_pose(hass, tmp_path):
             "save_properties",
         )
     assert dict(entry.options) == before
+
+
+@pytest.mark.parametrize("prop", ["left", "width", "rotation"])
+async def test_jinja_endpoint_override_preserves_future_states_and_source(
+    hass, tmp_path, prop
+):
+    entry, model = await combined_entry(hass, tmp_path, track_template=prop)
+    control = model["object_tree"][0]["track_endpoints"][prop]["to"]["template"]
+    assert control["supported"]
+    patch = {
+        "fields": {
+            "animate": {
+                prop: {
+                    "to": adjusted_template(control, factor=1.5)
+                    if prop == "width"
+                    else adjusted_template(control, pixels=5, percent=5)
+                }
+            }
+        }
+    }
+    source = (tmp_path / "scene.yaml").read_bytes()
+    before = deepcopy(dict(entry.options))
+    await guarded(hass, entry, model, "parent", patch)
+    assert dict(entry.options) == before
+    await guarded(hass, entry, model, "parent", patch, "save_properties")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    hass.states.async_set("sensor.endpoint", "85")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    node = entry.runtime_data.editor_snapshot["layers"][0]
+    assert node["animate"][prop]["to"] == (127.5 if prop == "width" else 90)
+    assert node["animate"][prop]["from"] == (0 if prop == "rotation" else 40)
+    assert node["layout"]["left"] == 40
+    assert (tmp_path / "scene.yaml").read_bytes() == source
+    assert entry.runtime_data.last_update_success

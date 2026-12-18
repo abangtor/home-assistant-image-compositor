@@ -972,6 +972,6 @@ Freeze a frame, select an object, then choose **Graphical target** and **Endpoin
 Only that track's control is enabled. A confirmation explains that the change affects
 the whole animation, not a new keyframe. Weight-aware inverse editing handles easing
 and ping-pong, preserves percentage units and original rotation turns, and refuses
-endpoints with less than 5% influence. Jinja endpoints stay inspector-only.
+endpoints with less than 5% influence. Supported Jinja endpoints use live expression-preserving adjustments (0.46); unsupported expressions stay inspector-only.
 Preview/Save properties preserve the frozen guard; files/includes stay untouched.
 See [workflow, controls and limits](animation-editor.md#explicit-graphical-track-endpoints-045).

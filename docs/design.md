@@ -1008,3 +1008,14 @@ draft endpoint state; manual inspector edits invalidate that geometry context.
 Candidate edits use the existing property patch and pose signatures/CAS before and
 after rendering. Sampling now annotates nested anchors from sampled local layouts,
 not their ineffective base values. No new persistence format or source writes.
+
+
+### Expression-preserving endpoints (0.46)
+
+Use template_control on effective raw endpoint expressions and resolved values,
+sharing the pose_model256KiB budget; admit≤16KiB endpoint controls/object. Client
+validates current source via currentTemplateControl before confirming a gesture.
+Inverse interpolation determines the desired endpoint. Add positional/rotational
+deltas, or multiply width by desired/current endpoint value, using existing canonical
+wrappers. Repeated drafts calibrate against current factor; no nested expressions.
+No-op restores previous patch/context. Existing pose signatures/CAS protect saves.

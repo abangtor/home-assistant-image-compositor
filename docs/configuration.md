@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.45.0**.
+This reference describes **all integration-owned configuration fields in 0.46.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1073,9 +1073,21 @@ No scene YAML/helper options are added. These are private admin editor controls:
 | Graphical target | Untracked geometry | After Freeze frame, select an existing own Left, Top, Width or Rotation track. Only its corresponding handle is enabled. |
 | Endpoint | End (`to`) | Start (`from`) or End (`to`); opposite endpoint/base geometry/easing remain unchanged. Selectors lock while drafting. |
 | Influence threshold | 5% minimum | Uses selected sample's exact easing/ping-pong/loop clock. Smaller influence is inspector-only to avoid unstable inverse edits. |
-| Endpoint values | Literal numbers or percentages | Preserve percentage units. Own templated endpoints require inspector/YAML; no expression wrapping in this mode. |
+| Endpoint values | Literal numbers or percentages | Preserve percentage units. Supported single-expression Jinja endpoints use rebased live wrappers (0.46); unsupported syntax stays inspector-only. |
 | Graphical bounds | Absolute value≤1e6; width >0 and≤4096px | Invalid/overflow edits retain prior draft. Native raster and timeline limits still apply. Rotation uses shortest signed delta per gesture, preserving existing turns. |
 | `track_endpoints` | Private frozen metadata; ≤4 properties ×2 endpoints/object | Numeric local value, parent axis size, unit flag, interpolation weight, control kind, eligibility/reason. No new persisted setting or YAML syntax. |
 | Preview / Save properties | Explicit, existing confirmations/guards | Preview chosen pose; Save stores object property overrides and exits frozen mode. Source/includes remain unchanged. Manual inspector edits disable further endpoint gestures until Save/discard. |
 
 See [endpoint workflow and examples](animation-editor.md#explicit-graphical-track-endpoints-045).
+
+
+### Jinja graphical track endpoints (0.46)
+
+| Control / limit | Default / behavior |
+| --- | --- |
+| Eligible endpoints | Existing own left/top/width/rotation track, supported single Jinja output with optional literal `%`; no new YAML setting. |
+| Confirm gesture | Explicit; preserve source expression in helper override. Position/rotation additive, width proportional to selected endpoint value; no-op/cancel retain prior draft. |
+| Repeated drags | Rebase canonical wrapper; never recursively nest. Opposite endpoint and base/easing fields unchanged. |
+| Metadata | Endpoint controls≤16KiB/object, shared256KiB per frozen model with base controls. Exhausted controls are inspector-only. |
+| Expression / wrapper |≤4096 /≤16384 UTF-8 bytes; offsets absolute≤1e6; width factors1e-12–1e12; endpoint/raster and5% influence limits still apply. |
+| Unsupported / future invalid values | Statements/multiple outputs/tampered wrappers refused graphically. Future invalid states fail normal scene rendering; no state value baking. |

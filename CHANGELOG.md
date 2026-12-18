@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.46.0 — Live Jinja track endpoint adjustments
+
+- Graphical Start/End edits preserve supported Jinja expressions instead of baking
+  current values. Position/rotation offsets and calibrated width factors stay live.
+- Rebase repeated gestures; no-op/cancel preserve drafts. Shared bounded metadata
+  and unsupported-expression refusals retain existing pose and save safety.
+
 ## 0.45.0 — Explicit graphical animation endpoints
 
 - Frozen-frame Graphical target and Start/End selectors for existing left/top/width/

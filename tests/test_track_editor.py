@@ -21,7 +21,7 @@ def test_easing_low_influence_and_template_refusal():
     raw = {
         "animate": {
             "rotation": {
-                "from": '{{ states("sensor.x") }}',
+                "from": '{{ states("sensor.x") }}{{ 1 }}',
                 "to": 90,
                 "easing": "ease_in_out",
             }
@@ -31,7 +31,7 @@ def test_easing_low_influence_and_template_refusal():
     data = endpoint_metadata(raw, resolved, {"width": 100, "height": 100}, 0.01)[
         "rotation"
     ]
-    assert not data["from"]["supported"] and "Templated" in data["from"]["reason"]
+    assert not data["from"]["supported"] and "Multiple" in data["from"]["reason"]
     assert not data["to"]["supported"] and "5%" in data["to"]["reason"]
     data = endpoint_metadata(raw, resolved, {"width": 100, "height": 100}, 0.5)[
         "rotation"
@@ -118,3 +118,19 @@ def test_inverse_endpoint_delta_matches_renderer(prop, endpoint, easing, ping):
     assert a[prop] - b[prop] == pytest.approx(3)
     other = "to" if endpoint == "from" else "from"
     assert changed["animate"][prop][other] == layer["animate"][prop][other]
+
+
+@pytest.mark.parametrize("prop", ["left", "top", "width", "rotation"])
+def test_template_metadata_supported_and_budgeted(prop):
+    raw = {"animate": {prop: {"from": "{{ 10 }}", "to": "{{ 20 }}"}}}
+    resolved = {"animate": {prop: {"from": 10, "to": 20}}}
+    budget = [256 * 1024]
+    data = endpoint_metadata(raw, resolved, {"width": 100, "height": 100}, 0.5, budget)[
+        prop
+    ]
+    assert all(c["supported"] and c["template"]["supported"] for c in data.values())
+    assert budget[0] < 256 * 1024
+    data = endpoint_metadata(raw, resolved, {"width": 100, "height": 100}, 0.5, [0])[
+        prop
+    ]
+    assert all(not c["supported"] and "budget" in c["reason"] for c in data.values())

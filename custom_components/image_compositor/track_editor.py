@@ -1,14 +1,18 @@
 """Bounded endpoint sensitivity metadata for an explicitly selected frozen pose."""
 
+import json
 from math import cos, isfinite, pi
 
 from homeassistant.helpers.template import is_template_string
 
 from .numeric import number
 from .resolution import coordinate
+from .template_adjustment import template_control
 
 
-def endpoint_metadata(raw, resolved, space, progress):
+def endpoint_metadata(raw, resolved, space, progress, budget=None):
+    budget = [256 * 1024] if budget is None else budget
+    remaining = min(16384, budget[0])
     result = {}
     for prop, track in raw.get("animate", {}).items():
         if prop not in ("left", "top", "width", "rotation"):
@@ -22,14 +26,27 @@ def endpoint_metadata(raw, resolved, space, progress):
         for endpoint, weight in (("from", 1 - phase), ("to", phase)):
             value = sampled[endpoint]
             reason = None
+            control = None
             if is_template_string(str(track[endpoint])):
-                reason = "Templated endpoints require the inspector."
-            elif weight < 0.05:
+                control = template_control(track[endpoint], value, prop, size)
+                cost = len(json.dumps(control, ensure_ascii=False).encode())
+                if cost > remaining:
+                    control = {
+                        "supported": False,
+                        "reason": "Endpoint metadata budget exceeded; use inspector.",
+                    }
+                else:
+                    remaining -= cost
+                    budget[0] -= cost
+                if not control["supported"]:
+                    reason = control["reason"]
+            if weight < 0.05:
                 reason = "Endpoint influence below 5%; choose another frame."
             pixels = number(value) if prop == "rotation" else coordinate(value, size)
             if not isfinite(pixels) or abs(pixels) > 1e6:
                 reason = "Endpoint magnitude requires the inspector."
             endpoints[endpoint] = {
+                **({"template": control} if control else {}),
                 "supported": reason is None,
                 "reason": reason,
                 "value": pixels,
