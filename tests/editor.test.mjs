@@ -3685,3 +3685,87 @@ test("timeline undo retains unrelated appearance drafts and Ctrl+Z stays with ne
   );
   assert.equal(intercepted, 0);
 });
+
+async function svgTimelinePanel() {
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    n.source_fields.svg_elements = {
+      blades: {
+        origin: [12, 12],
+        opacity: 0.8,
+        animate: { rotation: { from: "{{ angle }}", to: 360 } },
+      },
+      hub: { fill: "red" },
+      constructor: { animate: { fill: { from: "red", to: "blue" } } },
+    };
+    n.source_fields.animate = { opacity: { from: 0.5, to: 1 } };
+    n.fields = structuredClone(n.source_fields);
+  }
+  const result = await panel(m, fullHandler);
+  const p = result.p;
+  p.el("keyframe-panel").open = true;
+  p.el("keyframe-panel").ontoggle();
+  p.el("keyframe-target").value = "blades";
+  p.el("keyframe-target").onchange();
+  return result;
+}
+test("SVG timeline patches only selected animation, preserves origin/styles/siblings and removes old endpoints", async () => {
+  const { p, calls } = await svgTimelinePanel(),
+    timeline = p.el("keyframes");
+  assert.equal(timeline.svgMode, true);
+  assert.equal(p.el("property-content").disabled, true);
+  timeline.shadowRoot.getElementById("create").click();
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.deepEqual(
+    patch.fields.svg_elements.blades.animate.rotation.keyframes,
+    [
+      { at: 0, value: "{{ angle }}" },
+      { at: 1, value: 360 },
+    ],
+  );
+  assert.ok(
+    patch.unset.some(
+      (path) =>
+        JSON.stringify(path) ===
+        JSON.stringify([
+          "svg_elements",
+          "blades",
+          "animate",
+          "rotation",
+          "from",
+        ]),
+    ),
+  );
+  const content = JSON.parse(p.el("property-content").value);
+  assert.deepEqual(content.svg_elements.blades.origin, [12, 12]);
+  assert.equal(content.svg_elements.blades.opacity, 0.8);
+  assert.equal(content.svg_elements.hub.fill, "red");
+  assert.deepEqual(JSON.parse(p.el("property-animation").value), {
+    opacity: { from: 0.5, to: 1 },
+  });
+  p.el("keyframe-target").value = "";
+  p.el("keyframe-target").onchange();
+  assert.equal(timeline.svgMode, false);
+  assert.equal(timeline.history.length, 0);
+});
+test("SVG target IDs including prototype-like names remain literal, with invalid-time scope protection", async () => {
+  const { p } = await svgTimelinePanel();
+  p.el("keyframe-target").value = "constructor";
+  p.el("keyframe-target").onchange();
+  const t = p.el("keyframes"),
+    s = t.shadowRoot.getElementById("property");
+  s.value = "fill";
+  s.dispatchEvent(new Event("change"));
+  t.shadowRoot.getElementById("create").click();
+  assert.deepEqual(t.tracks.fill.keyframes, [
+    { at: 0, value: "red" },
+    { at: 1, value: "blue" },
+  ]);
+  t.shadowRoot.querySelector('[aria-label="Add keyframe after 1"]').click();
+  const input = t.shadowRoot.querySelector('[aria-label="Keyframe 2 time"]');
+  input.value = "0";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(p.el("keyframe-target").disabled, true);
+  assert.equal(p.keyframeInvalid, true);
+});

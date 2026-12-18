@@ -82,8 +82,8 @@ Lists/track mappings can use normal `!include` files; positions remain static.
 Open **Properties → Layer properties & Jinja → Conditions & animation → Visual
 keyframe timeline**. This panel edits top-level numeric layer/group tracks:
 `rotation`, `opacity`, `left`, `top`, `width`, `hue`, `saturation`. Nested objects
-use the same inspector in their parent-local coordinates. SVG target tracks,
-colors and arbitrary track structures remain in JSON/YAML.
+use the same inspector in their parent-local coordinates. In0.53, the Timeline target
+selector also exposes configured SVG IDs and their numeric/color tracks (see below).
 
 | Control | Default / behavior | Limits / safety |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ colors and arbitrary track structures remain in JSON/YAML.
 | Visual draft size |256KiB | Oversized tracks stay JSON/YAML-only. Oversized edits block Preview/Save until discarded. Existing smaller property-override/request budgets still apply. |
 | Preview / Save properties | Explicit actions only | Normal state/source/pose guards and confirmation remain. No timeline edit writes files or live helper output automatically. |
 
-While the visual timeline is open, the raw **Animation tracks** and **Full override
+While the visual timeline is open, the raw **Animation tracks**, **Content and style fields** and **Full override
 patch** fields are disabled. Close it to edit raw JSON; first finish a drag or fix/
 discard invalid local inputs. Invalid raw property JSON must be repaired before
 opening the timeline. Switching layers or reloading asks before discarding edits.
@@ -118,3 +118,32 @@ Other untracked canvas controls remain eligible. Preview samples the first frame
 or the chosen frozen frame, not the currently focused keyframe's exact time. Use
 Freeze frame to inspect output samples. All existing renderer/resource/save guards
 remain authoritative.
+
+
+## SVG target timelines (0.53)
+
+Choose **Timeline target → SVG #id** for an existing `svg_elements` definition on
+the selected layer. This lists configured target IDs, not every element in the SVG
+file; configure new IDs through Content JSON/YAML after closing the timeline.
+Preview validates the real SVG ID, asset and values using the existing safe renderer.
+No embedded CSS/SMIL/scripts are enabled. SVG coordinates use the target's parent
+user space, not layer pixel/percentage coordinates or reduced output grids.
+
+| Control / property | Behavior / explicit new-track defaults |
+| --- | --- |
+| Whole layer | Existing seven layer/group tracks; independent of target animation. |
+| SVG target selector | At most32 configured IDs. Literal IDs, including prototype-like names, remain data. No automatic creation/discovery. |
+| `rotation`, `opacity` | Same defaults as layer tracks:0→360 degrees,0→1 opacity. |
+| `translate_x`, `translate_y` |0→100 SVG parent user units. |
+| `scale_x`, `scale_y` |1→1; adjust values explicitly. Renderer allows0–100. |
+| `fill`, `stroke` |`#ffffff`→`#000000`. Raw color names/hex RGB(A) or Jinja; no color picker or browser evaluation. All points must resolve to supported colors (not `none`, URLs or `currentColor`). |
+| `stroke_dashoffset` |0→100 SVG units. A dashed stroke must already exist in the source. |
+| Scope change | Keeps committed valid property drafts; clears timeline-local undo/redo. Disabled during dragging or invalid local inputs. |
+| Target origin/static styles | Preserved, not changed by track edits. Edit them in Content JSON/YAML with visual panel closed. |
+
+Create/convert, Add/Remove, time dragging, easing, ping-pong, highlighted values,
+limits and explicit Preview/Save behave as above. Each edit patches only the chosen
+target's animation and preserves sibling IDs, whole-layer tracks, origin and styles.
+Undo applies within the current scope only; switch back to see its retained valid draft.
+The scene animation timeline must already exist. There is no SVG path morphing,
+canvas target picking or automatic keyframe insertion.

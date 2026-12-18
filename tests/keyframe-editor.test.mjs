@@ -300,3 +300,36 @@ test("foreign pointer completion and delayed lost capture do not cancel a newer 
   current.onpointercancel({ pointerId: 7 });
   assert.equal(h.e.drag, null);
 });
+
+test("SVG mode exposes nine tracks with explicit SVG-unit and color defaults", () => {
+  const h = editor({});
+  h.e.configureSvg(true);
+  assert.deepEqual(
+    Array.from(h.get("property").options).map((o) => o.value),
+    [
+      "rotation",
+      "translate_x",
+      "translate_y",
+      "scale_x",
+      "scale_y",
+      "opacity",
+      "fill",
+      "stroke",
+      "stroke_dashoffset",
+    ],
+  );
+  h.get("property").value = "fill";
+  h.get("property").dispatchEvent(new Event("change"));
+  h.get("create").click();
+  assert.deepEqual(h.e.tracks.fill.keyframes, [
+    { at: 0, value: "#ffffff" },
+    { at: 1, value: "#000000" },
+  ]);
+  h.get("property").value = "translate_x";
+  h.get("property").dispatchEvent(new Event("change"));
+  h.get("create").click();
+  assert.equal(h.e.tracks.translate_x.keyframes[1].value, 100);
+  h.e.configureSvg(false);
+  assert.equal(h.e.property, "rotation");
+  assert.equal(h.e.history.length, 0);
+});

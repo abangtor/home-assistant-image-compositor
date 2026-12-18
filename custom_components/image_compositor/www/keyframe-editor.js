@@ -57,6 +57,16 @@ export class CompositorKeyframeEditor extends HTMLElement {
     this.generation = 0;
     this.render();
   }
+  configureSvg(value) {
+    value = !!value;
+    if (value === !!this.svgMode) return;
+    this.cancelDrag();
+    this.svgMode = value;
+    this.property = "rotation";
+    this.history = [];
+    this.future = [];
+    this.render();
+  }
   get tracks() {
     return clone(this._tracks);
   }
@@ -173,7 +183,19 @@ export class CompositorKeyframeEditor extends HTMLElement {
 :host{display:block;min-width:0;font:inherit}*{box-sizing:border-box}button,input,select{font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#aaa);border-radius:5px;padding:7px;min-height:34px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color,#1976d2)}label{display:block;margin:6px 0}p{font-size:12px;line-height:1.5}.toolbar{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.rail{position:relative;height:56px;margin:8px 14px;touch-action:pan-y;border-bottom:2px solid var(--divider-color,#aaa)}.marker{position:absolute;top:8px;transform:translateX(-50%);padding:3px;min-width:28px;min-height:30px;touch-action:none;background:var(--primary-color,#1976d2);color:var(--text-primary-color,#fff)}.point{border-top:1px solid var(--divider-color,#aaa);padding:8px 0}.row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.row input{width:95px}.row select{max-width:100%}image-compositor-code-field{--code-field-min-height:48px}input[aria-invalid=true]{outline:2px solid var(--error-color,#db4437)}[hidden]{display:none!important}
 </style><label for="property">Track property</label><select id="property"></select><div class="toolbar"><button id="create" data-mutation>Create / convert track</button><button id="undo">Undo timeline</button><button id="redo">Redo timeline</button></div><p id="hint"></p><div id="points"></div><button id="discard">Discard invalid inputs</button><p id="message" role="status">Draft only · Preview and Save stay explicit.</p>`;
     const get = (id) => this.shadowRoot.getElementById(id);
-    for (const name of PROPERTIES) {
+    for (const name of this.svgMode
+      ? [
+          "rotation",
+          "translate_x",
+          "translate_y",
+          "scale_x",
+          "scale_y",
+          "opacity",
+          "fill",
+          "stroke",
+          "stroke_dashoffset",
+        ]
+      : PROPERTIES) {
       const option = document.createElement("option");
       option.value = name;
       option.textContent = name;
@@ -231,6 +253,13 @@ export class CompositorKeyframeEditor extends HTMLElement {
         width: [1, 100],
         hue: [0, 360],
         saturation: [1, 1],
+        translate_x: [0, 100],
+        translate_y: [0, 100],
+        scale_x: [1, 1],
+        scale_y: [1, 1],
+        fill: ["#ffffff", "#000000"],
+        stroke: ["#ffffff", "#000000"],
+        stroke_dashoffset: [0, 100],
       };
       const value = this.tracks,
         [start, end] = defaults[this.property];
@@ -255,10 +284,13 @@ export class CompositorKeyframeEditor extends HTMLElement {
       this.commit(value);
     };
     get("hint").textContent = supported
-      ? "Drag internal markers or use arrow keys (Shift: 5%). Values preserve Jinja; no state is sampled. Add copies the preceding raw value. First/last times stay 0/1. SVG targets remain in JSON/YAML."
+      ? "Drag internal markers or use arrow keys (Shift: 5%). Values preserve Jinja; no state is sampled. Add copies the preceding raw value. First/last times stay 0/1. " +
+        (this.svgMode
+          ? "SVG numbers use parent user units; colors use names/hex or Jinja."
+          : "Layer coordinates use pixels or percentages.")
       : track && !convertible
         ? "This track cannot be edited visually. Close this panel to repair it in JSON/YAML (32 points and 256 KiB visual draft limit)."
-        : "Create a numeric layer/group track or convert Start/End without evaluating its values. A scene animation timeline is still required.";
+        : "Create a track or convert Start/End without evaluating its values. A scene animation timeline is still required.";
     if (supported) {
       const rail = document.createElement("div");
       rail.className = "rail";

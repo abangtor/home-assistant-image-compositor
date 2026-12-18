@@ -1020,3 +1020,13 @@ Invalid time inputs remain visible and block Preview/Save; repair them or confir
 patch JSON editors. A completed drag is one undo step; history is bounded and reset
 on context changes. These are time/value controls, not automatic canvas keyframing.
 [All controls, defaults and limits](keyframes.md#visual-timeline-editor-052).
+
+
+### SVG target timelines (0.53)
+
+**Visual keyframe timeline → Timeline target** now selects configured SVG IDs as
+well as the whole layer. All nine SVG numeric/color tracks use the existing controls.
+Valid drafts survive target switching; timeline undo history resets per scope.
+Animation/content/full-patch JSON stays locked while visual mode is open. Target
+creation, origin and static styles remain JSON/YAML. No new persisted settings.
+[All controls, defaults, units and limits](keyframes.md#svg-target-timelines-053).

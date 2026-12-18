@@ -1086,3 +1086,15 @@ fields disabled while timeline open; cannot close with invalid inputs or active 
 Value editing preserves Jinja, no evaluation; Add copies preceding raw value, Convert
 preserves endpoints and flags. No SVG target UI, scene-timeline creation, automatic
 keyframing, continuous renderer preview or new backend editing/storage authority.
+
+
+### SVG timeline scopes (0.53)
+
+The timeline component configures layer or nine-property SVG mode. Parent target
+selection is limited to32 configured SVG IDs from effective property definitions;
+DOM option text uses textContent. Content JSON changes flow through existing
+CONTENT_KEYS diff/unset, preserving other target fields and whole-layer tracks.
+Scope change resets component context/history, not committed property drafts.
+Invalid inputs and active drags disable scope selection; raw content/animation/full
+patch editors locked while visual panel open. No new renderer, XML mutation, server
+endpoint or permission. Existing SVG validation and property/source/pose CAS apply.

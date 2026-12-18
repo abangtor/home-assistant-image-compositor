@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.53.0 — SVG target timelines
+
+- Select configured SVG IDs and edit all nine numeric/color tracks visually.
+- Preserve origins, styles, sibling targets and whole-layer animations; conversion
+  removes old endpoint keys through existing guarded override patches.
+- Per-target history contexts, invalid-time scope protection and highlighted Jinja
+  values. Content JSON is locked while the timeline is open to avoid conflicting drafts.
+- Existing targets only; target creation, pivots and static styling remain in JSON/YAML.
+
 ## 0.52.0 — Visual keyframe timeline
 
 - Draft-only numeric layer/group timelines: drag internal time markers, edit

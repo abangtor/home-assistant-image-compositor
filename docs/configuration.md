@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.52.0**.
+This reference describes **all integration-owned configuration fields in 0.53.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1172,3 +1172,13 @@ Draft-only time markers, Jinja values, easing and add/remove;20-step/256KiB boun
 history. Numeric layer/group tracks only, not SVG target tracks. A scene timeline
 is required; Preview/Save remain explicit. Raw track/full-patch editors are disabled
 while visual mode is open. No new persisted integration settings or schema fields.
+
+
+### SVG target timelines (0.53)
+
+**Visual keyframe timeline → Timeline target** now selects configured SVG IDs as
+well as the whole layer. All nine SVG numeric/color tracks use the existing controls.
+Valid drafts survive target switching; timeline undo history resets per scope.
+Animation/content/full-patch JSON stays locked while visual mode is open. Target
+creation, origin and static styles remain JSON/YAML. No new persisted settings.
+[All controls, defaults, units and limits](keyframes.md#svg-target-timelines-053).

@@ -1879,6 +1879,67 @@ try {
       visualSave.properties.fields.animate.rotation.keyframes,
       visualPreview.properties.fields.animate.rotation.keyframes,
     );
+    await page.evaluate(() => {
+      const p = window.panel;
+      for (const n of [p.model.layers[0], p.model.object_tree[0]]) {
+        n.source_fields ||= structuredClone(p.model.layers[0].source_fields);
+        n.source_fields.svg_elements = {
+          blades: {
+            origin: [12, 12],
+            animate: { fill: { from: "{{ 'red' }}", to: "blue" } },
+          },
+          hub: { fill: "white" },
+        };
+        n.fields = structuredClone(n.source_fields);
+      }
+      p.propertyLayer = null;
+      p.form();
+      p.el("property-inspector").open = true;
+      p.el("property-animation").closest("details").open = true;
+      p.el("keyframe-panel").open = true;
+    });
+    await page
+      .getByLabel("Timeline target", { exact: true })
+      .selectOption("blades");
+    await page
+      .getByLabel("Track property", { exact: true })
+      .selectOption("fill");
+    await page
+      .getByRole("button", {
+        name: "Convert Start/End to keyframes",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", { name: "Add keyframe after 1", exact: true })
+      .click();
+    await page
+      .getByLabel("Keyframe 2 value", { exact: true })
+      .fill("#00ff0080");
+    await page
+      .getByRole("button", {
+        name: "Validate & preview properties",
+        exact: true,
+      })
+      .click();
+    await page.waitForFunction(() => !window.panel.pending);
+    const svgRequest = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "preview_properties").at(-1),
+    );
+    assert.deepEqual(
+      svgRequest.properties.fields.svg_elements.blades.animate.fill.keyframes,
+      [
+        { at: 0, value: "{{ 'red' }}" },
+        { at: 0.5, value: "#00ff0080" },
+        { at: 1, value: "blue" },
+      ],
+    );
+    await page
+      .getByRole("button", { name: "Save properties", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.pending && !window.panel.propertyDirty,
+    );
     assert.deepEqual(errors, []);
     await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });
     if (name === "desktop") {
