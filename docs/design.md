@@ -937,3 +937,16 @@ partial intersections carry existing move-only recovery metadata. Never evaluate
 hidden source definitions or infer visible pixels from alpha. Same native/static/
 stale/numerically stable gates and64-vertex/area thresholds. No frontend persistence
 changes, no source flattening, no ancestor coordinate rewrites.
+
+
+### Full clipped-object transforms (0.42)
+
+Use existing full geometry for resize/rotation, not clipped polygon bounds. Wrap
+clipped outline in an untransformed stage-sized selection container; put three
+screen-axis controls near visible-vertex mean, clamped to preview margins. Controls
+stay26px with32px pitch even when outline has affine CSS transform. Below90×26 CSS
+pixels hide pointer controls rather than overlap them; inspector remains usable.
+Keep visible polygon picking/validation and refuse malformed clip metadata at
+gesture start. Existing canonical-corner resize/center math, affine inverse,
+fixed-box rotation, local patches and cancellation remain unchanged. Ghost clipping
+is not recomputed until save/reload; no backend/persistence schema changes.

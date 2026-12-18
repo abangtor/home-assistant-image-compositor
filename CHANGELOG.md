@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.42.0 — Full clipped-object transform toolbar
+
+- Move, resize and rotate partially clipped static objects using full local raster
+  measurements rather than visible-crop dimensions.
+- Unskewed toolbar controls remain inside the preview with separated touch targets.
+  Tiny previews fall back to zoom/inspector.
+- Preserve anchors, fixed-box rotation, affine mapping, cancellation and explicit
+  property saves; source YAML/includes stay untouched.
+
 ## 0.41.0 — Recovery through clipped ancestor groups
 
 - Expose visible static descendants of clipped groups, preserving all inherited

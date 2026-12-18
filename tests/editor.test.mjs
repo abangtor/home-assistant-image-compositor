@@ -2386,7 +2386,7 @@ for (const basis of [
     assert.ok(Number.isNaN(p.parentDelta({ parent_basis: basis }, 1, 1).x));
   });
 
-test("partially clipped child has visible-region move recovery only and guarded picking", async () => {
+test("partially clipped child has visible toolbar and guarded picking", async () => {
   const m = nestedCanvasModel(),
     child = m.object_tree[0].children[0];
   child.geometry.clipped = true;
@@ -2397,10 +2397,16 @@ test("partially clipped child has visible-region move recovery only and guarded 
     [50, 34],
   ];
   const { p, calls } = await panel(m, fullHandler);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
   p.selectLayer("root.child");
   assert.ok(p.el("stage").querySelector("[data-transform=move]"));
-  assert.equal(p.el("stage").querySelector("[data-transform=resize]"), null);
-  assert.equal(p.el("stage").querySelector("[data-transform=rotate]"), null);
+  assert.ok(p.el("stage").querySelector("[data-transform=resize]"));
+  assert.ok(p.el("stage").querySelector("[data-transform=rotate]"));
   p.el("stage").getBoundingClientRect = () => ({
     left: 0,
     top: 0,
@@ -2453,4 +2459,89 @@ test("malformed or empty recovery polygons never provide graphical handles", asy
     p.selectLayer("root.child");
     assert.equal(p.el("stage").querySelector("[data-transform]"), null);
   }
+});
+
+for (const anchor of ["center", "top_left"])
+  test(`clipped ${anchor} resize uses full raster and stays a cancellable draft`, async () => {
+    const m = nestedCanvasModel(),
+      n = m.object_tree[0].children[0];
+    Object.assign(n.geometry, {
+      clipped: true,
+      visible_polygon: [
+        [50, 26],
+        [60, 26],
+        [60, 34],
+        [50, 34],
+      ],
+    });
+    n.fields.layout.anchor = anchor;
+    n.source_fields.layout.anchor = anchor;
+    const { p, calls } = await panel(m, fullHandler);
+    p.el("stage").getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 50,
+    });
+    p.selectLayer("root.child");
+    gesture(p, "resize", 50, 30);
+    p.transformMove({
+      pointerId: 8,
+      clientX: anchor === "center" ? 60 : 70,
+      clientY: anchor === "center" ? 34 : 38,
+    });
+    assert.equal(p.readPropertyPatch().fields.layout.width, 20);
+    assert.equal(p.canvasDraftGeometry.geometry.width, 40);
+    assert.equal(
+      p.canvasDraftGeometry.geometry.left,
+      anchor === "center" ? 30 : 40,
+    );
+    p.cancelTransform();
+    assert.equal(p.propertyDirty, false);
+    assert.equal(p.el("property-patch").value, "{}");
+    gesture(p, "rotate", 60, 30);
+    p.transformMove({ pointerId: 8, clientX: 50, clientY: 40 });
+    p.endTransform({ pointerId: 8 });
+    assert.ok(Math.abs(p.readPropertyPatch().fields.rotation - 90) < 1e-8);
+    assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  });
+
+test("clipped toolbar fits preview with separated unskewed controls and tiny fallback", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0];
+  Object.assign(n.geometry, {
+    clipped: true,
+    parent_basis: [1, 0, 0.6, 0.8],
+    visible_polygon: [
+      [40, 26],
+      [50, 26],
+      [50, 30],
+      [40, 30],
+    ],
+  });
+  const { p } = await panel(m, fullHandler);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  p.selectLayer("root.child");
+  const buttons = [...p.el("stage").querySelectorAll("[data-transform]")];
+  assert.equal(buttons.length, 3);
+  const x = buttons.map((b) => parseFloat(b.style.left));
+  assert.ok(x[0] >= 0 && x[2] + 26 <= 100);
+  assert.equal(x[1] - x[0], 32);
+  assert.equal(x[2] - x[1], 32);
+  assert.ok(
+    buttons.every((b) => b.parentElement.classList.contains("selection-box")),
+  );
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 80,
+    height: 20,
+  });
+  p.form();
+  assert.equal(p.el("stage").querySelectorAll("[data-transform]").length, 0);
 });

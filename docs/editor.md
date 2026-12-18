@@ -512,7 +512,7 @@ width or rotation tracks are conservatively protected. A group's fixed local can
 still has stable bounds when only descendants' content is dynamic.
 
 For children, **every ancestor group must have static geometry with stable cumulative mappings**. The child raster must be fully
-contained for resize/rotation; partial clipping allows move-only recovery below. Scaled groups and multiple group levels are supported, including
+contained for resize/rotation; partial clipping provides a visible toolbar below. Scaled groups and multiple group levels are supported, including
 independently rounded X/Y scales. Arbitrary static angles and sheared cumulative mappings are supported when the
 normalized mapping determinant is greater than 0.0001. Nearly parallel axes remain
 inspector-only to avoid unstable pointer inversion.
@@ -887,11 +887,11 @@ failure. Clean them up through your normal HA file tools if needed.
 
 ## Recover partially clipped children (0.40)
 
-A static child that is partly outside its parent can now show a **Move** handle
-inside its saved visible region. Select it in the tree or use nested picking on
-its visible portion. Resize/rotate are disabled during recovery. Move back inside,
+A static child that is partly outside its parent can now show an unskewed **Move / Resize / Rotate** toolbar
+near its saved visible region. Select it in the tree or use nested picking on
+its visible portion. Controls use the full local raster, not the crop. Move/resize/rotate,
 Preview if desired, then explicitly Save properties. After refresh, a contained
-object regains normal controls. YAML/includes stay unchanged.
+object regains normal corner controls. YAML/includes stay unchanged.
 
 The dashed outline shows the full logical raster, not its crop. During an unsaved
 drag, the recovery handle/visible-region ghost follows the movement; it does not
@@ -906,7 +906,19 @@ Very small visible slivers may require zoom or tree/inspector selection.
 Visible descendants can now be edited even when an ancestor group is partly outside
 its parent or scene. Every ancestor input canvas and output raster remains a clip
 constraint. A descendant entirely within their visible intersection keeps normal
-move/resize/rotate controls; a partially visible descendant gets move-only recovery.
+move/resize/rotate controls; a partially visible descendant gets the clipped-object toolbar.
 Fully hidden descendants and subtrees remain inspector-only. Static, native-grid,
 non-singular and source/state freshness requirements remain unchanged. Saving one
 child changes its own local property override, not its ancestor or source files.
+
+
+### Clipped-object toolbar (0.42)
+
+Three 26px controls with 6px gaps are positioned near the saved visible region and
+clamped inside the preview. They stay unrotated/unskewed even for affine parents.
+A preview smaller than90×26 CSS pixels hides the toolbar; use zoom or inspector.
+Resize uses the full measured parent-local raster width/aspect, with centered or
+top-left anchoring as configured. Rotation stays inside the existing fixed raster
+box, not an expanded SVG/browser rectangle. Clipping metadata and toolbar anchor
+are refreshed by Save/reload; unsaved outlines remain logical ghosts, not fresh
+cropping calculations. All changes are drafts until explicit Save properties.

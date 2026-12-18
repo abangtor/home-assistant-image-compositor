@@ -2231,9 +2231,45 @@ export class ImageCompositorEditor extends HTMLElement {
     box.style.transformOrigin = "0 0";
     box.style.transform = `rotate(${geo.parent_rotation || 0}deg)`;
     box.title = geo.clipped
-      ? "Partially clipped object: full logical raster outline; the recovery move handle is based on the saved visible region. Preview/Save to refresh clipping."
+      ? "Partially clipped object: full logical raster outline; the transform toolbar is based on the saved visible region. Preview/Save to refresh clipping."
       : "Measured unrotated raster box; rotation is clipped inside this box.";
     const stageRect = this.el("stage").getBoundingClientRect();
+    let selection = box,
+      clippedControls = null;
+    if (geo.clipped) {
+      selection = document.createElement("div");
+      selection.className = "selection-box";
+      selection.style.cssText =
+        "position:absolute;inset:0;pointer-events:none;z-index:2";
+      box.className = "clipped-outline";
+      selection.append(box);
+      if (stageRect.width >= 90 && stageRect.height >= 26) {
+        const poly = geo.visible_polygon;
+        const center = poly.reduce(
+          (p, v) => ({
+            x: p.x + v[0] / poly.length,
+            y: p.y + v[1] / poly.length,
+          }),
+          { x: 0, y: 0 },
+        );
+        clippedControls = {
+          x: Math.max(
+            45,
+            Math.min(
+              stageRect.width - 45,
+              (center.x / this.model.canvas.width) * stageRect.width,
+            ),
+          ),
+          y: Math.max(
+            13,
+            Math.min(
+              stageRect.height - 13,
+              (center.y / this.model.canvas.height) * stageRect.height,
+            ),
+          ),
+        };
+      }
+    }
     if (geo.parent_basis && stageRect.width && stageRect.height) {
       const [a, c, b, d] = geo.parent_basis;
       const ratio =
@@ -2284,8 +2320,8 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.dirty &&
       (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
     )
-      for (const kind of geo.clipped
-        ? ["move"]
+      for (const kind of geo.clipped && !clippedControls
+        ? []
         : [...(layer.nested ? ["move"] : []), "resize", "rotate"]) {
         const b = document.createElement("button");
         b.dataset.transform = kind;
@@ -2311,25 +2347,12 @@ export class ImageCompositorEditor extends HTMLElement {
           b.style.right = b.style.bottom = "auto";
         }
         if (geo.clipped) {
-          const poly = geo.visible_polygon;
-          const center = poly.reduce(
-            (p, v) => ({
-              x: p.x + v[0] / poly.length,
-              y: p.y + v[1] / poly.length,
-            }),
-            { x: 0, y: 0 },
-          );
-          const pos = this.parentDelta(
-            geo,
-            center.x - geo.left,
-            center.y - geo.top,
-          );
-          b.style.left = `${(pos.x / geo.width) * 100}%`;
-          b.style.top = `${(pos.y / geo.height) * 100}%`;
+          const index = ["move", "resize", "rotate"].indexOf(kind);
+          b.style.left = `${clippedControls.x + (index - 1) * 32 - 13}px`;
+          b.style.top = `${clippedControls.y - 13}px`;
           b.style.right = b.style.bottom = "auto";
-          b.style.transform = "translate(-50%,-50%)";
           b.title =
-            "Move partially clipped object back inside. Resize/rotate return after saving a contained position. Outline shows the full logical raster, not its visible crop.";
+            "Partially clipped object: controls use the full local raster, not the crop. Toolbar is anchored to the saved visible region; Preview/Save refresh clipping.";
         }
         b.onkeydown = (e) => {
           if (
@@ -2355,9 +2378,9 @@ export class ImageCompositorEditor extends HTMLElement {
               "Keyboard transform editing: change this inspector field, then Preview/Save properties.";
           }
         };
-        box.append(b);
+        (geo.clipped ? selection : box).append(b);
       }
-    this.el("stage").append(box);
+    this.el("stage").append(selection);
   }
   beginTransform(e) {
     const kind = e.target.closest("[data-transform]")?.dataset.transform;
@@ -2375,7 +2398,6 @@ export class ImageCompositorEditor extends HTMLElement {
       this.model.stale ||
       this.structureMode ||
       !layer?.transform_editable ||
-      (layer.geometry?.clipped && kind !== "move") ||
       (kind === "move" && !layer.nested) ||
       (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
@@ -2385,6 +2407,11 @@ export class ImageCompositorEditor extends HTMLElement {
     const geometry = structuredClone(
       this.canvasDraftGeometry?.geometry || layer.geometry,
     );
+    if (
+      geometry.clipped &&
+      !this.insideVisible(geometry, ...(geometry.visible_polygon?.[0] || []))
+    )
+      return true;
     const rect = this.el("stage").getBoundingClientRect();
     if (!rect.width || !rect.height) return true;
     const point = this.transformPoint(e),

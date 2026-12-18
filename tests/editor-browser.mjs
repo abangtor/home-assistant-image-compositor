@@ -952,6 +952,8 @@ try {
         anchor_left: 20,
         anchor_top: 10,
         parent_basis: [1, 0, 0.6, 0.8],
+        rotation: 0,
+        native: true,
       };
       n.coordinate_space = { width: 40, height: 20 };
       n.transform_editable = true;
@@ -1003,7 +1005,7 @@ try {
     );
     assert.equal(affinePatch.left, undefined);
     assert.ok(parseFloat(affinePatch.top) > 50);
-    // Recovery uses the visible portion and offers only Move, never resize/rotate.
+    // Clipped controls remain reachable as an unskewed toolbar.
     await page.evaluate(() => {
       const p = window.panel,
         n = window.affineNode;
@@ -1023,14 +1025,29 @@ try {
       await page
         .getByRole("button", { name: "Resize room-icon.label", exact: true })
         .count(),
-      0,
+      1,
     );
     assert.equal(
       await page
         .getByRole("button", { name: "Rotate room-icon.label", exact: true })
         .count(),
-      0,
+      1,
     );
+    const toolbarBoxes = await Promise.all(
+      ["Move", "Resize", "Rotate"].map((kind) =>
+        page
+          .getByRole("button", { name: `${kind} room-icon.label`, exact: true })
+          .boundingBox(),
+      ),
+    );
+    for (let i = 0; i < toolbarBoxes.length; i++) {
+      assert.ok(toolbarBoxes[i].width >= 25 && toolbarBoxes[i].height >= 25);
+      if (i)
+        assert.ok(
+          toolbarBoxes[i].x >=
+            toolbarBoxes[i - 1].x + toolbarBoxes[i - 1].width,
+        );
+    }
     const recovery = page.getByRole("button", {
       name: "Move room-icon.label",
       exact: true,
@@ -1044,6 +1061,34 @@ try {
     await page.mouse.move(rx + 6, ry, { steps: 3 });
     await page.mouse.up();
     assert.equal(await page.evaluate(() => window.panel.propertyDirty), true);
+    const clippedResize = await page
+      .getByRole("button", { name: "Resize room-icon.label", exact: true })
+      .boundingBox();
+    await page.mouse.move(clippedResize.x + 13, clippedResize.y + 13);
+    await page.mouse.down();
+    await page.mouse.move(clippedResize.x + 21, clippedResize.y + 15, {
+      steps: 3,
+    });
+    await page.mouse.up();
+    assert.ok(
+      await page.evaluate(
+        () => window.panel.readPropertyPatch().fields.layout.width > 90,
+      ),
+    );
+    const clippedRotate = await page
+      .getByRole("button", { name: "Rotate room-icon.label", exact: true })
+      .boundingBox();
+    await page.mouse.move(clippedRotate.x + 13, clippedRotate.y + 13);
+    await page.mouse.down();
+    await page.mouse.move(clippedRotate.x + 26, clippedRotate.y + 4, {
+      steps: 3,
+    });
+    await page.mouse.up();
+    assert.ok(
+      await page.evaluate(() =>
+        Number.isFinite(window.panel.readPropertyPatch().fields.rotation),
+      ),
+    );
     await page.evaluate(() => {
       const p = window.panel;
       window.affineNode.geometry = window.affineOld;

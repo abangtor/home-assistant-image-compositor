@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.41.0**.
+This reference describes **all integration-owned configuration fields in 0.42.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -222,7 +222,7 @@ scene-bound helper overrides; it does not write YAML.
 | Grid | Boolean; default `false` | Temporary editor-only grid at `10%` intervals. Not saved into output. |
 | Markers | Boolean; default `true` | Toggle anchors, selection outlines and transform grips without changing layout. |
 | Pick nested objects | Boolean; default `false` per panel session | Bounding-box pick children in reverse paint order; Alt-click also works. Tree selection always supports children. No YAML/HA setting. |
-| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static rotated/sheared, numerically stable, ancestors may be clipped; partial children have move-only recovery; inverse parent rotation and X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
+| Nested canvas transforms | Static native-grid geometry only | Move writes changed local percentage axes, Resize writes immediate-parent pixel width, Rotate writes local angle. Static rotated/sheared, numerically stable, ancestors may be clipped; partial children have a visible move/resize/rotate toolbar; inverse parent rotation and X/Y scales applied independently. Shift: 10 local pixels / 15°. Explicit Preview/Save properties; hidden/clipped/dynamic/reduced-grid cases use inspector. Numeric Undo remains separate. |
 | Zoom | `Fit` (default), `150%`, `200%`, `300%` | Scroll inside enlarged preview; Fit constrains portrait height. Browser-only view preference. |
 
 Numeric position Save requires admin access, a current successful preview, matching settings/source
@@ -1015,14 +1015,19 @@ propagated through the inverse basis. Inspector numeric/Jinja inputs are unaffec
 
 No new configuration. Private child geometry may contain `clipped: true` and
 `visible_polygon` (3–64 finite scene-space points, positive area≥1e-6 scene pixels²).
-This enables **move-only** graphical recovery for static children of stable
-ancestor groups. Picking checks the visible polygon. Resize/rotation remain disabled
-until saving a fully contained position; fully hidden objects/subtrees remain inspector-only. Normal local coordinate/property budgets,
+This enables graphical editing for static children of stable
+ancestor groups. Picking checks the visible polygon. Controls use the full measured raster; fully hidden objects/subtrees remain inspector-only. Normal local coordinate/property budgets,
 explicit saves and stale-state checks apply. Source files are not rewritten.
 
 Clipped-group traversal (0.41): propagate every input-canvas/output-raster polygon.
 Descendants fully contained in the resulting intersection retain normal handles;
-partly visible ones retain only recovery Move. Root geometry stays compatible,
+partly visible ones use the clipped-object toolbar. Root geometry stays compatible,
 but entirely off-canvas group subtrees are not exposed. No new configuration or
 saved override format; clipping still uses at most64 visible vertices and positive
 area>=1e-6 scene pixels². No alpha-based visibility or dynamic-frame editing.
+
+Clipped-object toolbar (0.42): no new settings. Move/Resize/Rotate are screen-aligned
+26px buttons spaced32px center-to-center and clamped inside the preview. At less
+than90×26 CSS pixels, use inspector/zoom. Width and rotation use full parent-local
+geometry, not visible-crop size; standard bounds, snapping, cancellation, freshness
+and explicit property-save rules apply. No automatic source or helper writes.
