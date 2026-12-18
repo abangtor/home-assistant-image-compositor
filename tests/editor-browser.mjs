@@ -1706,6 +1706,48 @@ try {
       ),
       writesBeforeNav,
     );
+    // Keyframe JSON uses the same native/fallback inspector and explicit Save path.
+    await page.evaluate(() => {
+      window.panel.el("property-inspector").open = true;
+      window.panel.el("property-animation").closest("details").open = true;
+    });
+    const keyframes = [
+      { at: 0, value: 0 },
+      { at: 0.4, value: 90, easing: "step" },
+      { at: 1, value: 360 },
+    ];
+    await page
+      .getByLabel("Animation tracks (JSON object)", { exact: true })
+      .fill(JSON.stringify({ rotation: { keyframes } }));
+    await page
+      .getByRole("button", {
+        name: "Validate & preview properties",
+        exact: true,
+      })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.pending && window.panel.propertyDirty,
+    );
+    const keyPreview = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "preview_properties").at(-1),
+    );
+    assert.deepEqual(
+      keyPreview.properties.fields.animate.rotation.keyframes,
+      keyframes,
+    );
+    await page
+      .getByRole("button", { name: "Save properties", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !window.panel.pending && !window.panel.propertyDirty,
+    );
+    const keySave = await page.evaluate(() =>
+      window.calls.filter((c) => c.action === "save_properties").at(-1),
+    );
+    assert.deepEqual(
+      keySave.properties.fields.animate.rotation.keyframes,
+      keyframes,
+    );
     assert.deepEqual(errors, []);
     await page.screenshot({ path: out + "/" + name + ".png", fullPage: true });
     if (name === "desktop") {

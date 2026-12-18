@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.50.0**.
+This reference describes **all integration-owned configuration fields in 0.51.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -487,8 +487,8 @@ See [coordinate order, inheritance, safety and runnable example](svg-elements.md
 | `fill`, `stroke` | Color name or hex RGB/RGBA; static `none` allowed | Keep original/inherited paint | Yes |
 | `stroke_dashoffset` | Finite SVG units ±1000000 | Keep original attribute | Yes |
 | `animate` | Mapping of tracks for those nine properties, excluding origin | `{}` | Endpoints only |
-| `animate.<property>.from`, `.to` | Required; numeric bounds above, or color strings (no `none`/URLs/currentColor) | Required | Yes |
-| `animate.<property>.easing` | `linear` or `ease_in_out` | `linear` | No |
+| `animate.<property>.from`, `.to` | Required without `keyframes`; numeric bounds above, or color strings (no `none`/URLs/currentColor) | Required | Yes |
+| `animate.<property>.easing` | `linear`, `ease_in_out` or `step` | `linear` | No |
 | `animate.<property>.ping_pong` | Boolean | `false` | No |
 
 Tracks require the root timeline; static controls do not. Tracks override a static
@@ -559,9 +559,9 @@ Each key inside `layers[].animate` has its own track mapping:
 
 | Option | Type | Default | Templated? | Meaning / restrictions |
 | --- | --- | --- | --- | --- |
-| `layers[].animate.<property>.from` | Number or coordinate string | **Required** | Yes | Starting value; percentages only for `left`, `top`, `width`. |
-| `layers[].animate.<property>.to` | Number or coordinate string | **Required** | Yes | Ending value; same units/constraints as the chosen property. |
-| `layers[].animate.<property>.easing` | Enum | `linear` | No | `linear` or `ease_in_out` (cosine easing). |
+| `layers[].animate.<property>.from` | Number or coordinate string | **Required without keyframes** | Yes | Starting value; percentages only for `left`, `top`, `width`. |
+| `layers[].animate.<property>.to` | Number or coordinate string | **Required without keyframes** | Yes | Ending value; same units/constraints as the chosen property. |
+| `layers[].animate.<property>.easing` | Enum | `linear` | No | `linear`, `ease_in_out` (cosine easing), or `step` (hold until next boundary). |
 | `layers[].animate.<property>.ping_pong` | Boolean | `false` | No | Use one full scene duration for from → to → from. Without it, looping movement can jump back to its start. |
 
 | Supported property | Target and units |
@@ -578,7 +578,7 @@ A track overrides its property's static value. Other static values remain in
 force. Endpoints resolve **once per state snapshot** with scene/layer variables;
 there is no per-frame Jinja. Repeating transform clips omit a duplicate end frame;
 one-shot transforms include the final endpoint. Picture sequences use discrete
-frame-start selection instead. Arbitrary keyframes, per-layer timeline offsets,
+frame-start selection instead. Multi-point keyframes are supported (0.51); per-layer timeline offsets,
 `icon_style` subproperty tracks and custom easing functions are not implemented.
 
 ## Picture sequence settings
@@ -902,7 +902,7 @@ but stream traffic scales with the number of connected clients.
 | Layer `height`, `scale`, arbitrary CSS `transform` | Aspect-preserving `layout.width`, whole-layer `rotation`, and final output width/height settings. |
 | `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` names, or a local `.svg` source. |
 | Animated GIF/APNG/WebP as one `source` | Use `animated_source` and a root timeline. `source` remains static-only; GIF/APNG export is unsupported. |
-| Arbitrary keyframes, custom easing, per-frame Jinja, automatic crossfades | Only documented from/to tracks and discrete picture sequences are supported. |
+| Custom easing functions, per-frame Jinja, automatic state crossfades | Unsupported. Multi-point keyframes and held segments are supported in0.51; no draggable timeline editor. |
 | Scene tap actions/navigation/visibility | Dashboard overlays/card visibility. Rendered pixels do not become interactive buttons. |
 | `render_time`, `render_error`, `cache_bytes` in YAML | Read-only attributes/diagnostics, not settings. |
 
@@ -1146,3 +1146,20 @@ See [restore workflow and limits](asset-management.md#restore-in-the-editor-048)
 | Stale target / failure | Existing report/mode retained until reads validate. Comment-only YAML changes invalidate line navigation. No automatic retry. |
 
 [Workflow and freshness rules](asset-management.md#navigate-references-050).
+
+
+### Multi-point animation keyframes (0.51)
+
+| Option / limit | Default / behavior | Templated? |
+| --- | --- | --- |
+| `animate.<property>.keyframes` (layers/SVG) | Alternative to `from`/`to`,2–32 points; forms cannot coexist. | Structure static |
+| `keyframes[].at` | Required numeric0–1, strictly increasing, start0/end1; strings/booleans rejected. Fraction of track clock, not seconds. | No |
+| `keyframes[].value` | Required scalar, same property bounds/units. All active values validated, including skipped samples. | Yes, once/state snapshot |
+| `keyframes[].easing` | Inherit track easing; outgoing segment only. `linear`, `ease_in_out`, `step`. Last point has no outgoing segment. | No |
+| Track `easing` | `linear`; now accepts `step` on legacy tracks too. | No |
+| Track `ping_pong` | `false`; reflect full phase before segment selection/easing. | No |
+| Scene point cap |2048 across layers/groups/SVG targets; endpoint-only tracks excluded from this new cap. Existing frame/pixel/cache/editor limits remain. | No |
+| Inspector editing | Animation tracks JSON or YAML; explicit Preview/Save. Replace whole track form; inspector removes old endpoint keys. Full-override/shallow YAML merges must unset old keys explicitly. | Values only |
+| Canvas endpoint handles | Multi-point tracks intentionally read-only with explanation. No sampled base baking, implicit insertion or draggable timeline editor. | — |
+
+[Timing, editing, includes and runnable example](keyframes.md).

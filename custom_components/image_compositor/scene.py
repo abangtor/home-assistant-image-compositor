@@ -6,6 +6,7 @@ import voluptuous as vol
 
 from .animation import (
     ANIMATE,
+    MAX_SCENE_KEYFRAMES,
     SEQUENCE,
     durations,
     is_dynamic,
@@ -304,6 +305,20 @@ def validate_scene(value):
     for layer in all_layers:
         if "frames" in layer:
             sequence_indices(layer, durations(scene["animation"]))
+    keyframes = sum(
+        len(track.get("keyframes", []))
+        for layer in all_layers
+        for tracks in (
+            layer.get("animate", {}),
+            *(
+                spec.get("animate", {})
+                for spec in layer.get("svg_elements", {}).values()
+            ),
+        )
+        for track in tracks.values()
+    )
+    if keyframes > MAX_SCENE_KEYFRAMES:
+        raise ValueError("Scene exceeds 2048 keyframe points")
     ids = [layer["id"] for layer in all_layers]
     if len(ids) != len(set(ids)):
         raise ValueError("Layer IDs must be unique")

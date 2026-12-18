@@ -1,10 +1,11 @@
 """Bounded endpoint sensitivity metadata for an explicitly selected frozen pose."""
 
 import json
-from math import cos, isfinite, pi
+from math import isfinite
 
 from homeassistant.helpers.template import is_template_string
 
+from .animation import eased
 from .numeric import number
 from .resolution import coordinate
 from .template_adjustment import template_control
@@ -17,10 +18,18 @@ def endpoint_metadata(raw, resolved, space, progress, budget=None):
     for prop, track in raw.get("animate", {}).items():
         if prop not in ("left", "top", "width", "rotation"):
             continue
+        if "keyframes" in track:
+            result[prop] = {
+                key: {
+                    "supported": False,
+                    "reason": "Multi-point keyframes use the animation inspector/YAML.",
+                }
+                for key in ("from", "to")
+            }
+            continue
         sampled = resolved["animate"][prop]
         phase = 1 - abs(2 * progress - 1) if sampled.get("ping_pong") else progress
-        if sampled.get("easing") == "ease_in_out":
-            phase = (1 - cos(pi * phase)) / 2
+        phase = eased(phase, sampled.get("easing", "linear"))
         size = space["height"] if prop == "top" else space["width"]
         endpoints = {}
         for endpoint, weight in (("from", 1 - phase), ("to", phase)):

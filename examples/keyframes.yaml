@@ -1,0 +1,40 @@
+# Self-contained loop: ease, hold, move, return; no external assets or entities.
+version: 1
+canvas:
+  width: 480
+  height: 160
+  background: '#17212b'
+animation: {duration: 4, fps: 12, loop: true}
+layers:
+  - id: rail
+    shape: rectangle
+    shape_style: {width: 400, height: 4, fill: '#46586b'}
+    layout: {left: 40, top: 78, anchor: top_left}
+  - id: dot
+    shape: circle
+    shape_style: {width: 20, height: 20, fill: '#1ac9a0'}
+    layout: {left: 10%, top: 50%}
+    animate:
+      left:
+        easing: ease_in_out
+        keyframes:
+          - {at: 0, value: 10%}
+          - {at: 0.25, value: 45%, easing: step}
+          - {at: 0.5, value: 75%}
+          - {at: 0.85, value: 90%}
+          - {at: 1, value: 10%}
+      width:
+        keyframes:
+          - {at: 0, value: 20}
+          - {at: 0.5, value: 36}
+          - {at: 1, value: 20}
+      opacity:
+        keyframes:
+          - {at: 0, value: 0.4}
+          - {at: 0.25, value: 1}
+          - {at: 0.75, value: 1}
+          - {at: 1, value: 0.4}
+  - id: caption
+    text: 'Keyframes: ease → hold → move → return'
+    text_style: {size: 18, color: '#ffffff'}
+    layout: {left: 50%, top: 85%}

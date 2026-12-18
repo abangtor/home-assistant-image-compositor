@@ -48,8 +48,9 @@ A group's source-SVG children can have their own element controls.
 | `stroke_dashoffset` | Original SVG attribute | Finite ±1000000 SVG user units. Requires a dashed stroke in the source to show a moving dash pattern. | Both |
 | `animate` | `{}` | Tracks for the nine properties above, excluding `origin`. | Endpoint values may be Jinja; names/structure are literal. |
 
-Each track has `from` / `to` (required), `easing` (`linear` or `ease_in_out`, default
-`linear`) and `ping_pong` (default `false`), matching ordinary layer tracks.
+Each track uses `from`/`to` or `keyframes` (0.51), plus `easing` (`linear`,
+`ease_in_out` or `step`, default `linear`) and `ping_pong` (default `false`).
+[Keyframe options and per-segment timing](keyframes.md) match ordinary layer tracks.
 Numeric booleans/NaN/infinity are rejected. Color endpoints interpolate rounded
 sRGB byte channels and alpha, not perceptual/linear-light colors. Static values
 are overridden by a track on the same property.
@@ -104,5 +105,5 @@ Forced rendering clears caches; reload rereads the SVG scene/includes; failed
 updates retain the last-good output. SVG-generated poses are **not** counted as
 picture-sequence inputs in `sequence_layers` / `sequence_frames`. Image animation
 outputs animated WebP; live cameras play cached JPEG frames. No path morphing,
-SVG text animation, CSS/SMIL execution, arbitrary keyframes or internal click
+SVG text animation, CSS/SMIL execution or internal click
 handlers. Live HA/browser playback still needs testing on your installation.

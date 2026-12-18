@@ -35,15 +35,111 @@ def validate_animation(value):
     return result
 
 
-TRACK = vol.Schema(
+EASINGS = ("linear", "ease_in_out", "step")
+MAX_KEYFRAMES = 32
+MAX_SCENE_KEYFRAMES = 2048
+
+
+def key_time(value):
+    if type(value) not in (int, float):
+        raise vol.Invalid("Keyframe at must be a static number from 0 to 1")
+    return number(value, 0, 1)
+
+
+POINT = vol.Schema(
     {
-        vol.Required("from"): vol.Any(str, int, float),
-        vol.Required("to"): vol.Any(str, int, float),
-        vol.Optional("easing", default="linear"): vol.In(("linear", "ease_in_out")),
-        vol.Optional("ping_pong", default=False): bool,
+        vol.Required("at"): key_time,
+        vol.Required("value"): vol.Any(str, int, float),
+        vol.Optional("easing"): vol.In(EASINGS),
     }
 )
+
+
+_COMMON_TRACK = {
+    vol.Optional("easing", default="linear"): vol.In(EASINGS),
+    vol.Optional("ping_pong", default=False): bool,
+}
+_ENDPOINT_TRACK = vol.Schema(
+    {
+        **_COMMON_TRACK,
+        vol.Required("from"): vol.Any(str, int, float),
+        vol.Required("to"): vol.Any(str, int, float),
+    }
+)
+_KEYFRAME_TRACK = vol.Schema(
+    {
+        **_COMMON_TRACK,
+        vol.Required("keyframes"): vol.All(
+            vol.Length(min=2, max=MAX_KEYFRAMES), [POINT]
+        ),
+    }
+)
+
+
+def validate_track(value):
+    if not isinstance(value, dict):
+        raise vol.Invalid("Animation track must be a mapping")
+    if "keyframes" not in value:
+        return _ENDPOINT_TRACK(value)
+    result = _KEYFRAME_TRACK(value)
+    points = result["keyframes"]
+    if (
+        points[0]["at"] != 0
+        or points[-1]["at"] != 1
+        or any(a["at"] >= b["at"] for a, b in zip(points, points[1:]))
+    ):
+        raise vol.Invalid("Keyframes must start at 0, end at 1 and strictly increase")
+    return result
+
+
+TRACK = validate_track
 ANIMATE = vol.Schema({vol.In(TRACK_PROPERTIES): TRACK})
+
+
+def value_slots(track):
+    """Mutable value slots, never timeline positions/easing metadata."""
+    if "keyframes" in track:
+        yield from ((point, "value") for point in track["keyframes"])
+    else:
+        yield track, "from"
+        yield track, "to"
+
+
+def track_values(track):
+    return tuple(holder[key] for holder, key in value_slots(track))
+
+
+def eased(phase, mode):
+    if mode == "ease_in_out":
+        return (1 - math.cos(math.pi * phase)) / 2
+    if mode == "step":
+        return 1 if phase >= 1 else 0
+    return phase
+
+
+def sample_track(track, progress, convert=number):
+    """Validate every value, then interpolate one segment on a shared clock."""
+    from bisect import bisect_right
+
+    phase = number(progress, 0, 1)
+    if track.get("ping_pong", False):
+        phase = 1 - abs(2 * phase - 1)
+    values = tuple(convert(v) for v in track_values(track))
+    if "keyframes" in track:
+        points = track["keyframes"]
+        if phase >= 1:
+            return values[-1]
+        index = max(0, bisect_right([p["at"] for p in points], phase) - 1)
+        left, right = points[index], points[index + 1]
+        weight = (phase - left["at"]) / (right["at"] - left["at"])
+        mode = left.get("easing", track.get("easing", "linear"))
+    else:
+        index, weight, mode = 0, phase, track.get("easing", "linear")
+    weight = eased(weight, mode)
+    a, b = values[index : index + 2]
+    if isinstance(a, tuple):
+        return tuple(round(x + (y - x) * weight) for x, y in zip(a, b, strict=True))
+    return number(a + (b - a) * weight)
 
 
 def durations(settings):
@@ -69,22 +165,21 @@ def sample_layer(layer, progress, canvas):
                 )
         else:
             value = number
-        start, end = value(track["from"]), value(track["to"])
-        if prop == "opacity":
-            number(start, 0, 1)
-            number(end, 0, 1)
-        elif prop == "saturation":
-            number(start, 0, 100)
-            number(end, 0, 100)
-        elif prop == "width" and not (0 < start <= 4096 and 0 < end <= 4096):
-            raise ValueError(
-                "Animated width endpoints must be positive and at most 4096 pixels"
-            )
-        phase = 1 - abs(2 * progress - 1) if track["ping_pong"] else progress
-        if track["easing"] == "ease_in_out":
-            phase = (1 - math.cos(math.pi * phase)) / 2
+
+        def checked(v):
+            resolved = value(v)
+            if prop == "opacity":
+                return number(resolved, 0, 1)
+            if prop == "saturation":
+                return number(resolved, 0, 100)
+            if prop == "width" and not 0 < resolved <= 4096:
+                raise ValueError(
+                    "Animated width values must be positive and at most 4096 pixels"
+                )
+            return resolved
+
         target = result["layout"] if prop in ("left", "top", "width") else result
-        target[prop] = start + (end - start) * phase
+        target[prop] = sample_track(track, progress, checked)
     return result
 
 

@@ -113,3 +113,13 @@ absolute≤1e6 and factors1e-12–1e12; the existing5% influence and endpoint/ra
 limits also apply. Future states can still exceed scene limits or produce invalid
 values: they fail normal rendering, not silently freeze the previous value.
 See [expression syntax and wrapper semantics](template-adjustments.md).
+
+
+## Multi-point tracks (0.51)
+
+Frozen previews use the same [keyframe interpolation](keyframes.md) as playback,
+including outgoing easing, held steps and reflected ping-pong. Edit those tracks
+in Animation tracks JSON/YAML, not Start/End canvas handles; those selectors display
+a multi-point read-only reason. Other eligible controls and all pose save guards
+remain. The inspector can replace endpoints with keyframes without leaving both
+forms in a merged property override. No automatic keyframe insertion is performed.

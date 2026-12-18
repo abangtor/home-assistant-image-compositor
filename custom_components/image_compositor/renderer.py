@@ -20,6 +20,7 @@ from .animation import (
     is_dynamic,
     sample_layer,
     sequence_indices,
+    track_values,
 )
 from .const import CONTENT_TYPES
 from .dirty_regions import CanvasState, RootState, dirty_region, intersects
@@ -432,8 +433,8 @@ class SceneRenderer:
                 width_track = layer.get("animate", {}).get("width")
                 target_width = (
                     max(
-                        coordinate(width_track[k], parent["width"])
-                        for k in ("from", "to")
+                        coordinate(value, parent["width"])
+                        for value in track_values(width_track)
                     )
                     if width_track
                     else None
@@ -625,8 +626,8 @@ class SceneRenderer:
                             requested = layer["layout"]["width"]
                             if track:
                                 svg_width = max(
-                                    coordinate(track[k], parent_width)
-                                    for k in ("from", "to")
+                                    coordinate(value, parent_width)
+                                    for value in track_values(track)
                                 )
                             elif requested != "auto":
                                 svg_width = coordinate(requested, parent_width)
@@ -681,8 +682,8 @@ class SceneRenderer:
                     width_track = layer.get("animate", {}).get("width")
                     requested_width = (
                         max(
-                            coordinate(width_track[key], parent_width)
-                            for key in ("from", "to")
+                            coordinate(value, parent_width)
+                            for value in track_values(width_track)
                         )
                         if width_track
                         else auto_width
@@ -881,8 +882,8 @@ class SceneRenderer:
                 width_track = layer.get("animate", {}).get("width")
                 side = (
                     max(
-                        coordinate(width_track[key], parent["width"])
-                        for key in ("from", "to")
+                        coordinate(value, parent["width"])
+                        for value in track_values(width_track)
                     )
                     if width_track
                     else image.width

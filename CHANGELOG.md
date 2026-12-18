@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.51.0 — Multi-point animation keyframes
+
+- Intermediate keyframe values for layers/groups and SVG numeric/color tracks,
+  with outgoing segment easing, held steps, ping-pong and templated values.
+- Bounded2–32 points/track,2048 scene points; all active values and intermediate
+  width peaks validated. Existing endpoint tracks remain compatible.
+- Playback/frozen previews/reduced grids share timing; inspector/YAML editing
+  converts tracks without ambiguous endpoint keys. No draggable timeline editor.
+
 ## 0.50.0 — Guarded asset-reference navigation
 
 - Open an inspected YAML/include scalar location in split view, or select/reveal

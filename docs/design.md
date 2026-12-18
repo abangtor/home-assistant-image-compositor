@@ -1057,3 +1057,16 @@ by fetched source map with in-range line; tree ID must exist in bounded fresh tr
 Reuse installSources/revealSource for split view rather than bypass source editor
 CAS/backups, or select/reveal fresh tree node. Close structural mode only after clean
 preflight; no writes/auto-discard/retries. Reports lacking bindings stay readonly.
+
+
+### Multi-point track sampling (0.51)
+
+TRACK selects mutually exclusive endpoint or bounded keyframe schema. Static strict
+numeric times0..1, first0/last1/increasing;2–32 points/track and2048 new-style points
+across layer/group/SVG tracks. Shared sample_track validates/converts every value
+before selecting segment, reflects ping-pong first, then outgoing/default easing.
+Legacy arithmetic retained; numeric and rounded RGBA interpolation share segment
+clock. Width preparation and native bounds inspect every point's maximum, resolution
+projection changes value slots only, pose sampling reuses renderer. Multi-point
+endpoint metadata refuses canvas Start/End edits; existing inspector diff/unset
+logic converts forms safely. No new keyframe handles, per-frame templates or writes.

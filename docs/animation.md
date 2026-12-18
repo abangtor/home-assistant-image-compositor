@@ -45,8 +45,9 @@ Static layers above animated ones still keep their correct draw order.
 
 ## Tracks
 
-Every `animate` property has required `from` and `to` values, optional
-`easing: linear` (default) or `ease_in_out`, and optional `ping_pong: true`.
+Each `animate` property uses either `from`/`to` or a `keyframes` list (0.51).
+Easing is `linear` (default), `ease_in_out` or held `step`; `ping_pong` defaults
+to false. See [all keyframe fields, timing and inspector editing](keyframes.md).
 Ping-pong travels from → to → from over one full scene duration, useful for
 pulsing or smooth back-and-forth movement. Linear movement without ping-pong
 jumps back to the start when the loop repeats; 0→360 rotation is seamless.
@@ -161,7 +162,7 @@ in diagnostics without frame bytes or template values.
 Supported content includes generated transform/opacity/color tracks over static
 PNG/JPEG/WebP artwork, safe static SVGs, text, shapes, groups and MDI icons, plus [multi-picture sequences](picture-sequences.md). It also imports [animated GIF/WebP/APNG files](animated-sources.md) and supports
 [ID-targeted SVG element tracks](svg-elements.md). It does **not**
-export GIF/APNG, provide arbitrary keyframes, run per-frame Jinja, or provide a
+export GIF/APNG, run per-frame Jinja, or provide a
 real-time physics/particle engine. SVG loading uses `resvg-py`; no frontend resources are needed.
 
 
@@ -174,3 +175,8 @@ Sampling uses actual geometry/selected pictures, never just the frame index.
 Capacity pressure only affects speed, not correct pixels or timing. A changed
 WebP timeline is encoded as a whole, not patched/spliced. See the [performance
 and memory reference](performance.md#animation-and-encoded-output-reuse).
+
+
+Multi-point tracks and per-segment holds are supported since0.51; see the
+[keyframe guide and runnable example](keyframes.md). A draggable timeline editor
+is not included.

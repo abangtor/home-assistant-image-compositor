@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import dataclass, field
 
+from .animation import value_slots
 from .numeric import number
 
 
@@ -85,15 +86,15 @@ def project_scene(scene, sizes, enabled):
                 axis, factor = (
                     (old_parent[1], sy) if prop == "top" else (old_parent[0], sx)
                 )
-                for endpoint in ("from", "to"):
-                    value = coordinate(track[endpoint], axis)
+                for holder, key in value_slots(track):
+                    value = coordinate(holder[key], axis)
                     if prop == "width" and not (
                         0 < value <= 4096 and round(value) >= 1
                     ):
                         raise ValueError(
                             "Scene-space animated width must round to 1–4096 pixels"
                         )
-                    track[endpoint] = (
+                    holder[key] = (
                         max(1, value * factor) if prop == "width" else value * factor
                     )
             if "icon" in layer:

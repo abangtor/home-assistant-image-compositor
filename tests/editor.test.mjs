@@ -3461,3 +3461,55 @@ test("asset navigation rejects changed fresh scene and active gestures", async (
     /Scene\/settings changed/,
   );
 });
+
+test("animation inspector replaces endpoints with keyframes without leaving ambiguous fields", async () => {
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    n.source_fields.animate = {
+      rotation: { from: 0, to: 360, easing: "linear", ping_pong: false },
+    };
+    n.fields = structuredClone(n.source_fields);
+  }
+  const { p, calls } = await panel(m, fullHandler);
+  const frames = [
+    { at: 0, value: 0 },
+    { at: 0.4, value: "{{ states('sensor.angle') }}", easing: "step" },
+    { at: 1, value: 360 },
+  ];
+  fieldEdit(
+    p,
+    "property-animation",
+    JSON.stringify({ rotation: { keyframes: frames } }),
+  );
+  await p.propertyAction(false);
+  const req = calls.find((c) => c.action === "preview_properties");
+  assert.deepEqual(req.properties.fields.animate.rotation.keyframes, frames);
+  assert.ok(
+    req.properties.unset.some(
+      (path) => path.join(".") === "animate.rotation.from",
+    ),
+  );
+  assert.ok(
+    req.properties.unset.some(
+      (path) => path.join(".") === "animate.rotation.to",
+    ),
+  );
+  assert.equal(req.properties.fields.animate.rotation.from, undefined);
+  await p.propertyAction(true);
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 1);
+});
+test("keyframe tracks expose no misleading Start/End canvas handles", async () => {
+  const m = endpointModel();
+  for (const endpoint of ["from", "to"])
+    m.object_tree[0].children[0].track_endpoints.left[endpoint] = {
+      supported: false,
+      reason: "Multi-point keyframes use the animation inspector/YAML.",
+    };
+  const { p } = await panel(m, fullHandler);
+  p.poseMode = true;
+  p.el("track-property").value = "left";
+  p.el("track-endpoint").value = "to";
+  p.selectLayer("root.child");
+  assert.equal(p.el("stage").querySelector("[data-transform=move]"), null);
+  assert.match(p.el("pose-status").textContent, /Multi-point keyframes/);
+});

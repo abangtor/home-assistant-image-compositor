@@ -1,13 +1,12 @@
 """Typed SVG element controls, never CSS, scripts or arbitrary XML mutations."""
 
-import math
 from copy import deepcopy
 from xml.etree import ElementTree as ET
 
 import voluptuous as vol
 from PIL import ImageColor
 
-from .animation import TRACK
+from .animation import TRACK, sample_track
 from .numeric import number
 from .render_cache import fingerprint
 from .svg import render_svg, svg_size
@@ -54,15 +53,7 @@ def value(prop, item, animated=False):
 def sample(spec, progress):
     result = {k: value(k, v) for k, v in spec.items() if k in PROPERTIES}
     for prop, track in spec.get("animate", {}).items():
-        a, b = (value(prop, track[k], True) for k in ("from", "to"))
-        phase = 1 - abs(2 * progress - 1) if track["ping_pong"] else progress
-        if track["easing"] == "ease_in_out":
-            phase = (1 - math.cos(math.pi * phase)) / 2
-        result[prop] = (
-            tuple(round(x + (y - x) * phase) for x, y in zip(a, b, strict=True))
-            if prop in COLORS
-            else a + (b - a) * phase
-        )
+        result[prop] = sample_track(track, progress, lambda v: value(prop, v, True))
     origin = tuple(number(v, -1_000_000, 1_000_000) for v in spec["origin"])
     return result, origin
 
