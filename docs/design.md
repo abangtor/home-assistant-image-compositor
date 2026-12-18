@@ -1044,3 +1044,16 @@ claims syntactic text/defaults are active references.128 combined report rows,64
 100k-node traversal, existing source graph caps and visibility protections. Recheck
 source/settings after worker; no mutations, new template evaluation or global scan.
 UI escapes labels, exposes scope/partial/stale flags and clears on context changes.
+
+
+### Guarded asset-reference navigation (0.50)
+
+Usage reports now bind parsed scene/settings fingerprints alongside exact source
+graph byte digest. Explicit navigation refuses any unsaved draft/gesture, captures
+helper/structural epoch/report/inspection identity, then preflights sources (YAML)
+and fresh get metadata before mode transition. Raw graph digest catches comment-only
+line shifts even when parsed scene revision is unchanged. Target file must be owned
+by fetched source map with in-range line; tree ID must exist in bounded fresh tree.
+Reuse installSources/revealSource for split view rather than bypass source editor
+CAS/backups, or select/reveal fresh tree node. Close structural mode only after clean
+preflight; no writes/auto-discard/retries. Reports lacking bindings stay readonly.

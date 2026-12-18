@@ -992,5 +992,15 @@ After normal/archive asset inspection, expand **Reference details (read-only)**.
 Loaded layer ID/field matches and resolved Jinja paths are separated from syntactic
 YAML/include file/line/column mentions. Staleness, dynamic path counts and scan
 limits are visible. Other helpers and unsaved drafts are not scanned; zero matches
-is not proof of non-use. No automatic reference edit or navigation is performed.
+is not proof of non-use. No automatic reference edit/navigation is performed. Explicit Select layer/Open YAML location links are available in0.50.
 [Coverage and limits](asset-management.md#detailed-reference-reports-049).
+
+
+### Asset-reference navigation (0.50)
+
+Reference reports offer **Select layer** and **Open YAML location**. Save or
+explicitly discard all drafts first; navigation never discards them for you.
+Fresh scene/source/settings hashes and target existence are checked before leaving
+object mode. YAML links open the normal split view at the scalar line; layer links
+select/reveal the current tree ID. No automatic reference changes or saves.
+[Limits and stale-response behavior](asset-management.md#navigate-references-050).

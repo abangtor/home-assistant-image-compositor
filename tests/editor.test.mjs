@@ -3324,3 +3324,140 @@ test("malformed asset usage refuses inspection without mutating drafts", async (
   );
   assert.equal(p.el("asset-usage-report").hidden, true);
 });
+
+function navigationUsage(revision = "one") {
+  return {
+    ...usageFixture(),
+    layers: [{ id: "dynamic", field: "source", kind: "resolved" }],
+    locations: [{ filename: "layers.yaml", line: 2, column: 3 }],
+    source_revision: "raw-one",
+    settings_revision: "settings-one",
+    scene_revision: revision,
+  };
+}
+function navigationHandler(m, d) {
+  if (m.action === "get") {
+    const copy = structuredClone(d);
+    copy.object_tree ||= copy.layers.map((n) => ({
+      ...n,
+      children: [],
+      kind: "shape",
+    }));
+    return copy;
+  }
+  if (m.action === "sources") return sourceHandler(m, d);
+  if (m.action === "inspect_asset")
+    return { ...managementHandler(m, d), usage: navigationUsage(d.revision) };
+  return managementHandler(m, d);
+}
+async function navigationPanel(handler = navigationHandler) {
+  const result = await managementPanel(handler);
+  await result.p.manageAsset("inspect_asset");
+  return result;
+}
+test("asset reference navigation opens exact fresh include line without saves", async () => {
+  const { p, calls } = await navigationPanel();
+  let line;
+  p.el("source-text").revealLine = async (n) => {
+    line = n;
+    return true;
+  };
+  const usage = p.assetUsage;
+  await p.navigateAssetReference(usage, usage.locations[0], "source");
+  assert.equal(p.structureMode, false);
+  assert.equal(p.yamlMode, true);
+  assert.equal(p.sourceFile, "layers.yaml");
+  assert.equal(line, 2);
+  assert.equal(p.sourceDirty, false);
+  assert.match(p.el("source-location-note").textContent, /scalar mention/);
+  assert.equal(
+    calls.filter((c) =>
+      ["save_source", "save_structure", "save_properties"].includes(c.action),
+    ).length,
+    0,
+  );
+});
+test("asset reference navigation selects and reveals fresh layer", async () => {
+  const { p } = await navigationPanel();
+  const usage = p.assetUsage;
+  p.el("search").value = "no match";
+  await p.navigateAssetReference(usage, usage.layers[0], "layer");
+  assert.equal(p.structureMode, false);
+  assert.equal(p.yamlMode, false);
+  assert.equal(p.selected, "dynamic");
+  assert.equal(p.el("search").value, "");
+});
+test("asset navigation retains drafts and refuses before requesting sources", async () => {
+  const { p, calls } = await navigationPanel();
+  const usage = p.assetUsage;
+  p.structureInputDirty = true;
+  p.el("structure-layer").value = "keep this draft";
+  await p.navigateAssetReference(usage, usage.locations[0], "source");
+  assert.equal(p.structureMode, true);
+  assert.equal(p.el("structure-layer").value, "keep this draft");
+  assert.equal(calls.filter((c) => c.action === "sources").length, 0);
+  assert.match(p.el("asset-manage-status").textContent, /Edits retained/);
+});
+for (const key of ["source_revision", "settings_revision"])
+  test(`asset navigation rejects changed ${key} without leaving report`, async () => {
+    const { p } = await navigationPanel((m, d) =>
+      m.action === "sources"
+        ? { ...sourceHandler(m, d), [key]: "changed" }
+        : navigationHandler(m, d),
+    );
+    const usage = p.assetUsage;
+    await p.navigateAssetReference(usage, usage.locations[0], "source");
+    assert.equal(p.structureMode, true);
+    assert.equal(p.yamlMode, false);
+    assert.equal(p.assetUsage, usage);
+    assert.match(p.el("asset-manage-status").textContent, /changed/);
+  });
+test("asset navigation rejects missing source lines and missing layers", async () => {
+  const { p } = await navigationPanel();
+  const usage = p.assetUsage;
+  usage.locations[0].line = 1000;
+  await p.navigateAssetReference(usage, usage.locations[0], "source");
+  assert.equal(p.structureMode, true);
+  assert.match(p.el("asset-manage-status").textContent, /unavailable/);
+  usage.layers[0].id = "missing";
+  await p.navigateAssetReference(usage, usage.layers[0], "layer");
+  assert.equal(p.structureMode, true);
+  assert.match(p.el("asset-manage-status").textContent, /no longer exists/);
+});
+test("asset navigation ignores source response after picker close", async () => {
+  let resolve;
+  const { p } = await navigationPanel((m, d) =>
+    m.action === "sources"
+      ? new Promise((r) => (resolve = r))
+      : navigationHandler(m, d),
+  );
+  const usage = p.assetUsage;
+  const waiting = p.navigateAssetReference(usage, usage.locations[0], "source");
+  await tick();
+  p.closeAssets();
+  resolve(sourceHandler({ action: "sources" }));
+  await waiting;
+  assert.equal(p.sourceData, null);
+  assert.equal(p.yamlMode, false);
+  assert.equal(p.structureMode, true);
+});
+
+test("asset navigation rejects changed fresh scene and active gestures", async () => {
+  let reads = 0;
+  const { p } = await navigationPanel((m, d) =>
+    m.action === "get" && ++reads > 1
+      ? { ...navigationHandler(m, d), revision: "changed" }
+      : navigationHandler(m, d),
+  );
+  const usage = p.assetUsage;
+  p.treeDragId = "root";
+  await p.navigateAssetReference(usage, usage.layers[0], "layer");
+  assert.match(p.el("asset-manage-status").textContent, /active gesture/);
+  p.treeDragId = null;
+  await p.navigateAssetReference(usage, usage.layers[0], "layer");
+  assert.equal(p.structureMode, true);
+  assert.match(
+    p.el("asset-manage-status").textContent,
+    /Scene\/settings changed/,
+  );
+});

@@ -106,9 +106,40 @@ strings treated as active file references. No Jinja is evaluated by this scan.
 | YAML traversal | Safe compose only, no tag construction/code execution;≤100000 nodes, depth≤64, aliases visited once/file. Existing source-reader file/byte/visibility limits apply. |
 | Source exclusions / errors | Secrets, hidden/non-YAML source files remain protected. Incomplete/unreadable graphs produce partial-result warnings, not an unused-file claim. |
 | Source freshness | Source/settings rechecked after report construction. Locations describe inspected text; reopen the YAML editor before editing independently changed files. |
-| UI lifecycle | Report is plain escaped text; cleared on selection/root/folder changes, close and file mutations. No edits or automatic navigation/reference rewriting. |
+| UI lifecycle | Report is plain escaped text; cleared on selection/root/folder changes, close and file mutations. No edits or automatic navigation/reference rewriting; explicit guarded links are available in0.50. |
 
 **Zero matches never proves unused.** All confirmation warnings remain in effect.
 These details are evidence for an explicit review, not an automatic safe-delete or
 reference-refactoring engine. File contents/YAML snippets are not returned in the
 report, and merely inspecting never changes source files, overrides or cached pixels.
+
+
+## Navigate references (0.50)
+
+After inspecting an asset, expand **Reference details (read-only)**:
+
+- **Select layer** leaves asset/object-editing mode, fetches fresh scene metadata,
+  selects the referenced ID and reveals it in the tree (clearing the tree filter
+  and expanding ancestors). This selects the current object; it does not apply an
+  old resolved pose or guess a component's source definition.
+- **Open YAML location** opens the existing preview-left/YAML-right split view,
+  selects the file and highlights the inspected scalar's line. The displayed column
+  remains informational; no text is edited or replaced. Shared includes/components
+  may affect multiple instances when you later choose to edit/save them.
+
+| Guard / default | Behavior |
+| --- | --- |
+| Unsaved drafts | Navigation refuses while structural, guided-form, property, numeric-position or YAML drafts exist. Save or explicitly discard through existing controls first. No automatic discard or hidden save. |
+| Active gesture | Finish/cancel before navigating. Pending requests disable navigation buttons. |
+| Source line freshness | Fresh `sources` response must match report's exact source-graph hash and settings hash; filename must be present and line in range. Comment-only changes invalidate source coordinates too. |
+| Layer freshness | Fresh scene revision must match inspected context and referenced ID must still exist. Missing/stale objects are refused without leaving the report. |
+| Transition | Mode changes happen only after read-only preflight succeeds. API errors, stale/missing targets and late responses after close/helper switch retain the existing mode/drafts. |
+| Compatibility | Reports lacking navigation metadata remain readable, with disabled links; update/restart HA and refresh/reinspect. |
+| Saved effects | None. No reference edit, YAML save, override write, helper reload or asset move is performed. |
+
+If the native editor cannot select the line immediately, use its **Go to line**
+control. Later manual YAML edits and saves use the same backups, validation and
+source/settings conflict checks as ordinary YAML mode. Files changed independently
+after navigation can still make a later Save fail its normal freshness checks.
+These links do not expand the report's current-helper-only coverage or certify
+that a file is unused.

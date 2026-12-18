@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.49.0**.
+This reference describes **all integration-owned configuration fields in 0.50.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1130,6 +1130,19 @@ See [restore workflow and limits](asset-management.md#restore-in-the-editor-048)
 | Scope | Current helper and readable includes only; no other helpers, unsaved drafts or future Jinja values. Zero matches never means safe to delete. |
 | Rows |≤128 combined matches; truncation flag. YAML traversal≤100000 nodes/depth64; source reader protections remain. |
 | Paths / source context | Candidate path strings≤512 characters; normalize using scene-relative asset semantics. Missing original asset after trash can still be matched. No source snippets returned. |
-| Lifecycle | Source/settings checked after inspection; plain-text report clears on context changes/file mutation. Reference rewrites and navigation remain explicit. |
+| Lifecycle | Source/settings checked after inspection; plain-text report clears on context changes/file mutation. Reference rewrites remain manual; explicit guarded navigation is available in0.50. |
 
 [Detailed evidence types and coverage limits](asset-management.md#detailed-reference-reports-049).
+
+
+### Asset reference navigation (0.50)
+
+| Control / metadata | Default / behavior |
+| --- | --- |
+| Select layer | Explicit read-only action; preflight fresh scene revision/ID, leave object mode, reveal current ID in tree. |
+| Open YAML location | Explicit read-only action; preflight exact source/settings hashes and line bounds, open preview/YAML split and select file/line. Column is informational only. |
+| Draft / gesture gate | Save or explicitly discard any draft and finish gestures first. No automatic discard, save or source edits. |
+| Report context | Private `scene_revision`, `source_revision`, `settings_revision`; missing metadata disables links. Helper/epoch/report identity guards reject late responses. |
+| Stale target / failure | Existing report/mode retained until reads validate. Comment-only YAML changes invalidate line navigation. No automatic retry. |
+
+[Workflow and freshness rules](asset-management.md#navigate-references-050).

@@ -1078,6 +1078,17 @@ export class ImageCompositorEditor extends HTMLElement {
         this.el("asset-root").value !== "scene_assets";
     for (const id of ["asset-trash-inspect", "asset-restore"])
       this.el(id).disabled ||= !this.el("asset-archive").value;
+    for (const button of this.el("asset-usage-report").querySelectorAll(
+      "button",
+    ))
+      button.disabled =
+        this.pending ||
+        this.assetBusy ||
+        !this.assetOpen ||
+        !this.structureMode ||
+        this.assetUsage?.scene_revision !== this.model?.revision ||
+        typeof this.assetUsage?.settings_revision !== "string" ||
+        typeof this.assetUsage?.source_revision !== "string";
     for (const b of this.el("asset-items").querySelectorAll("button"))
       b.disabled = this.pending || this.assetBusy || !this.structureMode;
     for (const id of ["asset-upload-file", "asset-upload-name", "asset-upload"])
@@ -3191,6 +3202,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.form();
   }
   showAssetUsage(usage) {
+    this.assetUsage = usage || null;
     const panel = this.el("asset-usage-report");
     panel.hidden = true;
     this.el("asset-usage-layers").replaceChildren();
@@ -3219,20 +3231,40 @@ export class ImageCompositorEditor extends HTMLElement {
       )
     )
       throw Error("Invalid asset usage report");
-    const append = (id, text) => {
+    const append = (id, text, target, kind) => {
       const li = document.createElement("li");
       li.textContent = text;
+      const button = document.createElement("button");
+      button.textContent =
+        kind === "source" ? "Open YAML location" : "Select layer";
+      button.setAttribute(
+        "aria-label",
+        kind === "source"
+          ? `Open asset reference ${target.filename}:${target.line}`
+          : `Select asset reference ${target.id}`,
+      );
+      button.disabled =
+        this.pending ||
+        usage.scene_revision !== this.model?.revision ||
+        typeof usage.settings_revision !== "string" ||
+        typeof usage.source_revision !== "string";
+      button.onclick = () => this.navigateAssetReference(usage, target, kind);
+      li.append(button);
       this.el(id).append(li);
     };
     for (const r of usage.layers)
       append(
         "asset-usage-layers",
         `${r.id} · ${r.field} · ${r.kind === "definition" ? "loaded definition" : "published resolved path"}`,
+        r,
+        "layer",
       );
     for (const r of usage.locations)
       append(
         "asset-usage-locations",
         `${r.filename}:${r.line}${r.column ? ":" + r.column : ""} · YAML scalar mention`,
+        r,
+        "source",
       );
     this.el("asset-usage-summary").textContent =
       `${usage.layers.length} matching layer fields; ${usage.locations.length} scalar locations; ${usage.dynamic_fields} dynamic path fields in loaded definitions. ${usage.snapshot_current ? "Published snapshot was current at capture." : "Snapshot unavailable/stale: resolved matches may be from the last successful render."}`;
@@ -3241,6 +3273,140 @@ export class ImageCompositorEditor extends HTMLElement {
       usage.warnings.join(" ") +
       " Zero matches does not prove unused. References are never rewritten.";
     panel.hidden = false;
+  }
+  async navigateAssetReference(usage, target, kind) {
+    const status = this.el("asset-manage-status");
+    if (
+      this.pending ||
+      this.assetBusy ||
+      !this.structureMode ||
+      !this.assetOpen ||
+      this.poseMode ||
+      this.assetUsage !== usage ||
+      this.assetInspection?.usage !== usage
+    )
+      return;
+    if (
+      this.drag ||
+      this.transformGesture ||
+      this.treeDragId ||
+      this.paneDrag
+    ) {
+      status.textContent =
+        "Finish or cancel the active gesture before navigating. Edits retained.";
+      return;
+    }
+    if (this.unsaved()) {
+      status.textContent =
+        "Save or explicitly discard drafts before navigating. Edits retained.";
+      return;
+    }
+    if (
+      usage.scene_revision !== this.model?.revision ||
+      typeof usage.source_revision !== "string" ||
+      typeof usage.settings_revision !== "string" ||
+      !["layer", "source"].includes(kind) ||
+      !(kind === "source" ? usage.locations : usage.layers).includes(target)
+    ) {
+      status.textContent =
+        "Reference context changed; inspect again before navigating.";
+      return;
+    }
+    const entry = this.entryId,
+      epoch = this.structureEpoch;
+    const current = () =>
+      this.isConnected &&
+      this.entryId === entry &&
+      this.structureEpoch === epoch &&
+      this.structureMode &&
+      this.assetOpen &&
+      this.assetUsage === usage &&
+      this.assetInspection?.usage === usage &&
+      !this.unsaved();
+    this.pending = true;
+    this.form();
+    let switched = false;
+    try {
+      let data;
+      if (kind === "source") {
+        data = await this.ws("sources", { entry_id: entry });
+        if (!current()) return;
+        if (
+          data.source_revision !== usage.source_revision ||
+          data.settings_revision !== usage.settings_revision
+        )
+          throw Error("YAML/settings changed; inspect again");
+        if (
+          !data.files ||
+          !Object.hasOwn(data.files, target.filename) ||
+          typeof data.files[target.filename] !== "string" ||
+          !Number.isInteger(target.line) ||
+          target.line < 1 ||
+          target.line > data.files[target.filename].split(/\r\n|\r|\n/).length
+        )
+          throw Error("Source location unavailable; inspect again");
+      }
+      const fresh = await this.ws("get", { entry_id: entry });
+      if (!current()) return;
+      if (
+        fresh.revision !== usage.scene_revision ||
+        !Array.isArray(fresh.layers) ||
+        !Array.isArray(fresh.object_tree)
+      )
+        throw Error("Scene/settings changed; inspect again");
+      if (kind === "layer") {
+        const queue = [...fresh.object_tree];
+        let found = false,
+          count = 0;
+        while (queue.length) {
+          const node = queue.pop();
+          if (
+            ++count > 128 ||
+            typeof node?.id !== "string" ||
+            (node.children && !Array.isArray(node.children))
+          )
+            throw Error("Invalid object tree");
+          if (node.id === target.id) found = true;
+          queue.push(...(node.children || []));
+        }
+        if (!found)
+          throw Error("Referenced layer no longer exists; inspect again");
+      }
+      // No drafts exist: leave structural mode only after both fresh reads validate.
+      this.closeStructure(true);
+      this.model = fresh;
+      this.draw();
+      switched = true;
+      if (kind === "source") {
+        this.installSources(data);
+        this.sourceTargets = [{ ...target, label: "Asset scalar mention" }];
+        this.el("source-location").replaceChildren();
+        const option = document.createElement("option");
+        option.value = "0";
+        option.textContent = `${target.filename}:${target.line} · asset scalar mention`;
+        this.el("source-location").append(option);
+        this.el("source-targets").hidden = false;
+        this.el("source-location-note").textContent =
+          "Inspected YAML scalar mention, not proof of active use. Includes/components can be shared. No edits applied.";
+        this.pending = false;
+        this.form();
+        await this.revealSource();
+      } else {
+        this.pending = false;
+        this.selectLayer(target.id);
+        this.revealSelected();
+        this.status(
+          `Selected ${target.id} from asset references. No edits applied.`,
+        );
+      }
+    } catch (error) {
+      const message = `Navigation refused: ${error.message || error}. No edits applied; drafts retained.`;
+      if (switched) this.status(message);
+      else status.textContent = message;
+    } finally {
+      this.pending = false;
+      this.form();
+    }
   }
   async listTrash() {
     if (this.built) this.showAssetUsage(null);
@@ -4461,6 +4627,32 @@ export class ImageCompositorEditor extends HTMLElement {
         "Saved output · edits are not saved automatically.";
     this.fit();
   }
+  installSources(data) {
+    this.sourceData = data;
+    this.sourceTargets = [];
+    this.el("source-targets").hidden = true;
+    this.sourceEditorEpoch = (this.sourceEditorEpoch || 0) + 1;
+    this.sourceDirty = false;
+    this.el("source-files").replaceChildren();
+    for (const name of Object.keys(data.files)) {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      this.el("source-files").append(option);
+    }
+    this.sourceFile = Object.hasOwn(data.files, this.sourceFile || "")
+      ? this.sourceFile
+      : Object.keys(data.files)[0];
+    this.el("source-files").value = this.sourceFile;
+    this.el("source-text").value = data.files[this.sourceFile];
+    this.cancelSourcePreview(true);
+    this.setYamlMode(true);
+    this.el("preview-status").textContent =
+      "Saved output · edit YAML to preview changes, or choose Preview YAML.";
+    this.el("source-status").textContent = data.error
+      ? `Current scene error (repair YAML here): ${data.error}`
+      : "Loaded exact source text. Validate checks the full scene; Save YAML keeps a backup.";
+  }
   async openSources() {
     if (this.poseMode) {
       this.status("Exit frozen frame before switching editor modes.");
@@ -4483,30 +4675,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.form();
     try {
       const data = await this.ws("sources", { entry_id: this.entryId });
-      this.sourceData = data;
-      this.sourceTargets = [];
-      this.el("source-targets").hidden = true;
-      this.sourceEditorEpoch = (this.sourceEditorEpoch || 0) + 1;
-      this.sourceDirty = false;
-      this.el("source-files").replaceChildren();
-      for (const name of Object.keys(data.files)) {
-        const option = document.createElement("option");
-        option.value = name;
-        option.textContent = name;
-        this.el("source-files").append(option);
-      }
-      this.sourceFile = Object.hasOwn(data.files, this.sourceFile || "")
-        ? this.sourceFile
-        : Object.keys(data.files)[0];
-      this.el("source-files").value = this.sourceFile;
-      this.el("source-text").value = data.files[this.sourceFile];
-      this.cancelSourcePreview(true);
-      this.setYamlMode(true);
-      this.el("preview-status").textContent =
-        "Saved output · edit YAML to preview changes, or choose Preview YAML.";
-      this.el("source-status").textContent = data.error
-        ? `Current scene error (repair YAML here): ${data.error}`
-        : "Loaded exact source text. Validate checks the full scene; Save YAML keeps a backup.";
+      this.installSources(data);
     } catch (e) {
       this.status(e.message || String(e));
     } finally {

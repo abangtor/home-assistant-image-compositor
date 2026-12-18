@@ -172,3 +172,33 @@ async def test_source_change_during_usage_inspection_rejects_report(hass, tmp_pa
     assert (tmp_path / "assets/a.png").read_bytes() == b"asset"
     assert dict(e.options) == before
     assert not e.runtime_data._editor_asset_manage_busy
+
+
+async def test_navigation_context_binds_settings_and_exact_yaml_bytes(hass, tmp_path):
+    from custom_components.image_compositor.editor import handle_editor
+    from tests.test_editor import entry, get
+
+    e = await entry(hass, tmp_path)
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/a.png").write_bytes(b"asset")
+    model = await get(hass, e)
+    result = await handle_editor(
+        hass,
+        {
+            "action": "inspect_asset",
+            "entry_id": e.entry_id,
+            "asset_root": "scene_assets",
+            "asset_name": "a.png",
+            "expected_revision": model["revision"],
+        },
+    )
+    report = result["usage"]
+    sources = await handle_editor(hass, {"action": "sources", "entry_id": e.entry_id})
+    assert report["scene_revision"] == model["revision"]
+    assert report["settings_revision"] == sources["settings_revision"]
+    assert report["source_revision"] == sources["source_revision"]
+    path = tmp_path / "layers.yaml"
+    path.write_text("# A new line invalidates old coordinates\n" + path.read_text())
+    fresh = await handle_editor(hass, {"action": "sources", "entry_id": e.entry_id})
+    assert fresh["source_revision"] != report["source_revision"]
+    assert (await get(hass, e))["revision"] == model["revision"]

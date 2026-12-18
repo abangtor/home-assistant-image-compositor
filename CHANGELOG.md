@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.50.0 — Guarded asset-reference navigation
+
+- Open an inspected YAML/include scalar location in split view, or select/reveal
+  its matching layer in the current tree. Explicit navigation only; no edits.
+- Bind exact source/settings/scene revisions, refuse stale or missing targets and
+  protect all unsaved drafts/gestures. Comment-only line shifts invalidate links.
+- Reuse existing source editor validation/backups and preserve reference warnings.
+
 ## 0.49.0 — Detailed read-only asset references
 
 - Inspect matching loaded layer fields, resolved Jinja paths and YAML/include scalar

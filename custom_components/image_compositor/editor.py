@@ -186,6 +186,10 @@ async def handle_editor(hass, msg):
                         raise HomeAssistantError(
                             "Scene/settings changed during inspection; inspect again"
                         )
+                    report["scene_revision"] = revision(entry, c)
+                    report["settings_revision"] = fingerprint(
+                        (entry.data, entry.options)
+                    ).hex()
                     result["usage"] = report
                     return result
                 if msg["action"] == "rename_asset" and not msg.get("asset_target"):
@@ -1559,7 +1563,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.49.0",
+            module_url="/image_compositor/editor.js?v=0.50.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
