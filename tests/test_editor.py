@@ -2031,7 +2031,9 @@ async def test_nested_canvas_guards_unsafe_ancestor_mapping(
         {"shape_style": {"width": 10, "height": 4, "fill": "{{ 'red' }}"}},
     ],
 )
-async def test_nested_dynamic_content_uses_inspector_not_canvas(hass, tmp_path, fields):
+async def test_nested_dynamic_content_uses_snapshot_controls_except_tracks(
+    hass, tmp_path, fields
+):
     e = await nested_canvas_entry(hass, tmp_path)
     await property_action(
         hass,
@@ -2045,7 +2047,12 @@ async def test_nested_dynamic_content_uses_inspector_not_canvas(hass, tmp_path, 
     assert data["layers"][-1]["transform_editable"]  # Group bounds are fixed.
     child = child_metadata(data)
     assert child["properties_editable"] and not child["transform_editable"]
-    assert "Templated content or animated geometry" in child["canvas_reason"]
+    if "animate" in fields:
+        assert not child["snapshot_transform_editable"]
+        assert "Animated object geometry" in child["canvas_reason"]
+    else:
+        assert child["snapshot_transform_editable"]
+        assert "Snapshot-bound" in child["canvas_reason"]
 
 
 async def test_nested_canvas_disabled_when_grid_stale_or_state_unavailable(
@@ -2637,3 +2644,86 @@ async def test_canvas_guard_rejects_mid_preview_changes(hass, tmp_path, during):
         with pytest.raises(HomeAssistantError, match="Canvas"):
             await canvas_action(hass, e, data, "save_properties")
     assert dict(e.options) == options and e.runtime_data.data is frame
+
+
+async def test_own_template_content_and_geometry_have_snapshot_controls(hass, tmp_path):
+    from custom_components.image_compositor.template_adjustment import adjusted_template
+
+    e = await nested_canvas_entry(hass, tmp_path)
+    hass.states.async_set("sensor.own_x", "20")
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {
+            "fields": {
+                "shape_style": {"width": "{{ 10 }}", "height": 4},
+                "layout": {
+                    "left": "{{ states('sensor.own_x')|float }}",
+                    "width": "{{ 10 }}",
+                },
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    model = await get(hass, e)
+    child = child_metadata(model)
+    assert not child["transform_editable"] and child["snapshot_transform_editable"]
+    assert child["template_controls"]["left"]["supported"]
+    before = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    control = child["template_controls"]["left"]
+    wrapped = adjusted_template(control, pixels=2, percent=5)
+    e.runtime_data._editor_preview_at = 0
+    await handle_editor(
+        hass,
+        {
+            "action": "save_properties",
+            "entry_id": e.entry_id,
+            "expected_revision": model["revision"],
+            "expected_state_revision": model["state_revision"],
+            "expected_geometry_revision": model["geometry_revision"],
+            "canvas_edit": True,
+            "layer_id": "child",
+            "properties": {"left": wrapped},
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert child_metadata(await get(hass, e))["geometry"]["anchor_left"] == 22
+    hass.states.async_set("sensor.own_x", "24")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert child_metadata(await get(hass, e))["geometry"]["anchor_left"] == 26
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == before
+
+
+async def test_root_own_template_positions_receive_resolved_anchors(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    data = await get(hass, e)
+    node = next(n for n in data["layers"] if n["id"] == "template")
+    assert node["snapshot_transform_editable"] and not node["transform_editable"]
+    assert node["geometry"]["anchor_left"] == 20
+    assert node["template_controls"]["left"]["supported"]
+
+
+async def test_unsupported_statement_template_blocks_only_affected_control(
+    hass, tmp_path
+):
+    e = await nested_canvas_entry(hass, tmp_path)
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {
+            "fields": {
+                "rotation": "{% if true %}45{% endif %}",
+                "shape_style": {"width": 10, "height": 4},
+            }
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["snapshot_transform_editable"]
+    assert "rotate" in child["template_control_blocked"]
+    assert "move" not in child["template_control_blocked"]
+    assert not child["template_controls"]["rotation"]["supported"]

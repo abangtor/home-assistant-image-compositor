@@ -40,6 +40,7 @@ from .override_editor import inspect_overrides, remove_overrides, settings_revis
 from .pose_editor import pose_model, render_pose, timeline
 from .render_cache import fingerprint
 from .renderer import SceneRenderer
+from .resolution import coordinate
 from .scene import scene_path, walk_layers
 from .scene_export import prepare_export
 from .source_editor import (
@@ -56,6 +57,7 @@ from .structure_editor import (
     operations,
     stored_operations,
 )
+from .template_adjustment import template_control
 
 PANEL = "image-compositor-editor"
 
@@ -454,6 +456,62 @@ def static_canvas_content(layer):
     )
 
 
+def geometry_tracks(layer):
+    return any(
+        key in layer.get("animate", {}) for key in ("left", "top", "width", "rotation")
+    )
+
+
+def template_graphics_metadata(layer, resolved, space, budget=None):
+    """Describe only validated expression adjustments; never parse Jinja in JS."""
+    controls, blocked = {}, {}
+    for key in ("left", "top", "width", "rotation"):
+        raw = (
+            layer.get("rotation", 0)
+            if key == "rotation"
+            else layer["layout"].get(key, "auto")
+        )
+        if not isinstance(raw, str) or not is_template_string(raw):
+            continue
+        value = (
+            resolved.get("rotation", 0)
+            if key == "rotation"
+            else resolved["layout"].get(key, "auto")
+        )
+        controls[key] = template_control(
+            raw, value, key, space["height"] if key == "top" else space["width"]
+        )
+        if not controls[key]["supported"]:
+            blocked[
+                "move"
+                if key in ("left", "top")
+                else "resize"
+                if key == "width"
+                else "rotate"
+            ] = controls[key]["reason"]
+    size = len(json.dumps(controls, ensure_ascii=False).encode())
+    budget = [256 * 1024] if budget is None else budget
+    if size > min(16384, budget[0]):
+        controls = {
+            key: {
+                "supported": False,
+                "reason": "Template controls exceed metadata budget; use inspector.",
+            }
+            for key in controls
+        }
+        blocked = {
+            "move"
+            if key in ("left", "top")
+            else "resize"
+            if key == "width"
+            else "rotate": value["reason"]
+            for key, value in controls.items()
+        }
+    else:
+        budget[0] -= size
+    return {"template_controls": controls, "template_control_blocked": blocked}
+
+
 def geometry_revision(entry, c):
     return fingerprint(
         (
@@ -465,9 +523,10 @@ def geometry_revision(entry, c):
     ).hex()
 
 
-def nested_canvas_metadata(c, metadata, ready):
+def nested_canvas_metadata(c, metadata, ready, template_budget=None):
     """Attach local-space gestures only when every ancestor mapping is stable."""
     effective = getattr(c, "editor_effective", None) or c.scene
+    template_budget = [256 * 1024] if template_budget is None else template_budget
 
     def walk(nodes, ancestors=()):
         for layer in nodes:
@@ -496,8 +555,8 @@ def nested_canvas_metadata(c, metadata, ready):
                         "Object/ancestor hidden, clipped or numerically unstable; "
                         "use inspector."
                     )
-                elif not static_canvas_content(layer):
-                    reason = "Templated content or animated geometry; use inspector."
+                elif geometry_tracks(layer):
+                    reason = "Animated object geometry; use inspector."
                 else:
                     reason = None
                 templated_parent = any(
@@ -506,14 +565,30 @@ def nested_canvas_metadata(c, metadata, ready):
                     )
                     for p in ancestors
                 )
+                templated_self = not static_canvas_content(layer)
+                if geometry:
+                    resolved = {
+                        n["id"]: n for n, _ in walk_layers(c.editor_snapshot["layers"])
+                    }.get(layer["id"])
+                    if resolved is not None:
+                        node.update(
+                            template_graphics_metadata(
+                                layer,
+                                resolved,
+                                node["coordinate_space"],
+                                template_budget,
+                            )
+                        )
                 node.update(
                     geometry=geometry,
-                    transform_editable=reason is None and not templated_parent,
-                    snapshot_transform_editable=reason is None and templated_parent,
+                    transform_editable=reason is None
+                    and not (templated_parent or templated_self),
+                    snapshot_transform_editable=reason is None
+                    and (templated_parent or templated_self),
                     canvas_reason=reason
                     or (
-                        "Snapshot-bound parent geometry; refresh if states change."
-                        if templated_parent
+                        "Snapshot-bound geometry; confirm template adjustments."
+                        if templated_parent or templated_self
                         else None
                     ),
                 )
@@ -684,22 +759,52 @@ async def handle_scene(hass, entry, c, msg):
                     else None,
                 }
             )
+        template_budget = [256 * 1024]
         for root in roots:
             root.update(metadata.get(root["id"], {}))
             geometry = c.data.layer_geometry.get(root["id"]) if ready else None
             root["geometry"] = geometry
             layer = definitions[root["id"]]
 
-            root["transform_editable"] = bool(
+            eligible = bool(
                 geometry
                 and geometry["native"]
                 and root.get("properties_editable")
-                and static_canvas_content(layer)
+                and not geometry_tracks(layer)
             )
+            root["transform_editable"] = eligible and static_canvas_content(layer)
+            root["snapshot_transform_editable"] = (
+                eligible and not static_canvas_content(layer)
+            )
+            if geometry:
+                resolved = {
+                    n["id"]: n for n, _ in walk_layers(c.editor_snapshot["layers"])
+                }.get(layer["id"])
+                if resolved is not None:
+                    root.update(
+                        template_graphics_metadata(
+                            layer, resolved, c.scene["canvas"], template_budget
+                        )
+                    )
+                    if any(key in root["template_controls"] for key in ("left", "top")):
+                        geometry = {
+                            **geometry,
+                            "anchor_left": coordinate(
+                                resolved["layout"]["left"], c.scene["canvas"]["width"]
+                            ),
+                            "anchor_top": coordinate(
+                                resolved["layout"]["top"], c.scene["canvas"]["height"]
+                            ),
+                        }
+                        root["geometry"] = geometry
             metadata[root["id"]].update(
-                geometry=geometry, transform_editable=root["transform_editable"]
+                geometry=geometry,
+                transform_editable=root["transform_editable"],
+                snapshot_transform_editable=root["snapshot_transform_editable"],
+                template_controls=root.get("template_controls", {}),
+                template_control_blocked=root.get("template_control_blocked", {}),
             )
-        nested_canvas_metadata(c, metadata, ready and not stale)
+        nested_canvas_metadata(c, metadata, ready and not stale, template_budget)
         model = {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -774,7 +879,14 @@ async def handle_pose(hass, entry, c, msg, model, fresh):
     base_revision = geometry_revision(entry, c)
     token = fingerprint((base_revision, index, result["signature"])).hex()
     effective = (getattr(c, "editor_effective", None) or c.scene)["layers"]
-    model = pose_model(model, effective, result, index, token)
+    model = pose_model(
+        model,
+        effective,
+        result,
+        index,
+        token,
+        template_metadata=template_graphics_metadata,
+    )
     c._editor_pose = {
         "frame": index,
         "token": token,

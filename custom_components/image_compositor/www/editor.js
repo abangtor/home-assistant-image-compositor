@@ -1,6 +1,109 @@
 import "./code-field.js?v=0.25.0";
 import { objectPreset, SHAPE_PRESETS } from "./object-presets.js?v=0.32.0";
 
+// Canonical wrappers keep a validated original expression live and are rebased,
+// not recursively wrapped, by later gestures. Header alone is never authority.
+export function adjustedTemplate(
+  control,
+  { pixels = 0, percent = 0, factor = 1 } = {},
+) {
+  if (!control?.supported) throw Error("Unsupported template adjustment");
+  const before = control.adjustment;
+  const values = {
+    pixels: before.pixels + pixels,
+    percent: before.percent + percent,
+    factor: before.factor * factor,
+  };
+  if (
+    !Object.values(values).every(Number.isFinite) ||
+    Math.abs(values.pixels) > 1e6 ||
+    Math.abs(values.percent) > 1e6 ||
+    values.factor < 1e-12 ||
+    values.factor > 1e12
+  )
+    throw Error("Template adjustment exceeds finite limits");
+  const data = {
+    source: control.source,
+    kind: control.kind,
+    pixels: String(values.pixels),
+    percent: String(values.percent),
+    factor: String(values.factor),
+  };
+  return buildTemplate(control, data);
+}
+function buildTemplate(control, data) {
+  const sourceBytes = new TextEncoder().encode(data.source);
+  if (sourceBytes.length > 4096)
+    throw Error("Template source exceeds4096 bytes");
+  const name = "__ic_graphical_value",
+    expr = control.expression;
+  const value = control.suffix ? `((${expr}) ~ '%')` : `(${expr})`;
+  const text = `(${name} | string | trim)`,
+    numeric = `((${name} | string) | float)`,
+    percentage = `(${text}[:-1] | float)`;
+  let body;
+  if (data.kind === "width")
+    body = `'auto' if ${text} == 'auto' else (((${percentage} * ${data.factor}) | string) ~ '%') if ${text}.endswith('%') else (${numeric} * ${data.factor})`;
+  else if (data.kind === "rotation") body = `${numeric} + ${data.pixels}`;
+  else
+    body = `(((${percentage} + ${data.percent}) | string) ~ '%') if ${text}.endswith('%') else (${numeric} + ${data.pixels})`;
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const encoded = btoa(
+    Array.from(bytes, (b) => String.fromCharCode(b)).join(""),
+  );
+  const result = `{# ic-adjust:${encoded} #}{% set ${name} = ${value} %}{{ ${body} }}`;
+  if (new TextEncoder().encode(result).length > 16384)
+    throw Error("Template adjustment exceeds16384 bytes");
+  return result;
+}
+export function currentTemplateControl(control, source) {
+  if (!control?.supported)
+    throw Error(control?.reason || "Template control unavailable");
+  if (source === control.source)
+    return {
+      ...control,
+      adjustment: { pixels: 0, percent: 0, factor: 1 },
+      resolved_pixels: control.resolved_pixels / control.adjustment.factor,
+    };
+  if (
+    typeof source !== "string" ||
+    !source.startsWith("{# ic-adjust:") ||
+    source.length > 16384
+  )
+    throw Error("Template changed; Preview/Save then refresh before dragging");
+  const end = source.indexOf(" #}");
+  const bytes = Uint8Array.from(atob(source.slice(13, end)), (c) =>
+    c.charCodeAt(0),
+  );
+  const data = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+  );
+  if (
+    data.source !== control.source ||
+    data.kind !== control.kind ||
+    Object.keys(data).join(",") !== "source,kind,pixels,percent,factor"
+  )
+    throw Error("Template adjustment metadata mismatch");
+  const values = {};
+  for (const key of ["pixels", "percent", "factor"]) {
+    if (
+      typeof data[key] !== "string" ||
+      data[key].length > 40 ||
+      !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/.test(data[key])
+    )
+      throw Error("Malformed template adjustment");
+    values[key] = Number(data[key]);
+  }
+  const next = { ...control, adjustment: values };
+  // Validate finite limits, then reconstruct from exact header number strings.
+  adjustedTemplate(next);
+  if (buildTemplate(control, data) !== source)
+    throw Error("Template adjustment body mismatch");
+  next.resolved_pixels =
+    control.resolved_pixels * (values.factor / control.adjustment.factor);
+  return next;
+}
+
 // JSON patch operations never walk inherited keys (IDs/variables may be __proto__).
 const mapping = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const put = (o, k, v) =>
@@ -1921,6 +2024,14 @@ export class ImageCompositorEditor extends HTMLElement {
           : !layer.properties_editable
             ? `${layer.id} · ${layer.nested ? "Child of " + layer.root_id + ". " : ""}Read-only metadata; reload changed YAML or update HA integration.`
             : `${layer.id} · ${layer.nested ? "Child of " + layer.root_id + "; local coordinates" : "Scene coordinates"} ${layer.coordinate_space?.width || this.model?.canvas.width} × ${layer.coordinate_space?.height || this.model?.canvas.height}. Jinja inherits parent variables. Position tracks take precedence over base coordinates. Save preserves YAML/includes; Reset removes only this object's overrides.`);
+    const blockedTemplates = Object.entries(
+      layer?.template_control_blocked || {},
+    )
+      .map(([kind, reason]) => `${kind}: ${reason}`)
+      .join("; ");
+    if (blockedTemplates)
+      this.el("property-context").textContent +=
+        ` Graphical controls unavailable — ${blockedTemplates}`;
   }
   readPropertyPatch() {
     const text = this.el("property-patch").value;
@@ -2230,6 +2341,38 @@ export class ImageCompositorEditor extends HTMLElement {
       return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= -1e-7;
     });
   }
+  canTransformControl(layer, kind) {
+    return (
+      this.canTransform(layer) &&
+      !(layer.template_control_blocked || {})[kind] &&
+      (!this.poseMode || layer.pose_controls?.includes(kind))
+    );
+  }
+  templateAdjusted(control, delta) {
+    try {
+      return adjustedTemplate(control, delta);
+    } catch (error) {
+      this.el("property-status").textContent =
+        `Not adjusted: ${error.message || error}. Previous draft retained; use inspector.`;
+      return null;
+    }
+  }
+  templateControls(layer, fields, kind) {
+    const keys =
+      kind === "move"
+        ? ["left", "top"]
+        : [kind === "resize" ? "width" : "rotation"];
+    const result = {};
+    for (const key of keys) {
+      const control = layer.template_controls?.[key];
+      if (control)
+        result[key] = currentTemplateControl(
+          control,
+          key === "rotation" ? fields.rotation : fields.layout?.[key],
+        );
+    }
+    return result;
+  }
   canTransform(layer) {
     if (this.poseMode)
       return (
@@ -2243,12 +2386,6 @@ export class ImageCompositorEditor extends HTMLElement {
         /^[0-9a-f]{64}$/.test(this.model?.geometry_revision || "") &&
         Number.isInteger(this.model?.state_revision)
       )
-    );
-  }
-  canTransformControl(layer, kind) {
-    return (
-      this.canTransform(layer) &&
-      (!this.poseMode || layer.pose_controls.includes(kind))
     );
   }
   async freezePose() {
@@ -2469,7 +2606,9 @@ export class ImageCompositorEditor extends HTMLElement {
         ? []
         : [
             ...(layer.nested ||
-            (this.poseMode && layer.pose_controls?.includes("move"))
+            (this.poseMode && layer.pose_controls?.includes("move")) ||
+            layer.template_controls?.left ||
+            layer.template_controls?.top
               ? ["move"]
               : []),
             "resize",
@@ -2553,10 +2692,30 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.canTransformControl(layer, kind) ||
       (kind === "move" &&
         !layer.nested &&
-        !(this.poseMode && layer.pose_controls?.includes("move"))) ||
+        !(this.poseMode && layer.pose_controls?.includes("move")) &&
+        !layer.template_controls?.left &&
+        !layer.template_controls?.top) ||
       (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
       e.isPrimary === false
+    )
+      return true;
+    let controls;
+    try {
+      controls = this.templateControls(
+        layer,
+        patchFields(this.propertyBaseFields, this.readPropertyPatch()),
+        kind,
+      );
+    } catch (error) {
+      this.el("property-status").textContent = String(error.message || error);
+      return true;
+    }
+    if (
+      Object.keys(controls).length &&
+      !confirm(
+        `Adjust templated ${Object.keys(controls).join(", ")} while preserving the original Jinja expression? Movement/rotation add offsets; resizing applies a factor. This creates a helper override, not a source edit. Preview/Save still required.`,
+      )
     )
       return true;
     const geometry = structuredClone(
@@ -2586,6 +2745,7 @@ export class ImageCompositorEditor extends HTMLElement {
         this.model.canvas.height / rect.height,
       );
     this.transformGesture = {
+      controls,
       previousGuard: this.propertyGeometryGuard || null,
       guard:
         typeof this.model.geometry_revision === "string"
@@ -2662,7 +2822,12 @@ export class ImageCompositorEditor extends HTMLElement {
       layer = this.selectedObject();
     let patch = JSON.parse(drag.patch);
     patch.fields ||= {};
-    if (!layer.nested && Object.hasOwn(this.model.overrides || {}, layer.id)) {
+    if (
+      !layer.nested &&
+      !layer.template_controls?.left &&
+      !layer.template_controls?.top &&
+      Object.hasOwn(this.model.overrides || {}, layer.id)
+    ) {
       const pos = this.point(layer);
       patch.left = `${pos.left}%`;
       patch.top = `${pos.top}%`;
@@ -2689,7 +2854,14 @@ export class ImageCompositorEditor extends HTMLElement {
         local = Math.max(0, Math.min(space[dimension], local));
         if (local === initial) continue;
         changed = true;
-        patch[axis] = `${(local / space[dimension]) * 100}%`;
+        const target = drag.controls[axis]
+          ? this.templateAdjusted(drag.controls[axis], {
+              pixels: local - initial,
+              percent: ((local - initial) / space[dimension]) * 100,
+            })
+          : `${(local / space[dimension]) * 100}%`;
+        if (target === null) return;
+        patch[axis] = target;
         const shifted = this.sceneDelta(
           geo,
           axis === "left" ? (local - initial) * scale : 0,
@@ -2753,7 +2925,17 @@ export class ImageCompositorEditor extends HTMLElement {
         geo.left = drag.center.x - offset.x;
         geo.top = drag.center.y - offset.y;
       }
-      setField(patch.fields, ["layout", "width"], width);
+      if (drag.controls.width && Math.abs(width - oldWidth) < 1e-9) {
+        this.restoreTemplateNoop(drag);
+        return;
+      }
+      const target = drag.controls.width
+        ? this.templateAdjusted(drag.controls.width, {
+            factor: width / drag.controls.width.resolved_pixels,
+          })
+        : width;
+      if (target === null) return;
+      setField(patch.fields, ["layout", "width"], target);
     } else {
       const now = this.parentDelta(
           geo,
@@ -2773,12 +2955,33 @@ export class ImageCompositorEditor extends HTMLElement {
           Math.PI;
       if (e.shiftKey) angle = Math.round(angle / 15) * 15;
       geo.rotation = ((angle % 360) + 360) % 360;
-      patch.fields.rotation = geo.rotation;
+      if (
+        drag.controls.rotation &&
+        Math.abs(geo.rotation - drag.geometry.rotation) < 1e-9
+      ) {
+        this.restoreTemplateNoop(drag);
+        return;
+      }
+      const target = drag.controls.rotation
+        ? this.templateAdjusted(drag.controls.rotation, {
+            pixels: geo.rotation - drag.geometry.rotation,
+          })
+        : geo.rotation;
+      if (target === null) return;
+      patch.fields.rotation = target;
     }
     this.propertyGeometryGuard = drag.guard;
     this.canvasDraftGeometry = { id: drag.id, geometry: geo };
     this.el("property-patch").value = JSON.stringify(patch, null, 2);
     this.propertyEdited("property-patch");
+  }
+  restoreTemplateNoop(drag) {
+    this.el("property-patch").value = drag.patch;
+    this.propertyDirty = drag.dirty;
+    this.propertyGeometryGuard = drag.previousGuard;
+    this.canvasDraftGeometry = drag.draft;
+    this.syncPropertyControls();
+    this.form();
   }
   endTransform(e) {
     if (this.transformGesture?.pointer !== e.pointerId) return;

@@ -14,7 +14,8 @@ for (const k of [
 ])
   globalThis[k] = k === "window" ? window : window[k];
 globalThis.confirm = () => true;
-await import("../custom_components/image_compositor/www/editor.js");
+const { adjustedTemplate, currentTemplateControl } =
+  await import("../custom_components/image_compositor/www/editor.js");
 const model = () => ({
   entry_id: "a",
   title: "Test <img>",
@@ -2592,6 +2593,196 @@ test("snapshot-only handles require fresh metadata and cancel restores previous 
   assert.ok(p.propertyGeometryGuard);
   p.cancelTransform();
   assert.equal(p.propertyGeometryGuard, null);
+});
+
+function ownControl(
+  kind = "left",
+  source = "{{ 20 }}",
+  expression = " 20 ",
+  value = 20,
+) {
+  return {
+    supported: true,
+    source,
+    expression,
+    suffix: false,
+    kind,
+    adjustment: { pixels: 0, percent: 0, factor: 1 },
+    resolved_pixels: value,
+  };
+}
+
+test("own templated positions require consent and remain responsive canonical wrappers", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0],
+    control = ownControl();
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  n.template_controls = { left: control };
+  n.template_control_blocked = {};
+  n.fields.layout.left = n.source_fields.layout.left = control.source;
+  m.geometry_revision = "a".repeat(64);
+  const { p, calls } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  globalThis.confirm = () => false;
+  gesture(p, "move", 40, 26);
+  assert.equal(p.transformGesture, undefined);
+  assert.equal(p.propertyDirty, false);
+  globalThis.confirm = () => true;
+  gesture(p, "move", 40, 26);
+  p.transformMove({ pointerId: 8, clientX: 50, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  const first = p.readPropertyPatch().left;
+  assert.ok(first.startsWith("{# ic-adjust:"));
+  assert.equal(currentTemplateControl(control, first).adjustment.pixels, 5);
+  gesture(p, "move", 50, 26);
+  p.transformMove({ pointerId: 8, clientX: 60, clientY: 26 });
+  p.endTransform({ pointerId: 8 });
+  const second = p.readPropertyPatch().left;
+  assert.equal(currentTemplateControl(control, second).adjustment.pixels, 10);
+  assert.equal((second.match(/ic-adjust:/g) || []).length, 1);
+  await p.propertyAction(true);
+  assert.equal(
+    calls.find((c) => c.action === "save_properties").properties.left,
+    second,
+  );
+});
+
+test("own template resize calibrates raw pixels and no-op/cancel preserves expression", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0],
+    control = ownControl("width", "{{ 10.3 }}", " 10.3 ", 10.3);
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  n.template_controls = { width: control };
+  n.template_control_blocked = {};
+  n.fields.layout.width = n.source_fields.layout.width = control.source;
+  m.geometry_revision = "b".repeat(64);
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "resize", 60, 34);
+  p.transformMove({ pointerId: 8, clientX: 60, clientY: 34 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.el("property-patch").value, "{}");
+  gesture(p, "resize", 60, 34);
+  p.transformMove({ pointerId: 8, clientX: 70, clientY: 38 });
+  const wrapper = p.readPropertyPatch().fields.layout.width;
+  assert.ok(
+    Math.abs(
+      currentTemplateControl(control, wrapper).adjustment.factor - 20 / 10.3,
+    ) < 1e-10,
+  );
+  p.cancelTransform();
+  assert.equal(p.el("property-patch").value, "{}");
+});
+
+test("unsupported own template only disables affected control", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0];
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  n.template_controls = {
+    rotation: {
+      supported: false,
+      reason: "Statement blocks require inspector editing",
+    },
+  };
+  n.template_control_blocked = {
+    rotate: "Statement blocks require inspector editing",
+  };
+  m.geometry_revision = "c".repeat(64);
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  assert.ok(p.el("stage").querySelector("[data-transform=resize]"));
+  assert.equal(p.el("stage").querySelector("[data-transform=rotate]"), null);
+  assert.match(p.el("property-context").textContent, /Statement blocks/);
+});
+
+test("canonical adjustment rejects body edits and rebases without growth", () => {
+  const c = ownControl(
+    "left",
+    "{{ '25%' if '房间' else 0 }}",
+    " '25%' if '房间' else 0 ",
+    25,
+  );
+  let wrapper = adjustedTemplate(c, { pixels: 2, percent: 5 });
+  const next = currentTemplateControl(c, wrapper);
+  wrapper = adjustedTemplate(next, { pixels: 3, percent: 5 });
+  assert.equal(currentTemplateControl(c, wrapper).adjustment.pixels, 5);
+  assert.equal((wrapper.match(/ic-adjust:/g) || []).length, 1);
+  assert.throws(() => currentTemplateControl(c, wrapper + " "), /mismatch/);
+});
+
+test("own template JS canonical wrappers match shared HA-rendered fixtures", async () => {
+  const cases = JSON.parse(
+    await readFile(
+      new URL("./fixtures/own-template-adjustments.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const c of cases) {
+    assert.equal(adjustedTemplate(c.control, c.adjustment), c.wrapper, c.name);
+    assert.equal(
+      currentTemplateControl(c.control, c.wrapper).source,
+      c.control.source,
+    );
+    assert.equal(
+      currentTemplateControl(c.control, c.server_wrapper).source,
+      c.control.source,
+    );
+  }
+});
+
+test("template factor overflow retains prior draft without throwing pointer errors", async () => {
+  const m = nestedCanvasModel(),
+    n = m.object_tree[0].children[0],
+    control = ownControl("width", "{{ 1e-12 }}", " 1e-12 ", 1e-12);
+  n.transform_editable = false;
+  n.snapshot_transform_editable = true;
+  n.template_controls = { width: control };
+  n.template_control_blocked = {};
+  n.fields.layout.width = n.source_fields.layout.width = control.source;
+  m.geometry_revision = "e".repeat(64);
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  gesture(p, "resize", 60, 34);
+  assert.doesNotThrow(() =>
+    p.transformMove({ pointerId: 8, clientX: 70, clientY: 38 }),
+  );
+  assert.equal(p.propertyDirty, false);
+  assert.equal(p.el("property-patch").value, "{}");
+  assert.match(p.el("property-status").textContent, /finite limits/);
+  p.cancelTransform();
+});
+
+test("root own-position template uses guarded Move without baking inactive numeric overrides", async () => {
+  const m = canvasModel(),
+    root = m.layers[0],
+    control = ownControl();
+  root.transform_editable = false;
+  root.snapshot_transform_editable = true;
+  root.template_controls = { left: control };
+  root.template_control_blocked = {};
+  root.coordinate_space = { width: 100, height: 50 };
+  root.fields.layout.left = root.source_fields.layout.left = control.source;
+  Object.assign(root.geometry, { anchor_left: 20, anchor_top: 15 });
+  root.editable = false;
+  m.geometry_revision = "f".repeat(64);
+  m.overrides.root = { left: 99, top: 99 };
+  const { p } = await panel(m, fullHandler);
+  p.selectLayer("root");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  gesture(p, "move", 10, 10);
+  p.transformMove({ pointerId: 8, clientX: 20, clientY: 10 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(
+    currentTemplateControl(control, p.readPropertyPatch().left).adjustment
+      .pixels,
+    10,
+  );
+  assert.equal(p.readPropertyPatch().top, undefined);
 });
 
 function poseHandler(msg, data) {

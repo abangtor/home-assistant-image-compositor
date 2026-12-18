@@ -1,0 +1,125 @@
+[
+  {
+    "name": "numeric",
+    "control": {
+      "supported": true,
+      "source": "{{ 20 }}",
+      "expression": " 20 ",
+      "suffix": false,
+      "kind": "left",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 20
+    },
+    "adjustment": {
+      "pixels": 5,
+      "percent": 12.5
+    },
+    "kind": "left",
+    "size": 40,
+    "rendered": 25,
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAyMCB9fSIsImtpbmQiOiJsZWZ0IiwicGl4ZWxzIjoiNSIsInBlcmNlbnQiOiIxMi41IiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 20 ) %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 12.5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 5) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAyMCB9fSIsImtpbmQiOiJsZWZ0IiwicGl4ZWxzIjoiNSIsInBlcmNlbnQiOiIxMi41IiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 20 ) %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 12.5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 5) }}"
+  },
+  {
+    "name": "percent",
+    "control": {
+      "supported": true,
+      "source": "{{ 20 }}%",
+      "expression": " 20 ",
+      "suffix": true,
+      "kind": "left",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 8
+    },
+    "adjustment": {
+      "pixels": 5,
+      "percent": 12.5
+    },
+    "kind": "left",
+    "size": 40,
+    "rendered": "32.5%",
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAyMCB9fSUiLCJraW5kIjoibGVmdCIsInBpeGVscyI6IjUiLCJwZXJjZW50IjoiMTIuNSIsImZhY3RvciI6IjEifQ== #}{% set __ic_graphical_value = (( 20 ) ~ '%') %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 12.5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 5) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAyMCB9fSUiLCJraW5kIjoibGVmdCIsInBpeGVscyI6IjUiLCJwZXJjZW50IjoiMTIuNSIsImZhY3RvciI6IjEifQ== #}{% set __ic_graphical_value = (( 20 ) ~ '%') %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 12.5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 5) }}"
+  },
+  {
+    "name": "fractional_width",
+    "control": {
+      "supported": true,
+      "source": "{{ 10.3 }}",
+      "expression": " 10.3 ",
+      "suffix": false,
+      "kind": "width",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 10.3
+    },
+    "adjustment": {
+      "factor": 1.9417475728155338
+    },
+    "kind": "width",
+    "size": 40,
+    "rendered": 20,
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAxMC4zIH19Iiwia2luZCI6IndpZHRoIiwicGl4ZWxzIjoiMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMS45NDE3NDc1NzI4MTU1MzM4In0= #}{% set __ic_graphical_value = ( 10.3 ) %}{{ 'auto' if (__ic_graphical_value | string | trim) == 'auto' else (((((__ic_graphical_value | string | trim)[:-1] | float) * 1.9417475728155338) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) * 1.9417475728155338) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAxMC4zIH19Iiwia2luZCI6IndpZHRoIiwicGl4ZWxzIjoiMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMS45NDE3NDc1NzI4MTU1MzM4In0= #}{% set __ic_graphical_value = ( 10.3 ) %}{{ 'auto' if (__ic_graphical_value | string | trim) == 'auto' else (((((__ic_graphical_value | string | trim)[:-1] | float) * 1.9417475728155338) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) * 1.9417475728155338) }}"
+  },
+  {
+    "name": "unicode",
+    "control": {
+      "supported": true,
+      "source": "{{ '25%' if '房间' else 0 }}",
+      "expression": " '25%' if '房间' else 0 ",
+      "suffix": false,
+      "kind": "left",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 50
+    },
+    "adjustment": {
+      "pixels": 10,
+      "percent": 5
+    },
+    "kind": "left",
+    "size": 200,
+    "rendered": "30%",
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAnMjUlJyBpZiAn5oi/6Ze0JyBlbHNlIDAgfX0iLCJraW5kIjoibGVmdCIsInBpeGVscyI6IjEwIiwicGVyY2VudCI6IjUiLCJmYWN0b3IiOiIxIn0= #}{% set __ic_graphical_value = ( '25%' if '房间' else 0 ) %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 10) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAnMjUlJyBpZiAn5oi/6Ze0JyBlbHNlIDAgfX0iLCJraW5kIjoibGVmdCIsInBpeGVscyI6IjEwIiwicGVyY2VudCI6IjUiLCJmYWN0b3IiOiIxIn0= #}{% set __ic_graphical_value = ( '25%' if '房间' else 0 ) %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 10) }}"
+  },
+  {
+    "name": "rotation",
+    "control": {
+      "supported": true,
+      "source": "{{ 350 }}",
+      "expression": " 350 ",
+      "suffix": false,
+      "kind": "rotation",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 350
+    },
+    "adjustment": {
+      "pixels": 20
+    },
+    "kind": "rotation",
+    "size": 100,
+    "rendered": 370,
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAzNTAgfX0iLCJraW5kIjoicm90YXRpb24iLCJwaXhlbHMiOiIyMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 350 ) %}{{ ((__ic_graphical_value | string) | float) + 20 }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAzNTAgfX0iLCJraW5kIjoicm90YXRpb24iLCJwaXhlbHMiOiIyMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 350 ) %}{{ ((__ic_graphical_value | string) | float) + 20 }}"
+  }
+]
