@@ -3257,3 +3257,70 @@ test("trash listing rejects malformed rows, read-only root and late response aft
     /Invalid trash listing/,
   );
 });
+
+function usageFixture() {
+  return {
+    layers: [
+      { id: "<b>layer</b>", field: "source", kind: "definition" },
+      { id: "dynamic", field: "source", kind: "resolved" },
+    ],
+    locations: [{ filename: "parts/icons.yaml", line: 4, column: 7 }],
+    dynamic_fields: 1,
+    snapshot_current: false,
+    truncated: true,
+    warnings: ["Partial source graph."],
+  };
+}
+test("asset usage reports escape labels, distinguish scalar mentions and clear on edits", async () => {
+  const { p, calls } = await managementPanel((m, d) =>
+    m.action === "inspect_asset"
+      ? { ...managementHandler(m, d), usage: usageFixture() }
+      : managementHandler(m, d),
+  );
+  await p.manageAsset("inspect_asset");
+  assert.equal(p.el("asset-usage-report").hidden, false);
+  assert.match(
+    p.el("asset-usage-layers").textContent,
+    /<b>layer<\/b>.*loaded definition/,
+  );
+  assert.equal(p.el("asset-usage-layers").querySelector("b"), null);
+  assert.match(
+    p.el("asset-usage-locations").textContent,
+    /parts\/icons.yaml:4:7.*scalar mention/,
+  );
+  assert.match(
+    p.el("asset-usage-warnings").textContent,
+    /truncated.*Partial source graph/,
+  );
+  assert.match(p.el("asset-usage-summary").textContent, /stale/);
+  assert.equal(calls.filter((c) => c.action === "save_structure").length, 0);
+  p.el("asset-manage-name").dispatchEvent(new Event("input"));
+  assert.equal(p.el("asset-usage-report").hidden, true);
+  assert.equal(p.assetInspection, null);
+});
+test("malformed asset usage refuses inspection without mutating drafts", async () => {
+  const { p } = await managementPanel((m, d) =>
+    m.action === "inspect_asset"
+      ? {
+          ...managementHandler(m, d),
+          usage: {
+            ...usageFixture(),
+            layers: new Array(129).fill({
+              id: "a",
+              field: "source",
+              kind: "definition",
+            }),
+          },
+        }
+      : managementHandler(m, d),
+  );
+  p.el("preset-value").value = "keep";
+  await p.manageAsset("inspect_asset");
+  assert.equal(p.assetInspection, null);
+  assert.equal(p.el("preset-value").value, "keep");
+  assert.match(
+    p.el("asset-manage-status").textContent,
+    /Invalid asset usage report/,
+  );
+  assert.equal(p.el("asset-usage-report").hidden, true);
+});

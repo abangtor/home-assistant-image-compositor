@@ -71,3 +71,44 @@ is no automatic helper reload or draft save. Reload/verify affected helpers expl
 The64-file/32MiB trash admission limits and existing scene-asset safety boundaries
 remain unchanged. Manual HA file tools are still available for restoration or
 permanent cleanup. No extra configuration setting or scene YAML syntax is required.
+
+
+## Detailed reference reports (0.49)
+
+**Inspect asset** and **Inspect archived asset** now populate **Reference details
+(read-only)** below the status. Expand it to see:
+
+- **Loaded definition**: a matching path in the current helper's loaded effective
+  layer fields (including nested groups, saved overrides and expanded components).
+  A definition can be hidden by conditions; this is not proof it is currently drawn.
+- **Published resolved path**: a matching path in the published resolved snapshot,
+  including Jinja results. Duplicate ID/field pairs already found in definitions
+  appear only once. Stale/unavailable snapshot status is shown explicitly.
+- **YAML scalar mention**: a filename/one-based line/column in the readable scene
+  include graph whose string normalizes to the same path. Text, variables, unused
+  component defaults or mapping keys can be mentions without being active assets.
+  Asset strings inside included files are compared relative to the scene directory,
+  as the renderer does—not relative to each fragment. The YAML include directives
+  themselves still resolve relative to their including file.
+
+Path normalization distinguishes equal basenames in different folders and supports
+local aliases within the renderer's confinement rules. Trashed assets are compared
+against their original path, so missing originals can still be reported. Image,
+animated-source, picture-frame and text-font layer fields are examined, not arbitrary
+strings treated as active file references. No Jinja is evaluated by this scan.
+
+| Report boundary | Limit / behavior |
+| --- | --- |
+| Coverage | This helper's loaded definitions, published snapshot and readable YAML/include graph only. Other helpers/scenes and unsaved drafts are excluded. |
+| Matching | Candidate path strings≤512 characters; normalized local paths, not basename occurrence or equal image bytes. Existing filename hint count remains conservative and separate. |
+| Dynamic paths | Counts templated path fields in loaded definitions; this count is not a count of references to the selected asset. Future state values are unknown. |
+| Report rows | At most128 combined layer/scalar rows. Truncation clearly flagged. |
+| YAML traversal | Safe compose only, no tag construction/code execution;≤100000 nodes, depth≤64, aliases visited once/file. Existing source-reader file/byte/visibility limits apply. |
+| Source exclusions / errors | Secrets, hidden/non-YAML source files remain protected. Incomplete/unreadable graphs produce partial-result warnings, not an unused-file claim. |
+| Source freshness | Source/settings rechecked after report construction. Locations describe inspected text; reopen the YAML editor before editing independently changed files. |
+| UI lifecycle | Report is plain escaped text; cleared on selection/root/folder changes, close and file mutations. No edits or automatic navigation/reference rewriting. |
+
+**Zero matches never proves unused.** All confirmation warnings remain in effect.
+These details are evidence for an explicit review, not an automatic safe-delete or
+reference-refactoring engine. File contents/YAML snippets are not returned in the
+report, and merely inspecting never changes source files, overrides or cached pixels.

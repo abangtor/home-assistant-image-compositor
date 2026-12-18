@@ -984,3 +984,13 @@ and **Move asset to trash** controls for scene-local files. File changes are sep
 from scene saves and require confirmation. References are never rewritten; hints
 cover the current helper only. Trash is recoverable through confirmed List/Inspect/Restore controls (0.48), or manual HA file tools.
 [Workflow, limits, warnings and restoration](asset-management.md).
+
+
+### Detailed asset references (0.49)
+
+After normal/archive asset inspection, expand **Reference details (read-only)**.
+Loaded layer ID/field matches and resolved Jinja paths are separated from syntactic
+YAML/include file/line/column mentions. Staleness, dynamic path counts and scan
+limits are visible. Other helpers and unsaved drafts are not scanned; zero matches
+is not proof of non-use. No automatic reference edit or navigation is performed.
+[Coverage and limits](asset-management.md#detailed-reference-reports-049).

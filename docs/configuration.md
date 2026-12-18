@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.48.0**.
+This reference describes **all integration-owned configuration fields in 0.49.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1119,3 +1119,17 @@ See [complete limits and restoration instructions](asset-management.md).
 | Error / cleanup policy | Failed or uncertain operations never auto-retry. No permanent deletion; manual file tools remain available. |
 
 See [restore workflow and limits](asset-management.md#restore-in-the-editor-048).
+
+
+### Detailed asset reference reports (0.49)
+
+| Editor output / limit | Behavior |
+| --- | --- |
+| Reference details (read-only) | Populated by normal/archive Inspect; expand for loaded layer ID/field and YAML file/line/column matches. No saved setting. |
+| Definition / resolved / scalar | Different evidence types; raw loaded definitions can be hidden, resolved snapshot may be stale, scalar mentions can be inactive text/defaults. |
+| Scope | Current helper and readable includes only; no other helpers, unsaved drafts or future Jinja values. Zero matches never means safe to delete. |
+| Rows |≤128 combined matches; truncation flag. YAML traversal≤100000 nodes/depth64; source reader protections remain. |
+| Paths / source context | Candidate path strings≤512 characters; normalize using scene-relative asset semantics. Missing original asset after trash can still be matched. No source snippets returned. |
+| Lifecycle | Source/settings checked after inspection; plain-text report clears on context changes/file mutation. Reference rewrites and navigation remain explicit. |
+
+[Detailed evidence types and coverage limits](asset-management.md#detailed-reference-reports-049).

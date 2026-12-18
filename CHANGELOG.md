@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.49.0 — Detailed read-only asset references
+
+- Inspect matching loaded layer fields, resolved Jinja paths and YAML/include scalar
+  locations separately, with normalized paths rather than basename-only guesses.
+- Bounded current-helper reports show stale snapshots, dynamic paths, partial scans
+  and truncation. Recheck source/settings after inspection.
+- No automatic file/reference changes or unused-file guarantee; reports are escaped
+  text and preserve all rename/trash/restore warnings and confirmations.
+
 ## 0.48.0 — In-editor asset trash restoration
 
 - List private scene-local trash, inspect an archived asset and explicitly restore

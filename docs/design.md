@@ -1031,3 +1031,16 @@ same asset folder and unlinks archive only after inode/content-metadata validati
 Shared move_name preserves rename/trash safety; archive path parser supports original
 64-character stems despite UUID prefix. UI scopes inspection to helper/epoch/folder/
 archive/type; explicit confirmation; no automatic references or reloads.
+
+
+### Read-only asset usage evidence (0.49)
+
+Capture loaded raw editor_effective and published snapshot under coordinator lock;
+worker scans only known source/animated_source/frames/font fields. Normalize confined
+scene-relative or /local paths without requiring the target to exist (trash reports
+original path). Raw matches win deduplication by ID/field; unresolved templates counted
+separately. SourceReader graph plus safe yaml.compose yields scalar locations, never
+claims syntactic text/defaults are active references.128 combined report rows,64-depth/
+100k-node traversal, existing source graph caps and visibility protections. Recheck
+source/settings after worker; no mutations, new template evaluation or global scan.
+UI escapes labels, exposes scope/partial/stale flags and clears on context changes.

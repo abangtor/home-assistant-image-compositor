@@ -25,6 +25,7 @@ from .asset_manage import (
 )
 from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
+from .asset_usage import usage_report
 from .const import DOMAIN
 from .layout_editor import (
     ENABLED,
@@ -161,6 +162,31 @@ async def handle_editor(hass, msg):
                         "Other scenes/Jinja may reference this asset. "
                         "References are never rewritten."
                     )
+                    report = await hass.async_add_executor_job(
+                        usage_report,
+                        root,
+                        name,
+                        msg.get("asset_folder", ""),
+                        result["original_name"] if archived else msg["asset_name"],
+                        deepcopy(c.editor_effective),
+                        deepcopy(c.editor_snapshot),
+                        c.last_update_success
+                        and c.scene_available
+                        and c.editor_state_revision == c._state_revision,
+                    )
+                    after = await hass.async_add_executor_job(read_revision, root, name)
+                    if (
+                        entry.runtime_data is not c
+                        or c._stopped
+                        or entry.state is not ConfigEntryState.LOADED
+                        or not entry.options.get(ENABLED)
+                        or after != fresh
+                        or msg.get("expected_revision") != revision(entry, c)
+                    ):
+                        raise HomeAssistantError(
+                            "Scene/settings changed during inspection; inspect again"
+                        )
+                    result["usage"] = report
                     return result
                 if msg["action"] == "rename_asset" and not msg.get("asset_target"):
                     raise HomeAssistantError("Rename target required")
@@ -1533,7 +1559,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.48.0",
+            module_url="/image_compositor/editor.js?v=0.49.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
