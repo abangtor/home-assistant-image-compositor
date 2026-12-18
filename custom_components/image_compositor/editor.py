@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import is_template_string
 
 from .asset_browser import list_assets
+from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .const import DOMAIN
 from .layout_editor import (
@@ -963,6 +964,22 @@ async def check_geometry_snapshot(hass, entry, c, msg, base, path):
         if sampled["signature"] != pose["signature"]:
             raise HomeAssistantError(
                 "Frozen pose artwork/geometry changed; choose frame again"
+            )
+    else:
+        reduced = any(
+            value.get("native") is False for value in c.data.layer_geometry.values()
+        )
+        geometry = await hass.async_add_executor_job(
+            measure_asset_snapshot,
+            c.root,
+            entry.data["scene_file"],
+            snapshot,
+            dict(c.renderer.output_sizes) if reduced else None,
+            reduced,
+        )
+        if geometry != c.data.layer_geometry:
+            raise HomeAssistantError(
+                "Canvas asset geometry changed; render and refresh before editing"
             )
 
 
