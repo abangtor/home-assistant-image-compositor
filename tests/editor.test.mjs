@@ -2385,3 +2385,72 @@ for (const basis of [
     assert.equal(p.el("stage").querySelector("[data-transform]"), null);
     assert.ok(Number.isNaN(p.parentDelta({ parent_basis: basis }, 1, 1).x));
   });
+
+test("partially clipped child has visible-region move recovery only and guarded picking", async () => {
+  const m = nestedCanvasModel(),
+    child = m.object_tree[0].children[0];
+  child.geometry.clipped = true;
+  child.geometry.visible_polygon = [
+    [50, 26],
+    [60, 26],
+    [60, 34],
+    [50, 34],
+  ];
+  const { p, calls } = await panel(m, fullHandler);
+  p.selectLayer("root.child");
+  assert.ok(p.el("stage").querySelector("[data-transform=move]"));
+  assert.equal(p.el("stage").querySelector("[data-transform=resize]"), null);
+  assert.equal(p.el("stage").querySelector("[data-transform=rotate]"), null);
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 50,
+  });
+  p.selectLayer("root");
+  p.canvasSelect({
+    clientX: 45,
+    clientY: 30,
+    altKey: true,
+    target: p.el("stage"),
+  });
+  assert.equal(p.selected, "root");
+  p.canvasSelect({
+    clientX: 55,
+    clientY: 30,
+    altKey: true,
+    target: p.el("stage"),
+  });
+  assert.equal(p.selected, "root.child");
+  gesture(p, "move", 55, 30);
+  p.transformMove({ pointerId: 8, clientX: 65, clientY: 30 });
+  p.endTransform({ pointerId: 8 });
+  assert.equal(p.readPropertyPatch().left, "62.5%");
+  assert.equal(calls.filter((c) => c.action === "save_properties").length, 0);
+  assert.equal(p.canvasDraftGeometry.geometry.visible_polygon[0][0], 60);
+});
+
+test("malformed or empty recovery polygons never provide graphical handles", async () => {
+  for (const polygon of [
+    [],
+    [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ],
+    [
+      [1, 1],
+      [2, 2],
+      [NaN, 3],
+    ],
+  ]) {
+    const m = nestedCanvasModel();
+    Object.assign(m.object_tree[0].children[0].geometry, {
+      clipped: true,
+      visible_polygon: polygon,
+    });
+    const { p } = await panel(m, fullHandler);
+    p.selectLayer("root.child");
+    assert.equal(p.el("stage").querySelector("[data-transform]"), null);
+  }
+});

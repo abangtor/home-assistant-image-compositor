@@ -2406,3 +2406,32 @@ async def test_sheared_grandchild_save_preserves_local_definition_and_sources(
     assert deep["geometry"]["anchor_left"] == 11
     assert deep["transform_editable"]
     assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files
+
+
+async def test_partial_clip_recovery_moves_child_back_without_source_changes(
+    hass, tmp_path
+):
+    e = await nested_canvas_entry(hass, tmp_path)
+    files = {p: p.read_bytes() for p in tmp_path.glob("*.yaml")}
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"left": "0%", "fields": {"shape_style": {"width": 10, "height": 4}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["transform_editable"] and child["geometry"]["clipped"]
+    assert len(child["geometry"]["visible_polygon"]) >= 3
+    await property_action(
+        hass,
+        e,
+        "save_properties",
+        "child",
+        {"left": "50%", "fields": {"shape_style": {"width": 10, "height": 4}}},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    child = child_metadata(await get(hass, e))
+    assert child["transform_editable"] and not child["geometry"].get("clipped")
+    assert {p: p.read_bytes() for p in tmp_path.glob("*.yaml")} == files

@@ -905,3 +905,20 @@ axis. Move compares projected deltas to a 0.01 CSS-pixel uncertainty bound, scal
 by viewport/scene ratio and absolute inverse-basis row sums. This suppresses tiny
 cross-axis numerical noise before creating a property override; explicit inspector
 inputs are unaffected. Gesture snapshots retain this bound with the starting basis.
+
+
+### Partial-clip recovery (0.40)
+
+Intersect full child corners against all ancestor output polygons and immediate
+parent input canvas with bounded Sutherland–Hodgman convex clipping. Keep full
+geometry plus clipped=true/visible_polygon only for positive area>=1e-6 and3–64
+vertices. Never recurse into a clipped group. Static/native/stale/condition guards
+remain unchanged; fully empty clips provide no child geometry. No extra rasters.
+
+Frontend clipped picking uses positive-winding visible polygon, with finite/count/
+area validation. Draw the full logical raster ghost, but anchor a move-only handle
+at visible-vertex average (inside convex region). Move translates the saved visible
+polygon ghost; it does not claim recomputed clipping before save/reload. Restrict
+beginTransform to move for clipped geometry even for synthetic events. Parent basis
+inverse, pointer noise, undo/cancel and guarded property-save workflow unchanged.
+No alpha picking, clipped ancestor traversal, resizing or rotation recovery.

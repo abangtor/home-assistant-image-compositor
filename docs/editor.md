@@ -512,8 +512,8 @@ width or rotation tracks are conservatively protected. A group's fixed local can
 still has stable bounds when only descendants' content is dynamic.
 
 For children, **every ancestor group must have static geometry with stable cumulative mappings and be
-fully contained in its parent/canvas**. The child raster must also be fully
-contained. Scaled groups and multiple group levels are supported, including
+fully contained in its parent/canvas**. The child raster must be fully
+contained for resize/rotation; partial clipping allows move-only recovery below. Scaled groups and multiple group levels are supported, including
 independently rounded X/Y scales. Arbitrary static angles and sheared cumulative mappings are supported when the
 normalized mapping determinant is greater than 0.0001. Nearly parallel axes remain
 inspector-only to avoid unstable pointer inversion.
@@ -521,7 +521,7 @@ Selection boxes follow the full parent mapping (parallelograms for shear),
 not the child’s own clipped rotation. Pointer deltas, proportional resize and angular
 deltas are converted back into parent-local coordinates. Child rotation itself is
 supported; numerically unstable cumulative mappings keep descendants inspector-only. Templated or
-animated ancestor positions/width/rotation, hidden/clipped content and reduced-grid
+animated ancestor positions/width/rotation, fully hidden content, clipped ancestors and reduced-grid
 renders stay inspector-only, with a reason in the selected object's note.
 
 Moving/resizing into clipping can remove handles after the next save/refresh; use
@@ -884,3 +884,19 @@ pending. Network errors can be ambiguous: **list the folder before retrying**.
 There is no automatic retry or undo/delete endpoint. Uploaded files or a newly
 created assets directory can remain after later setup/preview/network/filesystem
 failure. Clean them up through your normal HA file tools if needed.
+
+
+## Recover partially clipped children (0.40)
+
+A static child that is partly outside its parent can now show a **Move** handle
+inside its saved visible region. Select it in the tree or use nested picking on
+its visible portion. Resize/rotate are disabled during recovery. Move back inside,
+Preview if desired, then explicitly Save properties. After refresh, a contained
+object regains normal controls. YAML/includes stay unchanged.
+
+The dashed outline shows the full logical raster, not its crop. During an unsaved
+drag, the recovery handle/visible-region ghost follows the movement; it does not
+recompute clipping against the parent until save/refresh. Fully hidden objects,
+children beneath clipped groups, dynamic/unstable ancestors and reduced-grid
+renders still require the inspector. Visibility is geometric, not alpha testing.
+Very small visible slivers may require zoom or tree/inspector selection.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.40.0 — Partially clipped child recovery
+
+- Move-only recovery handles inside the visible region of static partially clipped
+  children. Nested picking ignores their clipped-away areas.
+- Keep full raster geometry/local coordinates and bounded convex visible polygons.
+  Save a contained position to regain normal resize/rotation controls.
+- Fully hidden objects, descendants of clipped groups and dynamic/unstable mappings
+  remain inspector-only. Explicit property saves; no YAML/include changes.
+
 ## 0.39.0 — Stable sheared nested mappings
 
 - Edit contained children through static sheared ancestor mappings using the full

@@ -1003,6 +1003,47 @@ try {
     );
     assert.equal(affinePatch.left, undefined);
     assert.ok(parseFloat(affinePatch.top) > 50);
+    // Recovery uses the visible portion and offers only Move, never resize/rotate.
+    await page.evaluate(() => {
+      const p = window.panel,
+        n = window.affineNode;
+      p.canvasDraftGeometry = null;
+      p.propertyDirty = false;
+      p.el("property-patch").value = "{}";
+      n.geometry.clipped = true;
+      n.geometry.visible_polygon = [
+        [340, 150],
+        [430, 150],
+        [478, 214],
+        [388, 214],
+      ];
+      p.form();
+    });
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Resize room-icon.label", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Rotate room-icon.label", exact: true })
+        .count(),
+      0,
+    );
+    const recovery = page.getByRole("button", {
+      name: "Move room-icon.label",
+      exact: true,
+    });
+    await recovery.scrollIntoViewIfNeeded();
+    const recoveryBox = await recovery.boundingBox();
+    const rx = recoveryBox.x + recoveryBox.width / 2,
+      ry = recoveryBox.y + recoveryBox.height / 2;
+    await page.mouse.move(rx, ry);
+    await page.mouse.down();
+    await page.mouse.move(rx + 6, ry, { steps: 3 });
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.panel.propertyDirty), true);
     await page.evaluate(() => {
       const p = window.panel;
       window.affineNode.geometry = window.affineOld;

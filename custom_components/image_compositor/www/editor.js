@@ -2151,6 +2151,8 @@ export class ImageCompositorEditor extends HTMLElement {
       (n) =>
         n.geometry &&
         (() => {
+          if (n.geometry.clipped && !this.insideVisible(n.geometry, x, y))
+            return false;
           const p = this.parentDelta(
             n.geometry,
             x - n.geometry.left,
@@ -2165,6 +2167,30 @@ export class ImageCompositorEditor extends HTMLElement {
         })(),
     );
     if (hit) this.selectLayer(hit.id);
+  }
+  insideVisible(geo, x, y) {
+    const p = geo.visible_polygon;
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Array.isArray(p) ||
+      p.length < 3 ||
+      p.length > 64 ||
+      p.some(
+        (v) => !Array.isArray(v) || v.length !== 2 || !v.every(Number.isFinite),
+      )
+    )
+      return false;
+    const area =
+      p.reduce((sum, a, i) => {
+        const b = p[(i + 1) % p.length];
+        return sum + a[0] * b[1] - b[0] * a[1];
+      }, 0) / 2;
+    if (area < 1e-6) return false;
+    return p.every((a, i) => {
+      const b = p[(i + 1) % p.length];
+      return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= -1e-7;
+    });
   }
   drawTransform() {
     this.el("stage").querySelector(".selection-box")?.remove();
@@ -2187,6 +2213,11 @@ export class ImageCompositorEditor extends HTMLElement {
         ? this.canvasDraftGeometry.geometry
         : saved;
     if (!this.parentBasis(geo)) return;
+    if (
+      geo.clipped &&
+      !this.insideVisible(geo, ...(geo.visible_polygon?.[0] || []))
+    )
+      return;
     const moved = this.dirty && !layer.nested ? this.point(layer) : null;
     const box = document.createElement("div");
     box.className = "selection-box";
@@ -2199,8 +2230,9 @@ export class ImageCompositorEditor extends HTMLElement {
     box.style.cssText = `position:absolute;pointer-events:none;border:1px dashed #1976d2;left:${(geo.left / this.model.canvas.width) * 100}%;top:${(geo.top / this.model.canvas.height) * 100}%;width:${(geo.width / this.model.canvas.width) * 100}%;height:${(geo.height / this.model.canvas.height) * 100}%;z-index:2`;
     box.style.transformOrigin = "0 0";
     box.style.transform = `rotate(${geo.parent_rotation || 0}deg)`;
-    box.title =
-      "Measured unrotated raster box; rotation is clipped inside this box.";
+    box.title = geo.clipped
+      ? "Partially clipped object: full logical raster outline; the recovery move handle is based on the saved visible region. Preview/Save to refresh clipping."
+      : "Measured unrotated raster box; rotation is clipped inside this box.";
     const stageRect = this.el("stage").getBoundingClientRect();
     if (geo.parent_basis && stageRect.width && stageRect.height) {
       const [a, c, b, d] = geo.parent_basis;
@@ -2221,6 +2253,7 @@ export class ImageCompositorEditor extends HTMLElement {
       layer.nested &&
       !geo.parent_rotation &&
       !geo.parent_basis &&
+      !geo.clipped &&
       (px.width < 64 || px.height < 48) &&
       stageRect.width >= 90 &&
       stageRect.height >= 74
@@ -2251,11 +2284,9 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.dirty &&
       (!this.propertyDirty || this.canvasDraftGeometry?.id === layer.id)
     )
-      for (const kind of [
-        ...(layer.nested ? ["move"] : []),
-        "resize",
-        "rotate",
-      ]) {
+      for (const kind of geo.clipped
+        ? ["move"]
+        : [...(layer.nested ? ["move"] : []), "resize", "rotate"]) {
         const b = document.createElement("button");
         b.dataset.transform = kind;
         b.setAttribute(
@@ -2278,6 +2309,27 @@ export class ImageCompositorEditor extends HTMLElement {
           b.style.left = `${x - px.left - 13}px`;
           b.style.top = `${y - px.top - 13}px`;
           b.style.right = b.style.bottom = "auto";
+        }
+        if (geo.clipped) {
+          const poly = geo.visible_polygon;
+          const center = poly.reduce(
+            (p, v) => ({
+              x: p.x + v[0] / poly.length,
+              y: p.y + v[1] / poly.length,
+            }),
+            { x: 0, y: 0 },
+          );
+          const pos = this.parentDelta(
+            geo,
+            center.x - geo.left,
+            center.y - geo.top,
+          );
+          b.style.left = `${(pos.x / geo.width) * 100}%`;
+          b.style.top = `${(pos.y / geo.height) * 100}%`;
+          b.style.right = b.style.bottom = "auto";
+          b.style.transform = "translate(-50%,-50%)";
+          b.title =
+            "Move partially clipped object back inside. Resize/rotate return after saving a contained position. Outline shows the full logical raster, not its visible crop.";
         }
         b.onkeydown = (e) => {
           if (
@@ -2323,6 +2375,7 @@ export class ImageCompositorEditor extends HTMLElement {
       this.model.stale ||
       this.structureMode ||
       !layer?.transform_editable ||
+      (layer.geometry?.clipped && kind !== "move") ||
       (kind === "move" && !layer.nested) ||
       (this.propertyDirty && this.canvasDraftGeometry?.id !== layer.id) ||
       e.button > 0 ||
@@ -2453,6 +2506,11 @@ export class ImageCompositorEditor extends HTMLElement {
         );
         geo.left += shifted.x;
         geo.top += shifted.y;
+        if (geo.visible_polygon)
+          geo.visible_polygon = geo.visible_polygon.map(([x, y]) => [
+            x + shifted.x,
+            y + shifted.y,
+          ]);
         geo["anchor_" + axis] = local;
       }
       if (!changed) {

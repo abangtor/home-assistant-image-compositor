@@ -5,6 +5,37 @@ from math import atan2, cos, degrees, hypot, radians, sin
 from .resolution import coordinate
 
 
+def clip_polygon(points, boundary):
+    """Intersect convex polygons with positive winding; keep finite bounded edges."""
+    result = points
+    for first, last in zip(boundary, boundary[1:] + boundary[:1]):
+        if not result:
+            break
+        dx, dy = last[0] - first[0], last[1] - first[1]
+
+        def side(p):
+            return dx * (p[1] - first[1]) - dy * (p[0] - first[0])
+
+        output = []
+        previous = result[-1]
+        old = side(previous)
+        for current in result:
+            new = side(current)
+            if (new >= 0) != (old >= 0):
+                fraction = old / (old - new)
+                output.append(
+                    (
+                        previous[0] + fraction * (current[0] - previous[0]),
+                        previous[1] + fraction * (current[1] - previous[1]),
+                    )
+                )
+            if new >= 0:
+                output.append(current)
+            previous, old = current, new
+        result = output
+    return result
+
+
 def measure_canvas(layers, plan, scene_size, working_size):
     """Map contained native descendants through stable affine ancestor chains.
 
@@ -43,8 +74,27 @@ def measure_canvas(layers, plan, scene_size, working_size):
             contained = all(inside(corners, clip) for clip in clips)
             if nested and (x < 0 or y < 0 or x + w > space[0] or y + h > space[1]):
                 contained = False
+            visible = corners
             if nested and not contained:
-                continue
+                input_clip = [
+                    point(0, 0),
+                    point(space[0], 0),
+                    point(*space),
+                    point(0, space[1]),
+                ]
+                for clip in [*clips, input_clip]:
+                    visible = clip_polygon(visible, clip)
+                area = (
+                    abs(
+                        sum(
+                            p[0] * q[1] - q[0] * p[1]
+                            for p, q in zip(visible, visible[1:] + visible[:1])
+                        )
+                    )
+                    / 2
+                )
+                if len(visible) < 3 or len(visible) > 64 or area < 1e-6:
+                    continue
             geometry = {
                 "left": left,
                 "top": top,
@@ -70,6 +120,8 @@ def measure_canvas(layers, plan, scene_size, working_size):
                     geometry["parent_rotation"] = parent_angle
                 if sheared:
                     geometry["parent_basis"] = [a / sx, c / sx, b / sy, d / sy]
+                if not contained:
+                    geometry.update(clipped=True, visible_polygon=visible)
             result[node["id"]] = geometry
             if "group" in node and native and contained:
                 group = node["group"]

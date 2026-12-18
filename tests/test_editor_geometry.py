@@ -124,7 +124,7 @@ def test_group_height_rounding_keeps_independent_scale_axes(tmp_path):
 
 
 @pytest.mark.parametrize("change", ["child_clipped", "group_clipped", "off_canvas"])
-def test_unsafe_nested_measurements_are_not_offered(tmp_path, change):
+def test_nested_measurements_distinguish_partial_and_hidden(tmp_path, change):
     data = scene()
     group = data["layers"][0]
     if change == "child_clipped":
@@ -134,7 +134,17 @@ def test_unsafe_nested_measurements_are_not_offered(tmp_path, change):
     else:
         group["layout"]["left"] = 500
     geometry = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
-    assert "parent" in geometry and "unrelated-id" not in geometry
+    assert "parent" in geometry
+    if change == "child_clipped":
+        assert geometry["unrelated-id"]["clipped"]
+        assert set(geometry["unrelated-id"]["visible_polygon"]) == {
+            (10, 26),
+            (20, 26),
+            (20, 34),
+            (10, 34),
+        }
+    else:
+        assert "unrelated-id" not in geometry
 
 
 def test_child_own_rotation_does_not_disable_its_raster_box(tmp_path):
@@ -214,15 +224,16 @@ def test_quarter_turn_geometry_matches_visible_pixels(tmp_path, angle):
     assert pixel[:3] == (255, 0, 0) and pixel[3] > 230
 
 
-def test_rotated_group_excludes_children_clipped_before_or_after_rotation(tmp_path):
+def test_rotated_group_offers_partial_recovery_but_excludes_fully_hidden(tmp_path):
     data = scene()
     parent = data["layers"][0]
     parent["rotation"] = 90
     child = parent["group"]["layers"][0]
     child["layout"]["top"] = -1
     assert (
-        "unrelated-id"
-        not in SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
+        SceneRenderer(tmp_path, tmp_path)
+        .render(data)
+        .layer_geometry["unrelated-id"]["clipped"]
     )
     child["layout"]["top"] = "50%"
     child["layout"]["left"] = 3
@@ -284,7 +295,7 @@ def test_arbitrary_rotation_geometry_matches_raster_center(tmp_path, angle):
     assert pixel[:3] == (255, 0, 0) and pixel[3] > 200
 
 
-def test_rotated_clip_polygon_rejects_corner_inside_enclosing_box(tmp_path):
+def test_rotated_clip_polygon_limits_recovery_to_visible_portion(tmp_path):
     data = scene(
         {
             "width": 40,
@@ -312,7 +323,7 @@ def test_rotated_clip_polygon_rejects_corner_inside_enclosing_box(tmp_path):
     )
     data["layers"][0]["rotation"] = 45
     geo = SceneRenderer(tmp_path, tmp_path).render(data).layer_geometry
-    assert "inner" in geo and "deep" not in geo
+    assert "inner" in geo and geo["deep"]["clipped"]
 
 
 def test_nonuniform_scaling_followed_by_rotation_exposes_affine_basis(tmp_path):
