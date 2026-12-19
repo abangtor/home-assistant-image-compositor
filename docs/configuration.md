@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.54.0**.
+This reference describes **all integration-owned configuration fields in 0.55.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1192,3 +1192,13 @@ to origin `[0,0]` and empty tracks; removal requires confirmation, preserves sib
 and unsets the optional map when last target is removed. Normal32-target cap and
 Preview/Save guards apply. No new integration settings or file writes.
 [All controls, defaults, limits and removal behavior](keyframes.md#manage-svg-target-definitions-054).
+
+
+### Guided SVG static styling (0.55)
+
+Choose **Timeline target → SVG #id → SVG origin & static styling** for highlighted
+origin X/Y, rotation, translation, scale, opacity, fill/stroke and dash offset fields.
+Jinja values and other target/track definitions are preserved. Blank optional values
+or per-attribute buttons remove static controls; origin reset defaults to[0,0]. This
+reveals source SVG/default values, not YAML control values. Explicit Preview/Save only.
+[All fields, defaults, bounds, reset semantics and limitations](svg-elements.md#guided-static-style-inspector-055).

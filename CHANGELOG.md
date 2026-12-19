@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.55.0 — Guided SVG static styling
+
+- Highlighted/Jinja-capable origin X/Y, transforms, opacity, fill/stroke and dash
+  offset controls for each configured SVG ID; no Content JSON editing required.
+- Individual reset buttons/blank optional values unset static attributes while
+  preserving tracks, sibling IDs and original SVG/YAML files. Origin reset uses [0,0].
+- Draft-only, explicit Preview/Save; native text contexts isolated per target/reload,
+  raw decimal typing preserved, and existing gesture/invalid-draft guards respected.
+
 ## 0.54.0 — SVG target management
 
 - Create target definitions in the inspector without editing JSON; defaults origin

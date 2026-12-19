@@ -3881,3 +3881,110 @@ test("SVG target creation enforces the 32-target limit and re-enables after remo
   p.manageSvgTarget(true);
   assert.equal(p.el("svg-target-add").disabled, false);
 });
+
+test("guided SVG styles preserve origin Jinja, tracks, sibling IDs and raw decimal editing", async () => {
+  const { p, calls } = await svgTimelinePanel();
+  assert.equal(p.el("svg-style-panel").hidden, false);
+  fieldEdit(p, "svg-style-origin_x", "{{ pivot }}");
+  fieldEdit(p, "svg-style-rotation", "1.");
+  assert.equal(p.el("svg-style-rotation").value, "1.");
+  fieldEdit(p, "svg-style-rotation", "1.5");
+  fieldEdit(p, "svg-style-fill", "none");
+  fieldEdit(p, "svg-style-stroke", "{{ stroke_color }}");
+  fieldEdit(p, "svg-style-opacity", "0.25");
+  const target = JSON.parse(p.el("property-content").value).svg_elements.blades;
+  assert.deepEqual(target.origin, ["{{ pivot }}", 12]);
+  assert.equal(target.rotation, 1.5);
+  assert.equal(target.opacity, 0.25);
+  assert.equal(target.fill, "none");
+  assert.equal(target.stroke, "{{ stroke_color }}");
+  assert.equal(target.animate.rotation.from, "{{ angle }}");
+  assert.equal(
+    JSON.parse(p.el("property-content").value).svg_elements.hub.fill,
+    "red",
+  );
+  assert.equal(
+    calls.some((c) => c.action === "save_properties"),
+    false,
+  );
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.equal(patch.fields.svg_elements.blades.fill, "none");
+});
+test("SVG reset removes only static overrides, emits unsets and retains tracks", async () => {
+  const { p, calls } = await svgTimelinePanel();
+  p.svgStyleEdited("opacity", true);
+  p.svgStyleEdited("origin", true);
+  assert.equal(p.el("svg-style-opacity").value, "");
+  assert.equal(p.el("svg-style-origin_x").value, "0");
+  assert.equal(p.el("svg-style-origin_y").value, "0");
+  const target = JSON.parse(p.el("property-content").value).svg_elements.blades;
+  assert.equal(target.opacity, undefined);
+  assert.equal(target.origin, undefined);
+  assert.ok(target.animate.rotation);
+  await p.propertyAction(false);
+  const patch = calls.find((c) => c.action === "preview_properties").properties;
+  assert.ok(
+    patch.unset.some(
+      (path) =>
+        JSON.stringify(path) ===
+        JSON.stringify(["svg_elements", "blades", "origin"]),
+    ),
+  );
+  assert.ok(
+    patch.unset.some(
+      (path) =>
+        JSON.stringify(path) ===
+        JSON.stringify(["svg_elements", "blades", "opacity"]),
+    ),
+  );
+});
+test("SVG styles track target contexts, no-target hiding, guards and invalid value retention", async () => {
+  const { p } = await svgTimelinePanel(),
+    field = p.el("svg-style-fill"),
+    oldContext = field.contextKey;
+  fieldEdit(p, "svg-style-opacity", "not a number");
+  assert.equal(p.el("svg-style-opacity").value, "not a number");
+  p.el("keyframe-target").value = "hub";
+  p.el("keyframe-target").onchange();
+  assert.notEqual(field.contextKey, oldContext);
+  assert.equal(field.value, "red");
+  fieldEdit(p, "svg-style-fill", "");
+  assert.equal(
+    JSON.parse(p.el("property-content").value).svg_elements.hub.fill,
+    undefined,
+  );
+  p.keyframeInvalid = true;
+  p.form();
+  const before = p.el("property-content").value;
+  fieldEdit(p, "svg-style-fill", "blue");
+  assert.equal(p.el("property-content").value, before);
+  p.keyframeInvalid = false;
+  p.el("keyframe-target").value = "";
+  p.el("keyframe-target").onchange();
+  assert.equal(p.el("svg-style-panel").hidden, true);
+  assert.equal(field.disabled, true);
+});
+test("all SVG static scalar fields accept explicit values without changing whole-layer styles", async () => {
+  const { p } = await svgTimelinePanel();
+  for (const [key, value] of Object.entries({
+    translate_x: "-12",
+    translate_y: "1e2",
+    scale_x: "0",
+    scale_y: "2",
+    stroke_dashoffset: "{{ dash }}",
+  }))
+    fieldEdit(p, "svg-style-" + key, value);
+  const target = JSON.parse(p.el("property-content").value).svg_elements.blades;
+  assert.equal(target.translate_x, -12);
+  assert.equal(target.translate_y, 100);
+  assert.equal(target.scale_x, 0);
+  assert.equal(target.scale_y, 2);
+  assert.equal(target.stroke_dashoffset, "{{ dash }}");
+  assert.equal(p.readPropertyPatch().fields?.opacity, undefined);
+  p.svgStyleEdited("animate", true);
+  assert.ok(
+    JSON.parse(p.el("property-content").value).svg_elements.blades.animate
+      .rotation,
+  );
+});

@@ -173,5 +173,12 @@ To undo a removal before saving, discard property drafts/reload (which discards
 other unsaved property edits too), or reconstruct through Content JSON. Timeline
 Undo is for track edits, not target add/remove. Adding the same ID after removal
 creates a fresh default definition; it does not restore the removed styles/tracks.
-Edit origin and static styling in Content JSON/YAML with the timeline closed.
+Guided origin/static styling is available in0.55 under SVG origin & static styling; Content JSON/YAML remains available with the timeline closed.
 The integration still does not edit SVG XML, discover IDs or pick SVG parts on canvas.
+
+
+### Static SVG controls (0.55)
+
+Origin/static styling now has [guided highlighted/Jinja fields](svg-elements.md#guided-static-style-inspector-055)
+under the selected SVG target. These edit static attributes independently; timeline
+Undo leaves them unchanged, and tracks still take precedence. No SVG XML editing.

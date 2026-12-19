@@ -1111,3 +1111,17 @@ last removal deletes optional map. Siblings/source untouched; raw Content disabl
 while timeline open. No add/remove timeline Undo: explicit whole-draft discard or
 Content reconstruction; document this distinction. Selection changes call form to
 refresh remove availability. Native/fallback browser mocks verify draft-only steps.
+
+
+### Guided static SVG inspector (0.55)
+
+Known field descriptor list builds11 code-fields (origin axes + nine scalar controls)
+with target/layer/reload-isolated native contexts. Events read effective Content draft,
+preserve sibling fields and feed existing diff/unset path. Raw finite numeric literals
+parsed without evaluating Jinja; paint always strings; blank optional attributes unset.
+Origin editing retains other axis, blank origin invalid until backend validates; reset
+unsets origin pair, defaults0,0. Keep active raw field while echoing to allow typing1.
+then1.5 without cursor loss. Static edits leave track snapshots/history untouched;
+timeline Undo not authority for static changes. Same disabled/gesture/error guards,
+no new server route/schema, SVG parsing or file-write authority. Backend validates
+active values/current resources and source/state/pose CAS on explicit Preview/Save.

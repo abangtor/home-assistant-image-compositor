@@ -107,3 +107,41 @@ picture-sequence inputs in `sequence_layers` / `sequence_frames`. Image animatio
 outputs animated WebP; live cameras play cached JPEG frames. No path morphing,
 SVG text animation, CSS/SMIL execution or internal click
 handlers. Live HA/browser playback still needs testing on your installation.
+
+
+## Guided static style inspector (0.55)
+
+In **Properties → Conditions & animation → Visual keyframe timeline**, choose
+**Timeline target → SVG #id**, then expand **SVG origin & static styling**.
+Targets can be added with [Manage SVG target definitions](keyframes.md#manage-svg-target-definitions-054).
+These fields edit control definitions, not SVG XML. Static controls do not require
+an animation timeline; nonempty tracks still do. No new integration settings.
+
+| Field / control | When unset / reset | Units / accepted values |
+| --- | --- | --- |
+| Origin X, Y | Each displays0 when origin omitted; Reset removes entire origin pair, renderer defaults to[0,0] | Target parent's SVG user coordinates, finite ±1000000 or Jinja. Editing one retains the other's raw value/Jinja. Empty coordinate is an invalid draft, not zero. |
+| Rotation |0 extra rotation | Finite ±1000000 degrees clockwise or Jinja; original transform preserved. |
+| Translate X, Y |0 extra translation | Finite ±1000000 parent SVG user units or Jinja, not screen pixels/percentages. |
+| Scale X, Y |1 extra scale |0–100 or Jinja;0 hides that axis, no negative mirroring. |
+| Opacity | Original target opacity/inheritance |0–1 or Jinja; parent opacity still multiplies. |
+| Fill, Stroke | Original SVG paint/inheritance | Raw supported color name, RGB/RGBA hex, static `none`, or Jinja. No paint URLs/currentColor. `none` is static-only, not a color-track point. |
+| Dash offset | Original stroke-dashoffset | Finite ±1000000 SVG units or Jinja; source needs a dashed stroke for visible movement. |
+| Blank optional value | Removes that static attribute | Applies to nine fields above except origin coordinates. Does not remove its animation track. |
+| Remove SVG … override | Explicitly unsets selected static attribute | Reveals source SVG attribute/inheritance or transform defaults, **not the YAML control value**. No confirmation needed until ordinary Save properties. |
+| Reset SVG origin to[0,0] | Unsets control origin | Resets both coordinates; does not change source transforms or tracks. |
+| Preview / Save properties | Explicit actions only | Current source/state/pose checks, value validation, resource limits and Save confirmation remain. No automatic template evaluation, file writes or helper updates on typing. |
+
+All fields use HA's native highlighted/Jinja editor (plain-text fallback if missing).
+Finite numeric literals become numbers; other raw strings/Jinja are preserved.
+Empty/invalid origin, nonfinite values, invalid colors or out-of-range values remain
+editable drafts; Preview/Save validation rejects them and retains the last successful
+live output. Value-editor history is isolated per target/layer/reload. No color picker
+or automatic SVG bounding-box pivot is provided.
+
+Tracks take precedence over static controls on the same property. Static values are
+retained for when a track is removed. Static styling does not change timeline-local
+undo history, and timeline Undo does not undo static style edits. Restore all YAML
+properties through **Restore properties from YAML**, or explicitly discard drafts;
+per-attribute buttons remove effective static controls instead. Raw Content/animation/
+full-patch editors stay disabled while visual timeline is open; close it to use JSON.
+Other target IDs, source artwork, original transforms and includes stay untouched.

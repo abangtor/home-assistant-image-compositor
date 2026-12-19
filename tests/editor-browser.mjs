@@ -1921,6 +1921,28 @@ try {
       .getByLabel("Timeline target", { exact: true })
       .selectOption("blades");
     await page
+      .getByText("SVG origin & static styling", { exact: true })
+      .click();
+    await page
+      .getByLabel("SVG origin X (parent units or Jinja)", { exact: true })
+      .fill("{{ 6 + 6 }}");
+    await page
+      .getByLabel("SVG fill (color, none or Jinja)", { exact: true })
+      .fill("#12345678");
+    await page
+      .getByLabel("SVG opacity (0–1 or Jinja)", { exact: true })
+      .fill("0.5");
+    await page
+      .getByRole("button", { name: "Remove SVG opacity override", exact: true })
+      .click();
+    assert.equal(
+      await page.evaluate(() => window.panel.el("svg-style-opacity").value),
+      "",
+    );
+    await page
+      .getByLabel("SVG opacity (0–1 or Jinja)", { exact: true })
+      .fill("0.65");
+    await page
       .getByLabel("Track property", { exact: true })
       .selectOption("fill");
     await page
@@ -1944,6 +1966,18 @@ try {
     await page.waitForFunction(() => !window.panel.pending);
     const svgRequest = await page.evaluate(() =>
       window.calls.filter((c) => c.action === "preview_properties").at(-1),
+    );
+    assert.deepEqual(svgRequest.properties.fields.svg_elements.blades.origin, [
+      "{{ 6 + 6 }}",
+      12,
+    ]);
+    assert.equal(
+      svgRequest.properties.fields.svg_elements.blades.fill,
+      "#12345678",
+    );
+    assert.equal(
+      svgRequest.properties.fields.svg_elements.blades.opacity,
+      0.65,
     );
     assert.deepEqual(
       svgRequest.properties.fields.svg_elements.blades.animate.fill.keyframes,
