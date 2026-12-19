@@ -194,6 +194,7 @@ export class CompositorKeyframeEditor extends HTMLElement {
           "fill",
           "stroke",
           "stroke_dashoffset",
+          "path_data",
         ]
       : PROPERTIES) {
       const option = document.createElement("option");
@@ -260,6 +261,7 @@ export class CompositorKeyframeEditor extends HTMLElement {
         fill: ["#ffffff", "#000000"],
         stroke: ["#ffffff", "#000000"],
         stroke_dashoffset: [0, 100],
+        path_data: ["M 0 0 L 10 0", "M 0 0 L 10 10"],
       };
       const value = this.tracks,
         [start, end] = defaults[this.property];

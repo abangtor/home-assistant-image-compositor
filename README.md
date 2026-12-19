@@ -8,6 +8,10 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 
 ## Features
 
+- [Advanced editor tools](docs/editor-advanced-tools.md): SVG ID discovery and source-space
+  picking, guarded static-reference refactoring, statement-template adjustments and
+  compatible path morphing.
+
 - YAML scenes with Home Assistant **Jinja2** templates and native HA conditions.
 - Reusable component templates with required/default parameters, typed `!param`
   substitution, nested groups/slots, instance overrides and multi-file libraries.
@@ -84,7 +88,7 @@ Home Assistant `image` and/or `camera` entities in your dashboard.
 - Last successful image remains available if a later render fails;
   `render_error` explains the failure. An initial failure leaves it unavailable.
 
-**0.55.0 is an early functional release.** Backend behavior is tested in the isolated
+**0.56.0 is an early functional release.** Backend behavior is tested in the isolated
 Home Assistant 2025.12 harness. Animation playback has not been smoke-tested on a
 live HA/browser dashboard. Camera mode serves cached snapshots or animation
 frames; it is not an RTSP, HLS or WebRTC video source.

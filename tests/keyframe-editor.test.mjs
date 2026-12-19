@@ -301,7 +301,7 @@ test("foreign pointer completion and delayed lost capture do not cancel a newer 
   assert.equal(h.e.drag, null);
 });
 
-test("SVG mode exposes nine tracks with explicit SVG-unit and color defaults", () => {
+test("SVG mode exposes numeric/color/path tracks with explicit SVG-unit and color defaults", () => {
   const h = editor({});
   h.e.configureSvg(true);
   assert.deepEqual(
@@ -316,6 +316,7 @@ test("SVG mode exposes nine tracks with explicit SVG-unit and color defaults", (
       "fill",
       "stroke",
       "stroke_dashoffset",
+      "path_data",
     ],
   );
   h.get("property").value = "fill";

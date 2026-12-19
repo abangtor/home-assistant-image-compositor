@@ -83,7 +83,7 @@ async def test_conditional_expression_and_json_escaping_remain_valid(hass):
 @pytest.mark.parametrize(
     "source",
     [
-        "{% if enabled %}{{ value }}{% endif %}",
+        "{% macro value() %}25{% endmacro %}{{ value() }}",
         "{{ value }} {{ other }}",
         "prefix {{ value }}",
         "{{ value }}px",
@@ -129,3 +129,11 @@ def test_canonical_rebase_does_not_nest_wrappers_or_trust_modified_body():
 )
 def test_deep_bounded_inputs_are_refused_not_unhandled_recursion(source):
     assert not template_control(source, 25, "left", 200)["supported"]
+
+
+def test_nested_wrapper_source_is_not_allowed_after_statement_support():
+    from custom_components.image_compositor.template_adjustment import expression
+
+    wrapped = adjusted_template(control(), pixels=5)
+    with pytest.raises(ValueError, match="Nested"):
+        expression(wrapped)

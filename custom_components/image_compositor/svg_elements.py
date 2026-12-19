@@ -10,6 +10,7 @@ from .animation import TRACK, sample_track
 from .numeric import number
 from .render_cache import fingerprint
 from .svg import render_svg, svg_size
+from .svg_path import morph_path, path_data
 
 NUMERIC = {
     "rotation": (-1_000_000, 1_000_000),
@@ -21,12 +22,13 @@ NUMERIC = {
     "stroke_dashoffset": (-1_000_000, 1_000_000),
 }
 COLORS = {"fill", "stroke"}
-PROPERTIES = (*NUMERIC, *sorted(COLORS))
+PROPERTIES = (*NUMERIC, *sorted(COLORS), "path_data")
 VALUE = vol.Any(str, int, float)
 ELEMENT = vol.Schema(
     {
         **{vol.Optional(k): VALUE for k in NUMERIC},
         **{vol.Optional(k): str for k in COLORS},
+        vol.Optional("path_data"): str,
         vol.Optional("origin", default=lambda: [0, 0]): vol.ExactSequence(
             [VALUE, VALUE]
         ),
@@ -41,6 +43,8 @@ NS = "{http://www.w3.org/2000/svg}"
 
 
 def value(prop, item, animated=False):
+    if prop == "path_data":
+        return path_data(item)
     if prop in NUMERIC:
         return number(item, *NUMERIC[prop])
     if item == "none" and not animated:
@@ -53,7 +57,11 @@ def value(prop, item, animated=False):
 def sample(spec, progress):
     result = {k: value(k, v) for k, v in spec.items() if k in PROPERTIES}
     for prop, track in spec.get("animate", {}).items():
-        result[prop] = sample_track(track, progress, lambda v: value(prop, v, True))
+        result[prop] = (
+            morph_path(track, progress)
+            if prop == "path_data"
+            else sample_track(track, progress, lambda v: value(prop, v, True))
+        )
     origin = tuple(number(v, -1_000_000, 1_000_000) for v in spec["origin"])
     return result, origin
 
@@ -69,6 +77,11 @@ def render_elements(raw, specs, progress_values, requested_width, remaining_pixe
         matches = [n for n in base.iter() if n.get("id") == target]
         if len(matches) != 1:
             raise ValueError(f"SVG target '{target}' must match exactly one element")
+        if (
+            "path_data" in specs[target]
+            or "path_data" in specs[target].get("animate", {})
+        ) and matches[0].tag != NS + "path":
+            raise ValueError("SVG path_data requires a path target")
         if matches[0].tag.removeprefix(NS) not in TARGETS:
             raise ValueError(f"SVG target '{target}' is not a supported drawable/group")
     frames, poses = [], {}
@@ -79,13 +92,13 @@ def render_elements(raw, specs, progress_values, requested_width, remaining_pixe
         for target, spec in specs.items():
             props, (ox, oy) = sample(spec, progress)
             node = nodes[target]
-            for prop in ("fill", "stroke", "opacity", "stroke_dashoffset"):
+            for prop in ("fill", "stroke", "opacity", "stroke_dashoffset", "path_data"):
                 if prop not in props:
                     continue
                 v = props[prop]
                 if prop in COLORS and v != "none":
                     v = "#" + "".join(f"{c:02x}" for c in v)
-                node.set(prop.replace("_", "-"), str(v))
+                node.set("d" if prop == "path_data" else prop.replace("_", "-"), str(v))
             if any(
                 k in props
                 for k in (

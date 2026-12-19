@@ -117,7 +117,7 @@ def eased(phase, mode):
     return phase
 
 
-def sample_track(track, progress, convert=number):
+def sample_track(track, progress, convert=number, *, interpolate=None):
     """Validate every value, then interpolate one segment on a shared clock."""
     from bisect import bisect_right
 
@@ -137,6 +137,8 @@ def sample_track(track, progress, convert=number):
         index, weight, mode = 0, phase, track.get("easing", "linear")
     weight = eased(weight, mode)
     a, b = values[index : index + 2]
+    if interpolate is not None:
+        return interpolate(a, b, weight)
     if isinstance(a, tuple):
         return tuple(round(x + (y - x) * weight) for x, y in zip(a, b, strict=True))
     return number(a + (b - a) * weight)

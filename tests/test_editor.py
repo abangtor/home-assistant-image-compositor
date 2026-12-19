@@ -111,6 +111,9 @@ async def save(hass, e, data, layouts):
         "remove_overrides",
         "export_scene",
         "save_properties",
+        "inspect_svg",
+        "refactor_asset_plan",
+        "refactor_asset_apply",
     ],
 )
 def test_non_admin_rejected_before_access(hass, action):
@@ -2719,7 +2722,7 @@ async def test_unsupported_statement_template_blocks_only_affected_control(
         "child",
         {
             "fields": {
-                "rotation": "{% if true %}45{% endif %}",
+                "rotation": "{% macro angle() %}45{% endmacro %}{{ angle() }}",
                 "shape_style": {"width": 10, "height": 4},
             }
         },

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.56.0 — SVG discovery, picking, paths and guarded refactoring
+
+- Discover source SVG IDs and select parts from a bounded source-space preview;
+  unsupported/duplicate IDs remain read-only. No whole-floorplan part picking.
+- Preview/confirm static reference rewrites across YAML/includes, with backups,
+  stale-plan checks, rollback and original asset retained for dynamic/other helpers.
+- Graphical Jinja wrappers support bounded set/if/for templates evaluated once;
+  macros/imports/inheritance and nested wrappers remain refused.
+- Draft path command editing and topology-compatible SVG path morph tracks, with
+  fixed arc flags, float precision and normal timeline/cache/resource limits.
+
 ## 0.55.0 — Guided SVG static styling
 
 - Highlighted/Jinja-capable origin X/Y, transforms, opacity, fill/stroke and dash

@@ -145,3 +145,11 @@ properties through **Restore properties from YAML**, or explicitly discard draft
 per-attribute buttons remove effective static controls instead. Raw Content/animation/
 full-patch editors stay disabled while visual timeline is open; close it to use JSON.
 Other target IDs, source artwork, original transforms and includes stay untouched.
+
+
+## Advanced tools (0.56)
+
+SVG ID discovery/source-space picking, exact static reference refactoring across the
+current YAML graph, local statement-template graphical adjustments and compatible
+path-data editing/morphing are available in bounded forms.
+[Complete controls, defaults, budgets, backup/rollback behavior and limitations](editor-advanced-tools.md).

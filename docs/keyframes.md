@@ -182,3 +182,11 @@ The integration still does not edit SVG XML, discover IDs or pick SVG parts on c
 Origin/static styling now has [guided highlighted/Jinja fields](svg-elements.md#guided-static-style-inspector-055)
 under the selected SVG target. These edit static attributes independently; timeline
 Undo leaves them unchanged, and tracks still take precedence. No SVG XML editing.
+
+
+## Advanced tools (0.56)
+
+SVG ID discovery/source-space picking, exact static reference refactoring across the
+current YAML graph, local statement-template graphical adjustments and compatible
+path-data editing/morphing are available in bounded forms.
+[Complete controls, defaults, budgets, backup/rollback behavior and limitations](editor-advanced-tools.md).

@@ -1125,3 +1125,32 @@ then1.5 without cursor loss. Static edits leave track snapshots/history untouche
 timeline Undo not authority for static changes. Same disabled/gesture/error guards,
 no new server route/schema, SVG parsing or file-write authority. Backend validates
 active values/current resources and source/state/pose CAS on explicit Preview/Save.
+
+
+### Advanced SVG/reference tools (0.56)
+
+svg_inspector reads only published resolved layer sources under config confinement,
+validates safe SVG before XML parsing/rasterization, and generates a bounded source
+PNG plus flat logical-ID map in two renders.256 textual IDs,512px axes,2MiB source,
+no browser XML. Admin inspect_svg action binds source/state/settings, uses isolated
+renderer and ignores stale client contexts. Does not project SVG IDs to floorplan.
+
+asset_refactor prepares exact scalar-token patches from SourceReader's current graph;
+no dump/flatten, no Jinja/parameter guessing. Original image retained/new exclusive
+copy, hash-bound plan/asset identity, backups and temporary replacements under global
+source+coordinator lock. Per-doc old-byte CAS and best-effort compare-before-rollback;
+external modifications prevent overwrite and retain copies/backups. Not atomic across
+multiple files/crashes. YAML read after graph capture must match captured text, so
+planning cannot overwrite unrelated concurrent edits. Source path tokens preserve
+anchors/comments/CRLF/BOM. New helper options/other helpers intentionally not changed.
+
+Statement capture wrapper source is validated with bounded Jinja AST (set/if/for,
+no imports/macros/inheritance). Legacy single-expression format unchanged; new control
+metadata capture flag reconstructs same wrapper on JS/Python, evaluates source once,
+and rejects recursive wrapper sources. Shared HA/JS fixtures test exact recognition.
+
+svg_path parses bounded SVG command groups, validates all point signatures and fixed
+arc flags before morphing. sample_track's optional internal interpolation callback
+preserves float coordinates while existing color interpolation remains rounded. Only
+path targets accept path_data; generated SVG revalidated under original safety budgets.
+All tools remain in existing explicit draft/preview/save or confirmed file-write APIs.

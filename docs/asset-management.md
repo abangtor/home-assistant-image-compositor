@@ -143,3 +143,11 @@ source/settings conflict checks as ordinary YAML mode. Files changed independent
 after navigation can still make a later Save fail its normal freshness checks.
 These links do not expand the report's current-helper-only coverage or certify
 that a file is unused.
+
+
+## Advanced tools (0.56)
+
+SVG ID discovery/source-space picking, exact static reference refactoring across the
+current YAML graph, local statement-template graphical adjustments and compatible
+path-data editing/morphing are available in bounded forms.
+[Complete controls, defaults, budgets, backup/rollback behavior and limitations](editor-advanced-tools.md).

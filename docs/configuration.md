@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.55.0**.
+This reference describes **all integration-owned configuration fields in 0.56.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1202,3 +1202,11 @@ Jinja values and other target/track definitions are preserved. Blank optional va
 or per-attribute buttons remove static controls; origin reset defaults to[0,0]. This
 reveals source SVG/default values, not YAML control values. Explicit Preview/Save only.
 [All fields, defaults, bounds, reset semantics and limitations](svg-elements.md#guided-static-style-inspector-055).
+
+
+## Advanced tools (0.56)
+
+SVG ID discovery/source-space picking, exact static reference refactoring across the
+current YAML graph, local statement-template graphical adjustments and compatible
+path-data editing/morphing are available in bounded forms.
+[Complete controls, defaults, budgets, backup/rollback behavior and limitations](editor-advanced-tools.md).

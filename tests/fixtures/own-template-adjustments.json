@@ -121,5 +121,81 @@
     "rendered": 370,
     "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAzNTAgfX0iLCJraW5kIjoicm90YXRpb24iLCJwaXhlbHMiOiIyMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 350 ) %}{{ ((__ic_graphical_value | string) | float) + 20 }}",
     "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7eyAzNTAgfX0iLCJraW5kIjoicm90YXRpb24iLCJwaXhlbHMiOiIyMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value = ( 350 ) %}{{ ((__ic_graphical_value | string) | float) + 20 }}"
+  },
+  {
+    "name": "statement-percent",
+    "control": {
+      "supported": true,
+      "source": "{% set value = 20 %}{% if value > 0 %}{{ value }}%{% else %}0%{% endif %}",
+      "expression": "{% set value = 20 %}{% if value > 0 %}{{ value }}%{% else %}0%{% endif %}",
+      "suffix": false,
+      "capture": true,
+      "kind": "left",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 40
+    },
+    "adjustment": {
+      "pixels": 10,
+      "percent": 5
+    },
+    "kind": "left",
+    "size": 200,
+    "rendered": "25%",
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBzZXQgdmFsdWUgPSAyMCAlfXslIGlmIHZhbHVlID4gMCAlfXt7IHZhbHVlIH19JXslIGVsc2UgJX0wJXslIGVuZGlmICV9Iiwia2luZCI6ImxlZnQiLCJwaXhlbHMiOiIxMCIsInBlcmNlbnQiOiI1IiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value %}{% set value = 20 %}{% if value > 0 %}{{ value }}%{% else %}0%{% endif %}{% endset %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 5) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 10) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBzZXQgdmFsdWUgPSAyMCAlfXslIGlmIHZhbHVlID4gMCAlfXt7IHZhbHVlIH19JXslIGVsc2UgJX0wJXslIGVuZGlmICV9Iiwia2luZCI6ImxlZnQiLCJwaXhlbHMiOiIxMC4wIiwicGVyY2VudCI6IjUuMCIsImZhY3RvciI6IjEuMCJ9 #}{% set __ic_graphical_value %}{% set value = 20 %}{% if value > 0 %}{{ value }}%{% else %}0%{% endif %}{% endset %}{{ (((((__ic_graphical_value | string | trim)[:-1] | float) + 5.0) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) + 10.0) }}"
+  },
+  {
+    "name": "statement-width",
+    "control": {
+      "supported": true,
+      "source": "{% set value = 20 %}{{ value }}",
+      "expression": "{% set value = 20 %}{{ value }}",
+      "suffix": false,
+      "capture": true,
+      "kind": "width",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 20
+    },
+    "adjustment": {
+      "factor": 2
+    },
+    "kind": "width",
+    "size": 100,
+    "rendered": 40,
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBzZXQgdmFsdWUgPSAyMCAlfXt7IHZhbHVlIH19Iiwia2luZCI6IndpZHRoIiwicGl4ZWxzIjoiMCIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMiJ9 #}{% set __ic_graphical_value %}{% set value = 20 %}{{ value }}{% endset %}{{ 'auto' if (__ic_graphical_value | string | trim) == 'auto' else (((((__ic_graphical_value | string | trim)[:-1] | float) * 2) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) * 2) }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBzZXQgdmFsdWUgPSAyMCAlfXt7IHZhbHVlIH19Iiwia2luZCI6IndpZHRoIiwicGl4ZWxzIjoiMC4wIiwicGVyY2VudCI6IjAuMCIsImZhY3RvciI6IjIuMCJ9 #}{% set __ic_graphical_value %}{% set value = 20 %}{{ value }}{% endset %}{{ 'auto' if (__ic_graphical_value | string | trim) == 'auto' else (((((__ic_graphical_value | string | trim)[:-1] | float) * 2.0) | string) ~ '%') if (__ic_graphical_value | string | trim).endswith('%') else (((__ic_graphical_value | string) | float) * 2.0) }}"
+  },
+  {
+    "name": "statement-loop",
+    "control": {
+      "supported": true,
+      "source": "{% for value in [20] %}{{ value }}{% endfor %}",
+      "expression": "{% for value in [20] %}{{ value }}{% endfor %}",
+      "suffix": false,
+      "capture": true,
+      "kind": "rotation",
+      "adjustment": {
+        "pixels": 0,
+        "percent": 0,
+        "factor": 1
+      },
+      "resolved_pixels": 20
+    },
+    "adjustment": {
+      "pixels": 5
+    },
+    "kind": "rotation",
+    "size": 100,
+    "rendered": 25,
+    "wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBmb3IgdmFsdWUgaW4gWzIwXSAlfXt7IHZhbHVlIH19eyUgZW5kZm9yICV9Iiwia2luZCI6InJvdGF0aW9uIiwicGl4ZWxzIjoiNSIsInBlcmNlbnQiOiIwIiwiZmFjdG9yIjoiMSJ9 #}{% set __ic_graphical_value %}{% for value in [20] %}{{ value }}{% endfor %}{% endset %}{{ ((__ic_graphical_value | string) | float) + 5 }}",
+    "server_wrapper": "{# ic-adjust:eyJzb3VyY2UiOiJ7JSBmb3IgdmFsdWUgaW4gWzIwXSAlfXt7IHZhbHVlIH19eyUgZW5kZm9yICV9Iiwia2luZCI6InJvdGF0aW9uIiwicGl4ZWxzIjoiNS4wIiwicGVyY2VudCI6IjAuMCIsImZhY3RvciI6IjEuMCJ9 #}{% set __ic_graphical_value %}{% for value in [20] %}{{ value }}{% endfor %}{% endset %}{{ ((__ic_graphical_value | string) | float) + 5.0 }}"
   }
 ]

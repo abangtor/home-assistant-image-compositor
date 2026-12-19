@@ -47,3 +47,41 @@ async def test_future_native_boolean_stays_invalid_not_coerced_to_one(hass):
     hass.states.async_set("sensor.test", "other")
     with pytest.raises(TemplateError):
         Template(wrapped, hass).async_render()
+
+
+@pytest.mark.parametrize("kind", ["left", "top", "width", "rotation"])
+async def test_statement_templates_evaluate_once_and_rebase(hass, kind):
+    from custom_components.image_compositor.template_adjustment import adjusted_template
+
+    calls = []
+
+    def probe():
+        calls.append(1)
+        return 20
+
+    source = (
+        "{% set value = probe() %}{% if value > 0 %}{{ value }}{% else %}0{% endif %}"
+    )
+    control = template_control(source, 20, kind, 100)
+    assert control["supported"] and control["capture"]
+    wrapper = adjusted_template(control, pixels=5, factor=2)
+    assert float(Template(wrapper, hass).async_render({"probe": probe})) == (
+        40 if kind == "width" else 25
+    )
+    assert len(calls) == 1
+    again = template_control(wrapper, 40 if kind == "width" else 25, kind, 100)
+    assert again["source"] == source
+
+
+async def test_statement_future_boolean_is_not_coerced(hass):
+    from homeassistant.exceptions import TemplateError
+
+    from custom_components.image_compositor.template_adjustment import adjusted_template
+
+    source = "{% if states('sensor.flag') == 'on' %}20{% else %}{{ true }}{% endif %}"
+    wrapper = adjusted_template(template_control(source, 20, "left", 100), pixels=5)
+    hass.states.async_set("sensor.flag", "on")
+    assert float(Template(wrapper, hass).async_render()) == 25
+    hass.states.async_set("sensor.flag", "off")
+    with pytest.raises(TemplateError):
+        Template(wrapper, hass).async_render()

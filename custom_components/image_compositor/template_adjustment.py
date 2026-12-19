@@ -1,4 +1,4 @@
-"""Bounded, recognizable Jinja adjustments preserve an original single expression."""
+"""Bounded, recognizable adjustments preserve original scalar Jinja templates."""
 
 import base64
 import json
@@ -18,10 +18,51 @@ KINDS = {"left", "top", "width", "rotation"}
 DECIMAL = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$")
 
 
+def capture_source(source):
+    """Only balanced local statement templates; no imports/macros/block inheritance."""
+    parsed = Environment().parse(source.strip())
+    statements = any(not isinstance(node, nodes.Output) for node in parsed.body)
+    if not statements:
+        return False
+    allowed = (nodes.Assign, nodes.AssignBlock, nodes.If, nodes.For, nodes.Output)
+    if any(not isinstance(node, allowed) for node in parsed.body):
+        raise ValueError(
+            "Imports, macros and template inheritance require inspector editing"
+        )
+    pending = [(parsed, 0)]
+    visited = 0
+    while pending:
+        node, depth = pending.pop()
+        visited += 1
+        if depth > 24 or visited > 256:
+            raise ValueError("Statement template exceeds 24 levels/256 nodes")
+        if isinstance(
+            node,
+            (
+                nodes.Include,
+                nodes.Import,
+                nodes.FromImport,
+                nodes.Extends,
+                nodes.Macro,
+                nodes.CallBlock,
+                nodes.Block,
+            ),
+        ):
+            raise ValueError(
+                "Imports, macros and template inheritance require inspector editing"
+            )
+        pending.extend((child, depth + 1) for child in node.iter_child_nodes())
+    return True
+
+
 def expression(source):
     if not isinstance(source, str) or len(source.encode()) > LIMIT:
         raise ValueError("Expression exceeds 4096 UTF-8 bytes")
     raw = source.strip()
+    if raw.startswith(PREFIX):
+        raise ValueError("Nested graphical wrapper sources are forbidden")
+    if capture_source(raw):
+        return raw, False
     suffix = raw.endswith("%")
     body = raw[:-1].rstrip() if suffix else raw
     if not (body.startswith("{{") and body.endswith("}}")):
@@ -81,7 +122,12 @@ def _build(data):
     encoded = base64.b64encode(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     ).decode()
-    result = f"{PREFIX}{encoded} #}}{{% set {NAME} = {value} %}}{{{{ {body} }}}}"
+    assignment = (
+        f"{{% set {NAME} %}}{inner}{{% endset %}}"
+        if capture_source(data["source"])
+        else f"{{% set {NAME} = {value} %}}"
+    )
+    result = f"{PREFIX}{encoded} #}}{assignment}{{{{ {body} }}}}"
     if len(result.encode()) > WRAPPER_LIMIT:
         raise ValueError("Graphical adjustment exceeds 16384 UTF-8 bytes")
     return result
@@ -144,6 +190,7 @@ def template_control(source, resolved, kind, size):
             "source": data["source"],
             "expression": inner,
             "suffix": suffix,
+            "capture": capture_source(data["source"]),
             "kind": kind,
             "adjustment": {
                 key: float(data[key]) for key in ("pixels", "percent", "factor")

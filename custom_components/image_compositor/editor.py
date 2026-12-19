@@ -23,6 +23,7 @@ from .asset_manage import (
     move_asset,
     restore_asset,
 )
+from .asset_refactor import apply_refactor, prepare_refactor
 from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .asset_usage import usage_report
@@ -65,6 +66,7 @@ from .structure_editor import (
     operations,
     stored_operations,
 )
+from .svg_inspector import inspect_svg
 from .template_adjustment import template_control
 
 PANEL = "image-compositor-editor"
@@ -86,6 +88,60 @@ async def handle_editor(hass, msg):
     if entry is None:
         raise HomeAssistantError("No matching loaded scene with visual editor enabled")
     c = entry.runtime_data
+    if msg["action"] in {"refactor_asset_plan", "refactor_asset_apply"}:
+        if msg.get("asset_root") != "scene_assets":
+            raise HomeAssistantError("Refactor scene-local assets only")
+        applying = msg["action"] == "refactor_asset_apply"
+        if applying and msg.get("confirm_asset") is not True:
+            raise HomeAssistantError("Explicit refactor confirmation required")
+        lock = hass.data.setdefault(DOMAIN + "_source_lock", asyncio.Lock())
+        async with lock, c._lock:
+            if (
+                c._stopped
+                or not c.scene
+                or entry.state is not ConfigEntryState.LOADED
+                or entry.runtime_data is not c
+                or not entry.options.get(ENABLED)
+                or msg.get("expected_revision") != revision(entry, c)
+            ):
+                raise HomeAssistantError("Scene/settings changed; inspect again")
+            current = await hass.async_add_executor_job(
+                read_revision, c.root, entry.data["scene_file"]
+            )
+            if (
+                c._stopped
+                or entry.runtime_data is not c
+                or entry.state is not ConfigEntryState.LOADED
+                or not entry.options.get(ENABLED)
+                or current != c.scene["_editor_source_revision"]
+                or msg.get("expected_revision") != revision(entry, c)
+            ):
+                raise HomeAssistantError(
+                    "YAML/settings changed; reload before refactoring"
+                )
+            args = (
+                c.root,
+                entry.data["scene_file"],
+                msg.get("asset_folder", ""),
+                msg.get("asset_name"),
+                msg.get("asset_target"),
+                msg.get("asset_revision"),
+            )
+            if not applying:
+                result = await hass.async_add_executor_job(prepare_refactor, *args)
+                if msg.get("expected_revision") != revision(entry, c):
+                    raise HomeAssistantError("Settings changed during planning")
+                return {
+                    key: value
+                    for key, value in result.items()
+                    if not key.startswith("_")
+                }
+            result = await hass.async_add_executor_job(
+                apply_refactor, *args, msg.get("refactor_token")
+            )
+            c.reload_scene = True
+            hass.async_create_task(c.async_request_refresh())
+            return result
     if msg["action"] in {
         "inspect_asset",
         "rename_asset",
@@ -160,7 +216,8 @@ async def handle_editor(hass, msg):
                     )
                     result["warning"] = (
                         "Other scenes/Jinja may reference this asset. "
-                        "References are never rewritten."
+                        "Plain rename/trash do not rewrite references; "
+                        "confirmed static refactoring is a separate action."
                     )
                     report = await hass.async_add_executor_job(
                         usage_report,
@@ -412,6 +469,7 @@ async def handle_editor(hass, msg):
         "save_structure",
         "export_scene",
         "preview_pose",
+        "inspect_svg",
     ):
         now = hass.loop.time()
         if getattr(c, "_editor_preview_busy", False) or now < getattr(
@@ -765,6 +823,39 @@ async def handle_scene(hass, entry, c, msg):
             and c.editor_state_revision == c._state_revision
             and c.editor_layout_revision == fingerprint(overrides(entry))
         )
+        if msg["action"] == "inspect_svg":
+            if (
+                not ready
+                or stale
+                or msg.get("expected_revision") != revision(entry, c)
+                or msg.get("expected_state_revision") != c.editor_state_revision
+            ):
+                raise HomeAssistantError(
+                    "Source/state/settings changed; refresh SVG inspector"
+                )
+            layers = {n["id"]: n for n, _ in walk_layers(c.editor_snapshot["layers"])}
+            selected = layers.get(msg.get("layer_id"), {})
+            source = selected.get("source")
+            if not isinstance(source, str):
+                raise HomeAssistantError("Select a visible source SVG layer")
+            result = await hass.async_add_executor_job(
+                inspect_svg, c.root, entry.data["scene_file"], source
+            )
+            after = await hass.async_add_executor_job(
+                read_revision, c.root, entry.data["scene_file"]
+            )
+            if (
+                stale
+                or after != fresh
+                or msg.get("expected_revision") != revision(entry, c)
+                or msg.get("expected_state_revision") != c._state_revision
+                or c._stopped
+                or entry.runtime_data is not c
+            ):
+                raise HomeAssistantError(
+                    "Source/state/settings changed during SVG inspection"
+                )
+            return result
         definitions = {layer["id"]: layer for layer in c.scene["layers"]}
         if msg["action"] in ("preview_structure", "save_structure"):
             return await handle_structure(hass, entry, c, msg, stale, fresh)
@@ -1474,6 +1565,9 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
                 "preview_properties",
                 "save_properties",
                 "preview_pose",
+                "inspect_svg",
+                "refactor_asset_plan",
+                "refactor_asset_apply",
             ]
         ),
         vol.Optional("entry_id"): str,
@@ -1483,6 +1577,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("asset_archive"): vol.All(str, vol.Length(max=128)),
         vol.Optional("asset_target"): vol.All(str, vol.Length(max=80)),
         vol.Optional("asset_revision"): vol.All(str, vol.Length(min=64, max=64)),
+        vol.Optional("refactor_token"): vol.All(str, vol.Length(min=64, max=64)),
         vol.Optional("confirm_asset", default=False): bool,
         vol.Optional("asset_data"): vol.All(str, vol.Length(max=MAX_ENCODED)),
         vol.Optional("structure_operations"): operations,
@@ -1568,7 +1663,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.55.0",
+            module_url="/image_compositor/editor.js?v=0.56.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

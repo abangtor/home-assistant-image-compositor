@@ -3988,3 +3988,109 @@ test("all SVG static scalar fields accept explicit values without changing whole
       .rotation,
   );
 });
+
+test("SVG discovery selection adds only valid bindings and rejects changed draft sources", async () => {
+  const { p } = await svgManagementPanel();
+  p.svgInspection = {
+    layer: p.selected,
+    sourceField: "fan.svg",
+    ids: [
+      { id: "blades", selectable: true, path_data: "M0 0L1 1" },
+      { id: "duplicate", selectable: false },
+    ],
+  };
+  p.el("svg-discovered-ids").append(
+    Object.assign(document.createElement("option"), {
+      value: "blades",
+      textContent: "blades",
+    }),
+  );
+  p.el("svg-discovered-ids").value = "blades";
+  p.form();
+  p.useSvgId();
+  assert.equal(p.el("keyframe-target").value, "blades");
+  p.el("svg-copy-source-path").click();
+  assert.equal(
+    JSON.parse(p.el("property-content").value).svg_elements.blades.path_data,
+    "M0 0L1 1",
+  );
+  const content = JSON.parse(p.el("property-content").value);
+  content.source = "changed.svg";
+  fieldEdit(p, "property-content", JSON.stringify(content));
+  p.useSvgId();
+  assert.match(
+    p.el("svg-discovery-status").textContent,
+    /Source draft changed/,
+  );
+});
+test("SVG inspection rejects stale replies and does not issue requests during mixed drafts", async () => {
+  let resolve;
+  const m = fullPropertyModel();
+  for (const n of [m.layers[0], m.object_tree[0]]) {
+    n.source_fields.source = "fan.svg";
+    n.fields = structuredClone(n.source_fields);
+  }
+  const { p, calls } = await panel(m, (message, data) =>
+    message.action === "inspect_svg"
+      ? new Promise((r) => (resolve = r))
+      : fullHandler(message, data),
+  );
+  p.propertyDirty = true;
+  p.form();
+  await p.discoverSvg();
+  assert.equal(
+    calls.some((c) => c.action === "inspect_svg"),
+    false,
+  );
+  p.propertyDirty = false;
+  p.form();
+  const waiting = p.discoverSvg();
+  p.model = { ...p.model, revision: "changed" };
+  resolve({ ids: [], width: 1, height: 1, png: "", pick_png: "" });
+  await waiting;
+  assert.equal(p.svgInspection, null);
+});
+test("reference refactor preview is read-only, bound to the exact target and confirmed before apply", async () => {
+  const { p, calls } = await managementPanel((m, d) =>
+    m.action === "refactor_asset_plan"
+      ? {
+          token: "a".repeat(64),
+          original_retained: true,
+          scope: "Current graph only",
+          unresolved: 1,
+          changes: [
+            {
+              filename: "scene.yaml",
+              line: 3,
+              old: "assets/a.png",
+              new: "assets/new.png",
+            },
+          ],
+        }
+      : m.action === "refactor_asset_apply"
+        ? { applied: true, original_retained: true, references_updated: 1 }
+        : managementHandler(m, d),
+  );
+  await p.manageAsset("inspect_asset");
+  await p.refactorAsset(false);
+  assert.match(p.el("asset-refactor-preview").textContent, /scene.yaml:3/);
+  assert.equal(
+    calls.some((c) => c.action === "refactor_asset_apply"),
+    false,
+  );
+  globalThis.confirm = () => false;
+  await p.refactorAsset(true);
+  assert.equal(
+    calls.some((c) => c.action === "refactor_asset_apply"),
+    false,
+  );
+  globalThis.confirm = () => true;
+  p.el("asset-target").value = "other.png";
+  await p.refactorAsset(true);
+  assert.match(p.el("asset-manage-status").textContent, /exact refactor/);
+  p.el("asset-target").value = "new.png";
+  await p.refactorAsset(true);
+  const req = calls.find((c) => c.action === "refactor_asset_apply");
+  assert.equal(req.refactor_token, "a".repeat(64));
+  assert.equal(req.confirm_asset, true);
+});
