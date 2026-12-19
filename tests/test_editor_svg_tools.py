@@ -90,3 +90,68 @@ async def test_refactor_requires_plan_confirmation_and_retains_original(hass, tm
         tmp_path / "assets/new.svg"
     ).read_bytes()
     assert "assets/new.svg" in (tmp_path / "scene.yaml").read_text()
+
+
+async def test_floorplan_inspection_is_scene_sized_and_isolated(hass, tmp_path):
+    entry, model = await setup(hass, tmp_path)
+    coordinator = entry.runtime_data
+    original = coordinator.data.content
+    report = await handle_editor(
+        hass,
+        {
+            "action": "inspect_svg",
+            "entry_id": entry.entry_id,
+            "expected_revision": model["revision"],
+            "expected_state_revision": model["state_revision"],
+            "layer_id": "art",
+            "floorplan": True,
+            "pose_frame": 0,
+        },
+    )
+    assert report["source_space"] is False
+    assert report["layer_id"] == "art" and report["pose_frame"] == 0
+    assert Image.open(BytesIO(b64decode(report["png"]))).size == (40, 40)
+    assert coordinator.data.content == original
+
+
+async def test_global_refactor_registered_scopes_and_refreshed_helpers(hass, tmp_path):
+    entry, model = await setup(hass, tmp_path)
+    (tmp_path / "second.yaml").write_bytes((tmp_path / "scene.yaml").read_bytes())
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        title="Other",
+        unique_id="second.yaml",
+        data={"name": "Other", "scene_file": "second.yaml"},
+        options={ENABLED: True},
+    )
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    args = {
+        "entry_id": entry.entry_id,
+        "expected_revision": model["revision"],
+        "asset_root": "scene_assets",
+        "asset_folder": "",
+        "asset_name": "art.svg",
+        "asset_target": "new.svg",
+        "refactor_global": True,
+        "extended_refs": True,
+    }
+    info = await handle_editor(hass, {**args, "action": "inspect_asset"})
+    args["asset_revision"] = info["asset_revision"]
+    plan = await handle_editor(hass, {**args, "action": "refactor_asset_plan"})
+    assert set(plan["scenes"]) == {"scene.yaml", "second.yaml"}
+    assert len(plan["changes"]) == 2
+    await handle_editor(
+        hass,
+        {
+            **args,
+            "action": "refactor_asset_apply",
+            "confirm_asset": True,
+            "refactor_token": plan["token"],
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "assets/new.svg" in (tmp_path / "second.yaml").read_text()
+    assert other.runtime_data.last_update_success
+    assert other.runtime_data.scene["layers"][0]["source"] == "assets/new.svg"

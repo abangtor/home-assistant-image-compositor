@@ -4186,3 +4186,96 @@ test("path canvas Ctrl+Z is not intercepted by floorplan position history", asyn
   );
   assert.equal(intercepted, 0);
 });
+
+test("floorplan picking uses solid interior pixels, preserves previews and never saves", async () => {
+  const { p, calls } = await svgManagementPanel();
+  const width = 9,
+    height = 9,
+    pixels = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < pixels.length; i += 4) pixels.set([32, 32, 32, 255], i);
+  const report = {
+    layer: p.selected,
+    sourceField: "fan.svg",
+    width,
+    height,
+    pixels,
+    ids: [{ id: "blades", selectable: true, color: [32, 32, 32] }],
+    previousDraft: "prior-preview",
+    markers: true,
+  };
+  p.svgInspection = report;
+  p.svgFloorplan = report;
+  p.draftImage = "pick-preview";
+  p.el("svg-discovered-ids").append(
+    Object.assign(document.createElement("option"), {
+      value: "blades",
+      textContent: "blades",
+    }),
+  );
+  p.el("stage").getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 90,
+    height: 90,
+  });
+  p.form();
+  p.el("keyframe-target").value = "";
+  p.floorplanSvgClick({ clientX: 5, clientY: 5 });
+  assert.equal(p.el("keyframe-target").value, "");
+  assert.equal(p.canTransformControl(p.selectedObject(), "move"), false);
+  p.exitSvgFloorplan();
+  assert.equal(p.draftImage, "prior-preview");
+  assert.equal(p.el("markers").checked, true);
+  p.svgFloorplan = report;
+  p.draftImage = "pick-preview";
+  p.form();
+  p.floorplanSvgClick({ clientX: 45, clientY: 45 });
+  assert.equal(p.el("keyframe-target").value, "blades");
+  assert.equal(p.svgFloorplan, null); // New binding enters a property draft.
+  assert.equal(p.propertyDirty, true);
+  assert.equal(
+    calls.some((c) => c.action === "save_properties" || c.action === "save"),
+    false,
+  );
+});
+
+test("reference scopes are opt-in, included in requests and invalidate existing plans", async () => {
+  const { p, calls } = await managementPanel((m, d) =>
+    m.action === "refactor_asset_plan"
+      ? {
+          token: "c".repeat(64),
+          original_retained: true,
+          scope: "Registered graphs",
+          unresolved: 1,
+          changes: [
+            {
+              filename: "other/scene.yaml",
+              line: 1,
+              old: "assets/a.png",
+              new: "assets/new.png",
+              kind: "Jinja string literal",
+            },
+          ],
+        }
+      : managementHandler(m, d),
+  );
+  await p.manageAsset("inspect_asset");
+  assert.equal(p.el("refactor-global").checked, false);
+  assert.equal(p.el("refactor-extended").checked, false);
+  p.el("refactor-global").checked = true;
+  p.el("refactor-global").dispatchEvent(new Event("change"));
+  p.el("refactor-extended").checked = true;
+  p.el("refactor-extended").dispatchEvent(new Event("change"));
+  await p.refactorAsset(false);
+  const req = calls.find((c) => c.action === "refactor_asset_plan");
+  assert.equal(req.refactor_global, true);
+  assert.equal(req.extended_refs, true);
+  assert.match(
+    p.el("asset-refactor-preview").textContent,
+    /Jinja string literal/,
+  );
+  p.el("refactor-global").checked = false;
+  p.el("refactor-global").dispatchEvent(new Event("change"));
+  assert.equal(p.assetRefactorPlan, null);
+  assert.equal(p.el("asset-refactor-apply").disabled, true);
+});

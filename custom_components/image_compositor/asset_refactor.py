@@ -1,5 +1,6 @@
 """Confirmed static reference edits with rollback copies and an original asset alias."""
 
+import ast
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import yaml
+from jinja2 import Environment, TemplateSyntaxError
 from yaml.nodes import MappingNode, ScalarNode, SequenceNode
 from yaml.tokens import ScalarToken
 
@@ -19,7 +21,18 @@ from .scene import load_scene, scene_path
 from .source_editor import SourceReader, read_sources
 
 
-def prepare_refactor(root, name, folder, filename, target, expected):
+def prepare_refactor(
+    root,
+    name,
+    folder,
+    filename,
+    target,
+    expected,
+    *,
+    scenes=None,
+    protected=None,
+    extended=False,
+):
     root = Path(root).resolve(strict=True)
     directory = scene_path(root, name).parent
     upload_name(target)
@@ -40,18 +53,166 @@ def prepare_refactor(root, name, folder, filename, target, expected):
             raise ValueError(
                 "Target already exists; refactoring never overwrites assets"
             )
+    source = (directory / "assets" / folder / filename).resolve()
+    names = list(dict.fromkeys([name, *(scenes or [])]))
+    protected = list(dict.fromkeys(protected or []))
+    if len(set(names + protected)) > 32:
+        raise ValueError("Global planning supports at most 32 registered scenes")
+    reports = {}
+    documents = {}
+    changes = []
+    graphs = {}
+    unresolved = nodes = 0
+    known = {}
+    for scene in names:
+        report = scan_graph(root, scene, source, filename, target, extended)
+        reports[scene] = report
+        graphs[scene] = report["graph"]["source_revision"]
+        nodes += report["nodes"]
+        unresolved += report["unresolved"]
+        for file, text in report["graph"]["files"].items():
+            if file in known and known[file] != text:
+                raise ValueError("Sources changed during global planning")
+            known[file] = text
+        if (
+            nodes > 100000
+            or len(known) > 64
+            or sum(len(text.encode()) for text in known.values()) > 8 * 1024 * 1024
+        ):
+            raise ValueError("Global reference graph exceeds budget")
+        for file, pair in report["documents"].items():
+            if file in documents and documents[file] != pair:
+                raise ValueError("Shared include resolves differently across scenes")
+            documents[file] = pair
+        for row in report["changes"]:
+            if not any(
+                r["filename"] == row["filename"] and r["offset"] == row["offset"]
+                for r in changes
+            ):
+                changes.append(row)
+    for scene, report in reports.items():
+        for file, pair in documents.items():
+            if file in report["graph"]["files"] and file not in report["documents"]:
+                raise ValueError(
+                    "Shared include has ambiguous scene-relative references"
+                )
+    for scene in protected:
+        graph = read_sources(root, scene, locations=False)
+        if graph["error"]:
+            raise ValueError(
+                "Cannot safely inspect another registered scene's include graph"
+            )
+        graphs[scene] = graph["source_revision"]
+        if set(graph["files"]) & set(documents):
+            raise ValueError(
+                "Changed include is shared with an unselected/editor-disabled "
+                "scene; enable and include its scope explicitly"
+            )
+    if not changes:
+        raise ValueError(
+            "No definite references found; computed paths remain unresolved"
+        )
+    if len(changes) > 256 or len(json.dumps(changes).encode()) > 256 * 1024:
+        raise ValueError("Reference preview exceeds 256 edits/256 KiB")
+    for scene in names:
+        load_scene(
+            root,
+            scene,
+            SourceReader(
+                root,
+                {scene_path(root, file): raw for file, (_, raw) in documents.items()},
+            ),
+        )
+    token = hashlib.sha256(
+        json.dumps(
+            [graphs, expected, folder, filename, target, extended, changes],
+            ensure_ascii=False,
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return {
+        "token": token,
+        "changes": changes,
+        "unresolved": unresolved,
+        "scenes": names,
+        "original_retained": True,
+        "scope": "Registered selected YAML/include graphs. Explicit path fields"
+        + (
+            " plus reviewed variable/parameter values and literal paths inside Jinja"
+            if extended
+            else ""
+        )
+        + ". Computed names and helper overrides remain unchanged; "
+        "original asset retained.",
+        "_documents": documents,
+        "_source_revision": graphs[name],
+        "_graph_revisions": graphs,
+    }
+
+
+def verify_graphs(root, plan):
+    if any(
+        read_sources(root, name, locations=False)["source_revision"] != rev
+        for name, rev in plan["_graph_revisions"].items()
+    ):
+        raise ValueError("YAML graph changed; preview again")
+
+
+def rewrite_jinja(value, root, directory, source, filename, target):
+    if len(value.encode()) > 4096:
+        return None
+    try:
+        Environment().parse(value)
+        cursor = 0
+        edits = []
+        for _, kind, raw in Environment().lex(value):
+            pos = value.find(raw, cursor)
+            if pos < 0:
+                return None
+            cursor = pos + len(raw)
+            if kind != "string":
+                continue
+            try:
+                literal = ast.literal_eval(raw)
+            except (ValueError, SyntaxError):
+                continue
+            if (
+                isinstance(literal, str)
+                and literal.endswith(filename)
+                and local_path(root, directory, literal) == source
+            ):
+                edits.append(
+                    (
+                        pos,
+                        cursor,
+                        json.dumps(
+                            literal[: -len(filename)] + target, ensure_ascii=False
+                        ),
+                    )
+                )
+        if not edits:
+            return None
+        for start, end, new in reversed(edits):
+            value = value[:start] + new + value[end:]
+        Environment().parse(value)
+        return value
+    except (TemplateSyntaxError, RecursionError):
+        return None
+
+
+def scan_graph(root, name, source, filename, target, extended):
+    directory = scene_path(root, name).parent
     graph = read_sources(root, name, locations=False)
     if graph["error"]:
         raise ValueError("Repair the complete YAML graph before refactoring")
-    source = (directory / "assets" / folder / filename).resolve()
     documents, changes, unresolved = {}, [], 0
     visited = 0
     for file, text in graph["files"].items():
         tree = yaml.compose(text, Loader=yaml.SafeLoader)
         tokens = [t for t in yaml.scan(text) if isinstance(t, ScalarToken)]
-        replacements, pending, active = {}, [(tree, False, 0, False)], set()
+        replacements, pending, active = {}, [(tree, False, 0, False, False)], set()
         while pending:
-            node, semantic, depth, leaving = pending.pop()
+            node, semantic, depth, leaving, binding = pending.pop()
             if node is None:
                 continue
             if leaving:
@@ -63,12 +224,26 @@ def prepare_refactor(root, name, folder, filename, target, expected):
             if isinstance(node, ScalarNode):
                 if node.tag != "tag:yaml.org,2002:str":
                     continue
-                if semantic and ("{{" in node.value or "{%" in node.value):
+                new_value = None
+                kind = "literal path"
+                dynamic = "{{" in node.value or "{%" in node.value or "{#" in node.value
+                if dynamic and (semantic or binding):
                     unresolved += 1
-                if local_path(root, directory, node.value) != source:
-                    continue
-                if not semantic or not node.value.endswith(filename):
-                    unresolved += 1
+                    if extended and (semantic or binding):
+                        new_value = rewrite_jinja(
+                            node.value, root, directory, source, filename, target
+                        )
+                        kind = "Jinja string literal"
+                elif local_path(root, directory, node.value) == source:
+                    if (semantic or extended and binding) and node.value.endswith(
+                        filename
+                    ):
+                        new_value = node.value[: -len(filename)] + target
+                        if binding and not semantic:
+                            kind = "variable/parameter candidate"
+                    else:
+                        unresolved += 1
+                if new_value is None:
                     continue
                 token = next(
                     (
@@ -85,8 +260,18 @@ def prepare_refactor(root, name, folder, filename, target, expected):
                         "Cannot preserve this scalar's syntax; edit it manually"
                     )
                 key = (token.start_mark.index, token.end_mark.index)
-                replacement = node.value[: -len(filename)] + target
-                replacements[key] = json.dumps(replacement, ensure_ascii=False)
+                replacement = new_value
+                ending = text[token.start_mark.index : token.end_mark.index]
+                separator = (
+                    "\r\n"
+                    if ending.endswith("\r\n")
+                    else "\n"
+                    if ending.endswith("\n")
+                    else ""
+                )
+                replacements[key] = (
+                    json.dumps(replacement, ensure_ascii=False) + separator
+                )
                 if not any(
                     row["filename"] == file and row["offset"] == key[0]
                     for row in changes
@@ -98,6 +283,8 @@ def prepare_refactor(root, name, folder, filename, target, expected):
                             "old": node.value,
                             "new": replacement,
                             "offset": key[0],
+                            "kind": kind,
+                            "scene": name,
                         }
                     )
                     if len(changes) > 256:
@@ -106,22 +293,26 @@ def prepare_refactor(root, name, folder, filename, target, expected):
             if id(node) in active:
                 raise ValueError("Recursive YAML aliases require manual refactoring")
             active.add(id(node))
-            pending.append((node, semantic, depth, True))
+            pending.append((node, semantic, depth, True, binding))
             if isinstance(node, MappingNode):
                 for key, value in node.value:
+                    label = key.value if isinstance(key, ScalarNode) else ""
                     pending.append(
                         (
                             value,
-                            isinstance(key, ScalarNode)
-                            and key.value
-                            in {"source", "animated_source", "frames", "font"},
+                            label in {"source", "animated_source", "frames", "font"},
                             depth + 1,
                             False,
+                            (
+                                binding
+                                or label in {"variables", "parameters", "defaults"}
+                            )
+                            and label != "description",
                         )
                     )
             elif isinstance(node, SequenceNode):
                 pending.extend(
-                    (value, semantic, depth + 1, False) for value in node.value
+                    (value, semantic, depth + 1, False, binding) for value in node.value
                 )
         if replacements:
             candidate = text
@@ -146,12 +337,6 @@ def prepare_refactor(root, name, folder, filename, target, expected):
                     "20 YAML backups already exist; archive before refactoring"
                 )
             documents[file] = (old, new)
-    if not changes:
-        raise ValueError(
-            "No definite static path fields found; pa"
-            "rameter/Jinja references require manual "
-            "editing"
-        )
     load_scene(
         root,
         name,
@@ -159,27 +344,12 @@ def prepare_refactor(root, name, folder, filename, target, expected):
             root, {scene_path(root, f): new for f, (_, new) in documents.items()}
         ),
     )
-    token = hashlib.sha256(
-        json.dumps(
-            [graph["source_revision"], expected, folder, filename, target, changes],
-            ensure_ascii=False,
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
     return {
-        "token": token,
+        "documents": documents,
         "changes": changes,
         "unresolved": unresolved,
-        "original_retained": True,
-        "scope": (
-            "Static source/animated_source/frames/fon"
-            "t fields in current YAML/include graph o"
-            "nly; overrides, parameters, Jinja and ot"
-            "her helpers are not rewritten. Original "
-            "asset retained."
-        ),
-        "_documents": documents,
-        "_source_revision": graph["source_revision"],
+        "graph": graph,
+        "nodes": visited,
     }
 
 
@@ -197,17 +367,35 @@ def _replace(path, raw, mode):
             os.unlink(temporary)
 
 
-def apply_refactor(root, name, folder, filename, target, expected, token):
-    plan = prepare_refactor(root, name, folder, filename, target, expected)
+def apply_refactor(
+    root,
+    name,
+    folder,
+    filename,
+    target,
+    expected,
+    token,
+    *,
+    scenes=None,
+    protected=None,
+    extended=False,
+):
+    plan = prepare_refactor(
+        root,
+        name,
+        folder,
+        filename,
+        target,
+        expected,
+        scenes=scenes,
+        protected=protected,
+        extended=extended,
+    )
     if token != plan["token"]:
         raise ValueError("Refactor plan changed; preview again")
     root = Path(root).resolve(strict=True)
     backups, applied, created = [], [], None
-    if (
-        read_sources(root, name, locations=False)["source_revision"]
-        != plan["_source_revision"]
-    ):
-        raise ValueError("YAML graph changed; preview again")
+    verify_graphs(root, plan)
     with asset_directory(root, name, folder) as fd:
         info, before = inspect_fd(fd, filename)
         if info["asset_revision"] != expected:
@@ -230,11 +418,7 @@ def apply_refactor(root, name, folder, filename, target, expected, token):
         finally:
             os.close(source_fd)
         try:
-            if (
-                read_sources(root, name, locations=False)["source_revision"]
-                != plan["_source_revision"]
-            ):
-                raise ValueError("YAML graph changed before copying")
+            verify_graphs(root, plan)
             output = os.open(
                 target,
                 os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,

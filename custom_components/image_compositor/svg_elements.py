@@ -11,6 +11,7 @@ from .numeric import number
 from .render_cache import fingerprint
 from .svg import render_svg, svg_size
 from .svg_path import morph_path, path_data
+from .svg_pick import paint_pick
 
 NUMERIC = {
     "rotation": (-1_000_000, 1_000_000),
@@ -66,7 +67,9 @@ def sample(spec, progress):
     return result, origin
 
 
-def render_elements(raw, specs, progress_values, requested_width, remaining_pixels):
+def render_elements(
+    raw, specs, progress_values, requested_width, remaining_pixels, *, pick_palette=None
+):
     """Rasterize bounded poses, preserving original transforms inside wrappers."""
     markup, width, height = svg_size(raw, requested_width)
     if width * height * len(progress_values) > min(64_000_000, remaining_pixels):
@@ -127,6 +130,8 @@ def render_elements(raw, specs, progress_values, requested_width, remaining_pixe
                 parent.remove(node)
                 wrapper.append(node)
                 parent.insert(index, wrapper)
+        if pick_palette is not None:
+            paint_pick(root, pick_palette)
         # Revalidate wrapper depth, element/byte limits and the full safe subset.
         safe, w, h = svg_size(ET.tostring(root), width)
         key = fingerprint(safe)

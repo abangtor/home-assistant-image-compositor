@@ -1,6 +1,7 @@
-# Advanced SVG and reference tools (0.56)
+# Advanced SVG and reference tools (0.58)
 
-This release implements five previously deferred capabilities in **bounded forms**.
+These tools support SVG discovery, graphical path editing, floorplan part picking
+and reviewed reference refactoring in **bounded forms**.
 All inspector edits are property drafts until explicit Preview/Save. Reference
 refactoring is different: its confirmed Apply **writes files immediately**. Neither
 workflow installs an integration update or restarts HA.
@@ -23,11 +24,29 @@ published resolved scene (including Jinja resolution), never a client-supplied p
 | Freshness | Stale responses for a different layer/model are ignored. A changed draft source requires saving/reloading and rediscovery. External artwork/state changes can invalidate an old preview: discover again. Ordinary property Preview/Save validates current resources/IDs. |
 
 No source XML/script/CSS is inserted into the browser: only text labels and bounded
-PNG images. Source space avoids guessing through nested floorplan transforms; this
-is **not** whole-floorplan per-path hit testing. Picking non-ID-bearing geometry
-cannot create an ID in the SVG file. Definitions/clip paths/text are not editing targets.
+PNG images. The source-artwork preview is separate from the new floorplan mode
+below. Picking non-ID-bearing geometry cannot create an ID in the SVG file. Definitions/clip paths/text are not editing targets.
 
-## Static-reference asset refactoring
+## Floorplan SVG-part picking (0.58)
+
+Use **Pick SVG parts on floorplan** beside Discover SVG IDs. Save/discard other
+drafts first. This shows a matching still and logical pick map of the **saved,
+resolved scene**, not the source-space artwork. Click/tap the desired part in the
+main preview; **Exit SVG floorplan picking** restores the previous preview and
+marker preference. Selecting an existing binding does not edit it. Adding a binding
+creates a property draft and leaves picking; normal Preview/Save is still required.
+
+| Control / rule | Behavior |
+| --- | --- |
+| Frame | Current frozen frame, or frame zero outside frozen mode. Controls are read-only while picking; exit to change the frame. |
+| Geometry | The compositor itself renders nested groups, clipping, SVG element controls/path overrides, animation, rotation, layout and layer ordering. No inverse-transform guessing. |
+| Preview | At most1024px on the longest side, combined PNG payload at most6MiB. Two isolated renders, no live renderer cache/settings/file mutation. Existing full native frame/pixel/source limits apply. |
+| Hit regions | Nearest selectable source ID/group, subject to painted foreground occlusion. Logical fill/stroke colors replace gradients and nonzero SVG opacity. Other layers paint black with their alpha. Blend/hue/saturation effects are neutralized, so visually blended/partially transparent/tiny/edge regions may be unpickable. |
+| Edge refusal | Only opaque3×3 logical-color interiors are accepted. Use the ID dropdown for tiny/overlapping parts; clicks never invent IDs or edit source XML. |
+| Freshness | Source/state/settings checked before/after work; source/frame/font signatures checked across rendering, maximum512 distinct files. Changed resources reject the report. External changes after a report still require rediscovery; Preview/Save checks current resources. |
+| Isolation | Mouse/touch, root selection and marker behavior switch to picking; position edits/property changes or mode/helper changes leave it. No automatic Save or source writes. |
+
+## Reviewed asset-reference refactoring
 
 Open **Edit objects → asset picker → scene-local assets → Manage**, inspect the
 asset, enter a new filename, then **Preview static reference refactor**. Save or
@@ -39,19 +58,24 @@ Only **Apply reference refactor**, with confirmation, changes files.
 | Asset root | Scene-local `assets/` only; no public `www`, arbitrary paths, symlinks/hard links, overwrite or extension change. New simple filename follows existing upload/rename rules. |
 | Preview static reference refactor | Binds plan to current whole source graph, asset identity/content and target name. No files changed. Preview cap256 exact reference edits; source node/depth limits100000/64. |
 | Recognized references | Literal `source`, `animated_source`, `frames` items and `font` scalar values in current scene YAML/include graph that resolve to this exact asset. Includes/template-library bodies are scanned without flattening them. |
-| Other references | Jinja paths, parameter/default/variable indirection, text mentions, editor overrides, other helpers and unloaded/unreadable graphs are **not guessed or rewritten**. Unresolved mentions are reported; report is not proof of global non-use. |
+| Include all registered editor-enabled scenes | Checkbox, **off**. Plans across their source/include graphs, including unloaded but readable scenes. Source paths resolve relative to each scene's main directory. Scopes are derived server-side, not arbitrary client paths. |
+| Include reviewed variable/default values and Jinja path literals | Checkbox, **off**. Includes exact local path values inside variables, parameter/default bindings, plus exact string tokens inside Jinja asset/binding fields. Each candidate is labelled in the preview; review its purpose. No template evaluation. |
+| Other references | Computed filenames/concatenations, arbitrary code, unrelated text, saved editor overrides and unregistered files remain unchanged. Unresolved mentions are counted, not proof of global non-use. Original asset retained. |
+| Shared includes | Deduplicated when all selected contexts produce identical edits. Refuse differing scene-relative meanings or writes shared with unselected/editor-disabled registered helpers. Invalid/incomplete protected graphs also refuse planning. Enable/include intended scopes explicitly, or edit manually. |
+| Global budgets | Maximum32 registered scene paths, selected graph union64 files/8MiB,100000 scan nodes, depth64; preview256 edits/256KiB. Rewritten Jinja scalar at most4096 UTF-8 bytes. |
 | Apply reference refactor | Explicit confirmation. Creates new asset copy exclusively, then updates planned scalars through temporary-file replacement. Original asset **always retained** as compatibility alias for unresolved/other-helper paths. This is reference-safe renaming by copy, not destructive removal of the old file. |
 | Formatting | Preserves comments, anchors/aliases, surrounding whitespace, CRLF and UTF-8 BOM. Edited literal scalar is double-quoted for safe YAML escaping. No whole-file YAML dump or include flattening. |
 | Backups | Private `.filename.image-compositor-<id>.bak` for each changed YAML file; maximum20 per file, consistent with source editor. Preview refuses read-only/public-www YAML documents and invalid or incomplete graphs. |
 | Conflict handling | A changed asset/graph/target invalidates the plan. Apply re-prepares/rechecks it. Per-file checks and the integration source lock protect ordinary concurrent edits. No automatic retry. |
 | Failure/rollback | Attempts to restore only files still matching this operation's candidate bytes. If external changes prevent complete rollback, both asset copies and backups remain for manual recovery. Multi-file changes are not a filesystem-wide atomic transaction or crash-proof journal. Inspect files after uncertain failures. |
-| Applying to helper | Successful Apply requests scene reload. Saved property/structural overrides can still point to the original alias; they are not silently changed. No integration deployment/restart. |
+| Applying to helper | Successful Apply requests reload for loaded affected helpers. Saved property/structural overrides can still point to the original alias; they are not silently changed. No integration deployment/restart. |
 
 The original asset is intentionally not deleted, so shared includes/dynamic paths
 continue to have a valid file. Later changes to the **new** file do not synchronize
 the old copy. Review other helpers/Jinja/overrides before separately trashing it.
-To move between folders or refactor indirection/global references, use manual file
-and YAML tools; this version's confirmed automatic refactor is same-folder only.
+The new name remains in the same folder. Folder moves and arbitrary computed
+reference rewriting require manual tools. Changing either scope checkbox invalidates
+the preview; Apply binds to every selected/protected graph and the original asset.
 
 ## Statement-based graphical Jinja adjustments
 
@@ -82,8 +106,8 @@ Select a **path** ID. Under **SVG origin & static styling**, use **Copy discover
 source path to draft** after discovery, or type commands in **SVG path data**.
 This stores a `svg_elements.<id>.path_data` control; it does not edit the source SVG
 XML. Clearing/removing the control restores the original path. Other SVG target
-types refuse `path_data` even when invisible. The editor is a command-text editor,
-**not a Bézier-node canvas editor or a full SVG illustration application**.
+types refuse `path_data` even when invisible. The graphical canvas below edits literal
+paths; Jinja remains in the command-text editor. This is not a full SVG illustration app.
 
 ```yaml
 # In a source SVG layer targeting <path id="shape">:
@@ -125,12 +149,15 @@ shown. It is separate from the source-artwork picker and the floorplan preview.
 
 | Control / limit | Behavior |
 | --- | --- |
-| Supported grammar | Literal absolute `M`, `L`, `C`, `Q`, `Z` with repeated parameter groups. Relative commands, H/V/S/T/arcs and Jinja remain text-only with a reason; never auto-converted or evaluated. |
-| Point count/data | At most128 coordinate pairs,4096 UTF-8 bytes/1024 tokens, finite ±1000000 coordinates. Backend path/schema limits still apply. |
-| Canvas | Auto-fitted local path, blue endpoints, orange Bézier controls and dashed guide lines. Existing command letters/order/counts are retained; controls move independently. No topology/node insertion/deletion or whole-shape transform guessing. |
+| Supported grammar | All literal SVG commands `M/m L/l H/h V/v C/c S/s Q/q T/t A/a Z/z`, repeated parameter groups. Jinja stays text-only; never evaluated/baked. Ordinary point edits retain command case/grouping. |
+| Point count/data | At most128 handles (arc endpoint plus two radii count as3),4096 UTF-8 bytes/1024 tokens. Raw parameters finite±1000000; derived absolute coordinates bounded±4000000. Backend path limits still apply. |
+| Canvas | Auto-fitted local path, blue endpoints, orange Bézier controls and dashed guide lines. Existing command letters/order/counts are retained; controls move independently. Relative points display absolute local coordinates, but write deltas; later relative segments naturally move with earlier endpoints. H/V controls lock the unused axis. Smooth reflected controls are derived, not extra editable raw fields. |
 | Mouse/touch | Drag a nearby point; viewport remains fixed during gesture. One completed drag = one history step. Pointer cancellation/Escape restores pre-drag points. |
 | Selected path point | Accessible dropdown selects endpoint/control, including overlapping or hard-to-touch points. |
 | Point X/Y | Native numeric inputs (`step: any`), no Jinja. Invalid/incomplete input remains visible and blocks Apply until repaired/discarded. |
+| Arc controls (0.58) | Endpoint and two requested-radius handles, plus Radius X/Y, axis Angle, Large arc and Sweep fields. Radii nonnegative≤1000000, angle finite±1000000, flags0/1. SVG may automatically enlarge effective radii to connect endpoints; handles show requested parameters, not that effective ellipse. Invalid drafts remain repairable. |
+| Path topology tools (0.58) | Confirmed **Convert to absolute segments**, **Insert line after segment**, **Delete selected segment**, **Convert selected segment** (`L/Q/C/A`). Normalize relative/H/V/smooth commands to equivalent explicit absolute segments first. Undoable private edits; no server writes. Moveto deletion/conversion refused to preserve subpath starts. |
+| Topology semantics | Insertion adds a line10 units to the right (bounded); deletion removes the selected drawable segment including its controls. Conversion preserves its endpoint but generates straight interpolated curve controls/default arc parameters, so artwork may change. No automatic contour matching, arbitrary resampling or repair of other morph endpoints. Normalization may refuse derived coordinates outside raw backend bounds. |
 | Keyboard on canvas | Arrow keys move selected point1 unit; Shift10 units. Ctrl/Cmd+Z undoes; Shift+Ctrl/Cmd+Z or Ctrl/Cmd+Y redoes. Native input undo is not intercepted by floorplan position history. |
 | Undo/Redo point edit |20 entries per direction,128KiB total retained strings. No helper changes. New edits clear redo. Context/reload/apply clears local history. |
 | Apply path to property draft | Transfers local points into static `path_data` only, then use ordinary explicit Preview/Save properties. Original field/context must still match; rejected Apply keeps points/history. No automatic Save or server call. |
@@ -140,7 +167,7 @@ shown. It is separate from the source-artwork picker and the floorplan preview.
 Graphical editing does not change `animate.path_data` or insert keyframes. A path
 track still overrides the static path at playback, so removing that track reveals
 the edited static path. Use the timeline's value editor to change tracked points.
-This is not full vector-illustration software, whole-floorplan SVG node editing,
-arbitrary topology conversion or source SVG/XML file editing. Those broader tools
-remain open; the existing raw path editor/morpher supports more commands than this
-initial graphical surface.
+This does not edit source SVG/XML or automatically synchronize topology across
+an animation track. Keep all morph endpoint command letters/case/counts compatible;
+changing only a static path does not change the overriding animated path. Whole-shape
+illustration and arbitrary path resampling remain outside this control editor.

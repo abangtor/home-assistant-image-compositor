@@ -215,7 +215,9 @@ class SceneRenderer:
         prefix_reuse=True,
         still_preview=False,
         preview_frame=None,
+        svg_pick=None,
     ):
+        self.svg_pick = deepcopy(svg_pick)
         self.still_preview = bool(still_preview)
         self.explicit_pose = preview_frame is not None
         if self.explicit_pose and (
@@ -417,12 +419,16 @@ class SceneRenderer:
         imported, containers, svg_keys = {}, {}, {}
         total_pixels = actual_bytes = 0
         for layer, paths, parent in prepared:
-            if "svg_elements" in layer:
+            if (
+                "svg_elements" in layer
+                or self.svg_pick
+                and layer["id"] == self.svg_pick["layer"]
+            ):
                 item = paths[0]
                 if item[0].suffix.lower() != ".svg":
                     raise ValueError("svg_elements requires a .svg source file")
                 dynamic_svg = any(
-                    v.get("animate") for v in layer["svg_elements"].values()
+                    v.get("animate") for v in layer.get("svg_elements", {}).values()
                 )
                 phases = (
                     tuple(sample_progress(i) for i in range(len(timing)))
@@ -442,7 +448,14 @@ class SceneRenderer:
                     else coordinate(requested, parent["width"])
                 )
                 variant_key = fingerprint(
-                    ("svg_elements", item, layer["svg_elements"], phases, target_width)
+                    (
+                        "svg_elements",
+                        item,
+                        layer.get("svg_elements", {}),
+                        phases,
+                        target_width,
+                        self.svg_pick,
+                    )
                 )
                 try:
                     cached = self._cache.get("asset", variant_key)
@@ -458,10 +471,16 @@ class SceneRenderer:
                             raise ValueError("SVG exceeds byte budget")
                         images = render_elements(
                             raw,
-                            layer["svg_elements"],
+                            layer.get("svg_elements", {}),
                             phases,
                             target_width,
                             128_000_000 - total_pixels,
+                            **(
+                                {"pick_palette": self.svg_pick["palette"]}
+                                if self.svg_pick
+                                and layer["id"] == self.svg_pick["layer"]
+                                else {}
+                            ),
                         )
                         cached = (images, len(raw))
                         self._asset_bytes_read += len(raw)
@@ -1393,6 +1412,13 @@ class SceneRenderer:
         height, width = pixels.shape[:2]
         geometry = geometry or self._geometry((width, height), layer, image.size)
         new_width, new_height, rotation, x, y, opacity, hue, saturation, mode = geometry
+        if self.svg_pick:
+            hue, saturation, mode = 0, 1, "normal"
+            if "group" not in layer and layer["id"] != self.svg_pick["layer"]:
+                alpha = image.getchannel("A")
+                image = Image.new("RGBA", image.size)
+                image.putalpha(alpha)
+                content_key = fingerprint(("pick-black", content_key, layer["id"]))
         image, _ = self._transform(
             image,
             content_key,

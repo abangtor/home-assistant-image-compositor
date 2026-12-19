@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.58.0 — Expanded SVG canvas and reviewed reference scopes
+
+- Relative/H/V/smooth/arc path handles, requested-radius/flag controls and confirmed,
+  undoable absolute conversion, segment insertion/deletion and L/Q/C/A conversion.
+- Saved-floorplan SVG part picking through isolated native render transforms, with
+  frame selection, clipping/foreground occlusion and conservative edge refusal.
+- Opt-in registered-scene refactoring and reviewed variables/defaults/Jinja string
+  paths. Explicit plans, backups, conflicts/budgets and original asset alias retained.
+- No source XML writes, automatic morph repair or arbitrary computed-name guesses.
+
+
 ## 0.57.0 — Graphical SVG path points
 
 - Local-coordinate endpoint/control-point canvas for literal absolute M/L/C/Q/Z

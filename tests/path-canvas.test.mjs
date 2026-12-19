@@ -12,7 +12,7 @@ for (const key of [
   "KeyboardEvent",
 ])
   globalThis[key] = key === "window" ? window : window[key];
-const { editablePath, movedPoint } =
+const { editablePath, movedPoint, arcParameters, topologyEdit } =
   await import("../custom_components/image_compositor/www/path-canvas.js");
 const path = "M 0 0 L 20 0 C 25 0 25 20 20 20 Q 10 30 0 20 Z";
 function editor(source = path) {
@@ -66,11 +66,8 @@ test("path parser keeps topology and distinguishes curve controls/endpoints", ()
     m.segments.map((s) => [s.command, s.values.length]),
   );
 });
-test("relative, implicit, arc and templated paths stay text-only instead of being baked", () => {
+test("templated, malformed and oversized paths remain refused", () => {
   for (const source of [
-    "m0 0l1 1",
-    "M0 0 H1",
-    "M0 0 A1 1 0 0 0 2 2",
     "{{ path }}",
     "M0",
     "M0 0 X1 1",
@@ -182,4 +179,80 @@ test("canvas keyboard undo/redo is private and does not change source baseline",
   );
   assert.match(e.value, /M 3 0/);
   assert.equal(e.baseline, path);
+});
+
+test("relative points retain commands and later relative geometry follows SVG semantics", () => {
+  const source = "m 10 10 l 20 0 0 20 z m 50 0 l 5 5";
+  const m = editablePath(source);
+  assert.deepEqual(
+    m.absolute.map((s) => s.values),
+    [[10, 10], [30, 10], [30, 30], [], [60, 10], [65, 15]],
+  );
+  const changed = editablePath(movedPoint(source, 1, 35, 12));
+  assert.equal(changed.segments[1].command, "l");
+  assert.deepEqual(changed.segments[1].values, [25, 2, 0, 20]);
+  assert.deepEqual(changed.absolute[2].values, [35, 32]);
+});
+test("horizontal vertical and reflected smooth controls normalize accurately", () => {
+  const m = editablePath(
+    "M10 10 h20 v20 c0 5 10 5 10 0 s10 -5 10 0 q5 10 10 0 t10 0",
+  );
+  assert.equal(m.points[1].axis, "x");
+  assert.equal(m.points[2].axis, "y");
+  assert.deepEqual(m.absolute[4].values, [40, 25, 50, 25, 50, 30]);
+  assert.deepEqual(m.absolute[6].values, [65, 20, 70, 30]);
+  const { e } = editor("M0 0 H20 V30");
+  e.selected = 1;
+  e.render();
+  assert.equal(e.el("y").disabled, true);
+  assert.equal(e.el("x").disabled, false);
+});
+test("arc endpoint/radius handles and all arc parameters remain bounded", () => {
+  const source = "M0 0 a20 10 30 0 1 30 5";
+  const m = editablePath(source);
+  assert.equal(m.points.length, 4);
+  assert.equal(m.points[2].radius, 0);
+  const changed = editablePath(
+    arcParameters(source, 1, { rx: 25, angle: 60, large: 1, sweep: 0 }),
+  );
+  assert.deepEqual(changed.segments[1].values, [25, 10, 60, 1, 0, 30, 5]);
+  const p = m.points[2];
+  const radius = editablePath(
+    movedPoint(source, 2, p.cx + 30 * p.ux, p.cy + 30 * p.uy),
+  );
+  assert.ok(Math.abs(radius.segments[1].values[0] - 30) < 1e-8);
+  for (const patch of [{ rx: -1 }, { angle: Infinity }, { large: 2 }])
+    assert.throws(() => arcParameters(source, 1, patch));
+  assert.throws(() => editablePath("M0 0 A1 1 0 2 0 1 1"));
+});
+test("topology edits require confirmation, stay private and undo in one step", () => {
+  const { e, changes } = editor("m0 0 l20 20");
+  e.selected = 1;
+  e.render();
+  globalThis.confirm = () => false;
+  e.el("insert").click();
+  assert.equal(e.dirty, false);
+  globalThis.confirm = () => true;
+  e.el("insert").click();
+  assert.equal(editablePath(e.value).absolute.length, 3);
+  assert.equal(changes.length, 0);
+  e.el("undo").click();
+  assert.equal(e.value, "m0 0 l20 20");
+  e.el("segment-type").value = "C";
+  e.el("convert").click();
+  assert.match(e.value, /C /);
+  assert.throws(() => topologyEdit("M0 0 L1 1", 0, "delete"), /Moveto/);
+});
+test("invalid arc inputs block Apply but remain repairable without discarding", () => {
+  const { e } = editor("M0 0 A20 10 0 0 1 30 5");
+  e.selected = 1;
+  e.render();
+  e.el("rx").value = "";
+  e.el("rx").dispatchEvent(new Event("change"));
+  assert.equal(e.el("apply").disabled, true);
+  assert.equal(e.el("rx").disabled, false);
+  e.el("rx").value = "25";
+  e.el("rx").dispatchEvent(new Event("change"));
+  assert.equal(e.el("apply").disabled, false);
+  assert.equal(e.history.length, 1);
 });

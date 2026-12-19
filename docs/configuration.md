@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.57.0**.
+This reference describes **all integration-owned configuration fields in 0.58.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1215,8 +1215,21 @@ path-data editing/morphing are available in bounded forms.
 ## Graphical path-point editing (0.57)
 
 The selected SVG target's static `path_data` now has a local-coordinate point canvas
-for literal absolute M/L/C/Q/Z paths. Mouse/touch, numeric fields, Bézier guides,
+for all literal SVG commands, including relative/smooth commands and arcs. Mouse/touch, numeric fields, Bézier guides,
 keyboard and bounded undo operate on a private draft. Explicit Apply transfers it
-to properties; Preview/Save remain separate. No Jinja baking, topology conversion,
-source-file writes or animation keyframe insertion.
+to properties; Preview/Save remain separate. Arc parameters and confirmed topology
+tools are available. No Jinja baking, source-file writes or automatic keyframe insertion.
 [Complete controls, defaults, limits and remaining scope](editor-advanced-tools.md#graphical-path-point-canvas-057).
+
+
+## Expanded path, picking and reference tools (0.58)
+
+All literal SVG commands now support local graphical editing, including relative
+coordinates, H/V constraints, smooth curves and arc endpoints/radii. Confirmed,
+undoable topology tools insert/delete/convert segments without source XML writes.
+Pick SVG parts on the saved floorplan through the actual render pipeline. Asset
+refactoring can include registered editor-enabled scene graphs and reviewed
+variable/default/Jinja literal references. Both scope options default off; ambiguous
+shared includes/computed paths are never guessed. Original asset retained, backups
+and explicit Apply required.
+[Complete control tables, limits and safety boundaries](editor-advanced-tools.md).

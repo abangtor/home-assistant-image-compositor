@@ -141,3 +141,102 @@ def test_public_yaml_in_include_graph_is_not_rewritten(tmp_path):
     )
     with pytest.raises(ValueError, match="public-www"):
         prepare_refactor(*args)
+
+
+def test_extended_variables_and_jinja_literals_without_evaluation(tmp_path):
+    args = setup(tmp_path)
+    (tmp_path / "scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 20, height: 20}\n"
+        "variables: {art: assets/old.png}\nlayers:\n"
+        " - id: dynamic\n   source: >-\n"
+        "     {{ 'assets/old.png' if is_state('sensor.pick', 'on') else art }}\n"
+        " - id: computed\n"
+        "   source: \"{{ 'assets/' ~ states('sensor.name') ~ '.png' }}\n\"\n"
+        " - id: mention\n   text: assets/old.png\n"
+    )
+    with pytest.raises(ValueError, match="No definite"):
+        prepare_refactor(*args)
+    plan = prepare_refactor(*args, extended=True)
+    assert {row["kind"] for row in plan["changes"]} == {
+        "variable/parameter candidate",
+        "Jinja string literal",
+    }
+    assert plan["unresolved"] >= 2
+    apply_refactor(*args, plan["token"], extended=True)
+    text = (tmp_path / "scene.yaml").read_text()
+    assert "sensor.name" in text and "text: assets/old.png" in text
+    assert "assets/new.png" in text and "id: computed" in text
+
+
+def test_global_registered_graphs_patch_different_scene_directories(tmp_path):
+    args = setup(tmp_path)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 20, height: 20}\nlayers:\n"
+        " - id: second\n   source: ../assets/old.png\n"
+    )
+    plan = prepare_refactor(*args, scenes=["other/scene.yaml"])
+    assert len(plan["changes"]) == 2
+    assert len(plan["scenes"]) == 2
+    apply_refactor(*args, plan["token"], scenes=["other/scene.yaml"])
+    assert "../assets/new.png" in (tmp_path / "other/scene.yaml").read_text()
+
+
+def test_protected_and_ambiguous_shared_includes_refused(tmp_path):
+    args = setup(tmp_path)
+    (tmp_path / "second.yaml").write_bytes((tmp_path / "scene.yaml").read_bytes())
+    with pytest.raises(ValueError, match="unselected/editor-disabled"):
+        prepare_refactor(*args, protected=["second.yaml"])
+    plan = prepare_refactor(*args, scenes=["second.yaml"])
+    assert len(plan["changes"]) == 1
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 20, height: 20}\nlayers: !include ../layers.yaml\n"
+    )
+    with pytest.raises(ValueError, match="ambiguous"):
+        prepare_refactor(*args, scenes=["other/scene.yaml"])
+
+
+def test_global_scope_and_other_graph_changes_invalidate_token(tmp_path):
+    args = setup(tmp_path)
+    (tmp_path / "second.yaml").write_text(
+        "version: 1\ncanvas: {width: 20, height: 20}\nlayers: []\n"
+    )
+    plan = prepare_refactor(*args, scenes=["second.yaml"])
+    with pytest.raises(ValueError, match="plan changed"):
+        apply_refactor(*args, plan["token"])
+    (tmp_path / "second.yaml").write_text(
+        (tmp_path / "second.yaml").read_text() + "# edited\n"
+    )
+    with pytest.raises(ValueError, match="plan changed"):
+        apply_refactor(*args, plan["token"], scenes=["second.yaml"])
+    assert not (tmp_path / "assets/new.png").exists()
+
+
+def test_extended_component_defaults_and_parameters(tmp_path):
+    args = setup(tmp_path)
+    (tmp_path / "scene.yaml").write_text(
+        "version: 1\ncanvas: {width: 20, height: 20}\n"
+        "templates:\n  picture:\n    parameters:\n"
+        "      art: {default: assets/old.png}\n"
+        "    layer: {source: !param art}\n"
+        "layers:\n - id: a\n   template: picture\n"
+        " - id: b\n   template: picture\n"
+        "   parameters: {art: assets/old.png}\n"
+    )
+    plan = prepare_refactor(*args, extended=True)
+    assert len(plan["changes"]) == 2
+    apply_refactor(*args, plan["token"], extended=True)
+    assert "!param art" in (tmp_path / "scene.yaml").read_text()
+
+
+def test_jinja_only_changes_exact_string_tokens_and_preserves_block_separator(tmp_path):
+    from custom_components.image_compositor.asset_refactor import rewrite_jinja
+
+    setup(tmp_path)
+    source = tmp_path / "assets/old.png"
+    value = "{{ 'assets/old.png' if name == 'old.png' else 'assets/' ~ name }}"
+    new = rewrite_jinja(value, tmp_path, tmp_path, source, "old.png", "new.png")
+    assert '"assets/new.png"' in new
+    assert "name == 'old.png'" in new and "'assets/' ~ name" in new
+    assert rewrite_jinja("{{", tmp_path, tmp_path, source, "old.png", "new.png") is None

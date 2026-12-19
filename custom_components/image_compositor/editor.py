@@ -28,6 +28,7 @@ from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .asset_usage import usage_report
 from .const import DOMAIN
+from .floorplan_pick import floorplan_pick
 from .layout_editor import (
     ENABLED,
     LAYOUT,
@@ -127,20 +128,59 @@ async def handle_editor(hass, msg):
                 msg.get("asset_target"),
                 msg.get("asset_revision"),
             )
+            registered = [
+                (e.entry_id, e.data.get("scene_file"), bool(e.options.get(ENABLED)))
+                for e in hass.config_entries.async_entries(DOMAIN)
+                if isinstance(e.data.get("scene_file"), str)
+            ]
+            signature = fingerprint(registered)
+            scenes = (
+                [filename for _, filename, enabled in registered if enabled]
+                if msg.get("refactor_global", False)
+                else [entry.data["scene_file"]]
+            )
+            protected = [
+                filename
+                for _, filename, enabled in registered
+                if not enabled or filename not in scenes
+            ]
+            kwargs = {
+                "scenes": scenes,
+                "protected": protected,
+                "extended": msg.get("extended_refs", False),
+            }
             if not applying:
-                result = await hass.async_add_executor_job(prepare_refactor, *args)
-                if msg.get("expected_revision") != revision(entry, c):
-                    raise HomeAssistantError("Settings changed during planning")
+                result = await hass.async_add_executor_job(
+                    partial(prepare_refactor, *args, **kwargs)
+                )
+                after_registered = [
+                    (e.entry_id, e.data.get("scene_file"), bool(e.options.get(ENABLED)))
+                    for e in hass.config_entries.async_entries(DOMAIN)
+                    if isinstance(e.data.get("scene_file"), str)
+                ]
+                if msg.get("expected_revision") != revision(
+                    entry, c
+                ) or signature != fingerprint(after_registered):
+                    raise HomeAssistantError(
+                        "Registered scenes/settings changed during planning"
+                    )
                 return {
                     key: value
                     for key, value in result.items()
                     if not key.startswith("_")
                 }
             result = await hass.async_add_executor_job(
-                apply_refactor, *args, msg.get("refactor_token")
+                partial(apply_refactor, *args, msg.get("refactor_token"), **kwargs)
             )
-            c.reload_scene = True
-            hass.async_create_task(c.async_request_refresh())
+            for other in hass.config_entries.async_entries(DOMAIN):
+                coordinator = getattr(other, "runtime_data", None)
+                if (
+                    other.data.get("scene_file") in scenes
+                    and coordinator is not None
+                    and other.state is ConfigEntryState.LOADED
+                ):
+                    coordinator.reload_scene = True
+                    hass.async_create_task(coordinator.async_request_refresh())
             return result
     if msg["action"] in {
         "inspect_asset",
@@ -838,9 +878,19 @@ async def handle_scene(hass, entry, c, msg):
             source = selected.get("source")
             if not isinstance(source, str):
                 raise HomeAssistantError("Select a visible source SVG layer")
-            result = await hass.async_add_executor_job(
-                inspect_svg, c.root, entry.data["scene_file"], source
-            )
+            if msg.get("floorplan", False):
+                result = await hass.async_add_executor_job(
+                    floorplan_pick,
+                    c.root,
+                    entry.data["scene_file"],
+                    deepcopy(c.editor_snapshot),
+                    msg.get("layer_id"),
+                    msg.get("pose_frame", 0),
+                )
+            else:
+                result = await hass.async_add_executor_job(
+                    inspect_svg, c.root, entry.data["scene_file"], source
+                )
             after = await hass.async_add_executor_job(
                 read_revision, c.root, entry.data["scene_file"]
             )
@@ -1577,6 +1627,8 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("asset_archive"): vol.All(str, vol.Length(max=128)),
         vol.Optional("asset_target"): vol.All(str, vol.Length(max=80)),
         vol.Optional("asset_revision"): vol.All(str, vol.Length(min=64, max=64)),
+        vol.Optional("refactor_global", default=False): bool,
+        vol.Optional("extended_refs", default=False): bool,
         vol.Optional("refactor_token"): vol.All(str, vol.Length(min=64, max=64)),
         vol.Optional("confirm_asset", default=False): bool,
         vol.Optional("asset_data"): vol.All(str, vol.Length(max=MAX_ENCODED)),
@@ -1585,6 +1637,7 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("compact_structure", default=False): bool,
         vol.Optional("expected_revision"): str,
         vol.Optional("expected_state_revision"): int,
+        vol.Optional("floorplan", default=False): bool,
         vol.Optional("pose_frame"): vol.All(int, vol.Range(min=0, max=119)),
         vol.Optional("expected_geometry_revision"): vol.All(
             str, vol.Length(min=64, max=64)
@@ -1644,6 +1697,11 @@ async def setup_panel(hass, entry):
                     False,
                 ),
                 StaticPathConfig(
+                    "/image_compositor/path-geometry.js",
+                    str(Path(__file__).parent / "www/path-geometry.js"),
+                    False,
+                ),
+                StaticPathConfig(
                     "/image_compositor/path-canvas.js",
                     str(Path(__file__).parent / "www/path-canvas.js"),
                     False,
@@ -1668,7 +1726,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.57.0",
+            module_url="/image_compositor/editor.js?v=0.58.0",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

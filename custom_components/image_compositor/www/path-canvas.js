@@ -1,85 +1,12 @@
 // Local coordinate editing only. No SVG XML, template evaluation or server writes.
-const TOKEN =
-  /[MLCQZ]|[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?/g;
-const ARITY = { M: 2, L: 2, C: 6, Q: 4, Z: 0 };
-export function editablePath(source) {
-  if (
-    typeof source !== "string" ||
-    !source.trim() ||
-    new TextEncoder().encode(source).length > 4096
-  )
-    throw Error(
-      "Copy a discovered source path or enter a literal path (up to4096 bytes).",
-    );
-  if (source.includes("{{") || source.includes("{%"))
-    throw Error(
-      "Jinja paths remain text-only; the canvas never evaluates or bakes templates.",
-    );
-  if (source.replace(TOKEN, "").replace(/[,\s]/g, ""))
-    throw Error(
-      "Graphical editing requires absolute M, L, C, Q and Z commands. Other commands remain text-only.",
-    );
-  const tokens = source.match(TOKEN) || [],
-    segments = [],
-    points = [];
-  if (tokens[0] !== "M" || tokens.length > 1024)
-    throw Error("Start with M and use at most1024 tokens.");
-  for (let i = 0; i < tokens.length;) {
-    const command = tokens[i++],
-      values = [];
-    if (!Object.hasOwn(ARITY, command)) throw Error("Path command required.");
-    while (i < tokens.length && !Object.hasOwn(ARITY, tokens[i])) {
-      const value = Number(tokens[i++]);
-      if (!Number.isFinite(value) || Math.abs(value) > 1e6)
-        throw Error("Coordinates must be finite within ±1000000.");
-      values.push(value);
-    }
-    const count = ARITY[command];
-    if (
-      (!count && values.length) ||
-      (count && (!values.length || values.length % count))
-    )
-      throw Error("Command argument count mismatch.");
-    const segment = segments.length;
-    segments.push({ command, values });
-    for (let value = 0; value < values.length; value += 2) {
-      const control =
-        command === "C"
-          ? value % 6 < 4
-          : command === "Q"
-            ? value % 4 === 0
-            : false;
-      points.push({
-        segment,
-        value,
-        control,
-        label: `${points.length + 1} · ${command} ${control ? "control" : "endpoint"}`,
-      });
-    }
-  }
-  if (points.length > 128)
-    throw Error("Graphical editor supports at most128 coordinate pairs.");
-  return { segments, points };
-}
-export function pathString(model) {
-  const source = model.segments
-    .map(({ command, values }) =>
-      [command, ...values.map((v) => String(Number(v.toPrecision(12))))].join(
-        " ",
-      ),
-    )
-    .join(" ");
-  editablePath(source);
-  return source;
-}
-export function movedPoint(source, index, x, y) {
-  const model = editablePath(source),
-    point = model.points[index];
-  if (!point || ![x, y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6))
-    throw Error("Select a point and finite coordinates within ±1000000.");
-  model.segments[point.segment].values.splice(point.value, 2, x, y);
-  return pathString(model);
-}
+import {
+  editablePath,
+  pathString,
+  movedPoint,
+  arcParameters,
+  topologyEdit,
+} from "./path-geometry.js?v=0.58.0";
+export { editablePath, pathString, movedPoint, arcParameters, topologyEdit };
 export class CompositorPathCanvas extends HTMLElement {
   constructor() {
     super();
@@ -89,7 +16,7 @@ export class CompositorPathCanvas extends HTMLElement {
     this.history = [];
     this.future = [];
     this.selected = 0;
-    this.shadowRoot.innerHTML = `<style>:host{display:block;min-width:0}canvas{display:block;width:100%;height:auto;touch-action:none;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aaa)}button,input,select{font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#aaa);border-radius:5px;padding:7px;max-width:100%;box-sizing:border-box}button{cursor:pointer}button:disabled{opacity:.5}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--primary-color,#1976d2)}.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}input{width:110px}label{display:block;margin:6px 0}p{font-size:12px;line-height:1.5}[hidden]{display:none!important}</style><p>Local path coordinates only. Original SVG/group transforms, styling and animation tracks are not displayed. Blue endpoints and orange curve controls move independently. Apply to property draft, then Preview/Save properties.</p><canvas width="640" height="360" tabindex="0" aria-label="Local SVG path point canvas"></canvas><label>Selected path point<select id="point" aria-label="Selected path point"></select></label><div class="row"><label>Point X<input id="x" type="number" step="any" min="-1000000" max="1000000" aria-label="Path point X"></label><label>Point Y<input id="y" type="number" step="any" min="-1000000" max="1000000" aria-label="Path point Y"></label></div><div class="row"><button id="undo">Undo point edit</button><button id="redo">Redo point edit</button><button id="apply">Apply path to property draft</button><button id="cancel">Discard canvas edits</button></div><p id="path-canvas-status" role="status"></p>`;
+    this.shadowRoot.innerHTML = `<style>:host{display:block;min-width:0}canvas{display:block;width:100%;height:auto;touch-action:none;background:var(--primary-background-color,#f4f6f8);border:1px solid var(--divider-color,#aaa)}button,input,select{font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#aaa);border-radius:5px;padding:7px;max-width:100%;box-sizing:border-box}button{cursor:pointer}button:disabled{opacity:.5}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--primary-color,#1976d2)}.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}input{width:110px}label{display:block;margin:6px 0}p{font-size:12px;line-height:1.5}[hidden]{display:none!important}</style><p>Local path coordinates only. Original SVG/group transforms, styling and animation tracks are not displayed. Blue endpoints and orange controls use local absolute coordinates. Relative commands retain their deltas; later relative geometry follows SVG rules. Arc handles show requested radii. Apply to property draft, then Preview/Save properties.</p><canvas width="640" height="360" tabindex="0" aria-label="Local SVG path point canvas"></canvas><label>Selected path point<select id="point" aria-label="Selected path point"></select></label><div class="row"><label>Point X<input id="x" type="number" step="any" min="-4000000" max="4000000" aria-label="Path point X"></label><label>Point Y<input id="y" type="number" step="any" min="-4000000" max="4000000" aria-label="Path point Y"></label></div><fieldset id="arc" hidden><legend>Arc parameters (requested SVG radii)</legend><label>Radius X<input id="rx" type="number" min="0" max="1000000" step="any" aria-label="Arc radius X"></label><label>Radius Y<input id="ry" type="number" min="0" max="1000000" step="any" aria-label="Arc radius Y"></label><label>Angle<input id="angle" type="number" step="any" aria-label="Arc axis angle"></label><label><input id="large" type="checkbox"> Large arc</label><label><input id="sweep" type="checkbox"> Sweep</label></fieldset><details><summary>Path topology tools</summary><p>These normalize to absolute segments and change command topology. Morph endpoints must be kept compatible.</p><button id="absolute">Convert to absolute segments</button><button id="insert">Insert line after segment</button><button id="delete">Delete selected segment</button><label>Convert segment to<select id="segment-type" aria-label="Segment command type"><option>L</option><option>Q</option><option>C</option><option>A</option></select></label><button id="convert">Convert selected segment</button></details><div class="row"><button id="undo">Undo point edit</button><button id="redo">Redo point edit</button><button id="apply">Apply path to property draft</button><button id="cancel">Discard canvas edits</button></div><p id="path-canvas-status" role="status"></p>`;
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.el("point").onchange = () => {
       if (this.disabled || this.drag || this.error) return;
@@ -97,6 +24,48 @@ export class CompositorPathCanvas extends HTMLElement {
       this.render();
     };
     for (const axis of ["x", "y"]) this.el(axis).oninput = () => this.numeric();
+    for (const key of ["rx", "ry", "angle", "large", "sweep"])
+      this.el(key).onchange = () => {
+        if (this.disabled || this.drag || !this.model) return;
+        const patch = {};
+        for (const name of ["rx", "ry", "angle"])
+          patch[name] =
+            this.el(name).value.trim() === ""
+              ? NaN
+              : Number(this.el(name).value);
+        patch.large = Number(this.el("large").checked);
+        patch.sweep = Number(this.el("sweep").checked);
+        try {
+          this.commit(arcParameters(this.value, this.selected, patch));
+        } catch (error) {
+          this.error = error.message;
+          this.notify();
+          this.controls();
+          this.el("status").textContent = this.error;
+        }
+      };
+    for (const action of ["absolute", "insert", "delete", "convert"])
+      this.el(action).onclick = () => {
+        if (this.disabled || this.drag || this.error || !this.model) return;
+        if (
+          !confirm(
+            "Change path command topology in the private draft? Relative/smooth commands become absolute. Morph endpoint topology must be updated compatibly. No files are written.",
+          )
+        )
+          return;
+        try {
+          this.commit(
+            topologyEdit(
+              this.value,
+              this.selected,
+              action,
+              this.el("segment-type").value,
+            ),
+          );
+        } catch (error) {
+          this.el("status").textContent = error.message;
+        }
+      };
     this.el("undo").onclick = () => this.travel(false);
     this.el("redo").onclick = () => this.travel(true);
     this.el("cancel").onclick = () => {
@@ -285,10 +254,10 @@ export class CompositorPathCanvas extends HTMLElement {
     this.render();
   }
   point(index = this.selected) {
-    const p = this.model.points[index],
-      values = this.model.segments[p.segment].values;
-    return { x: values[p.value], y: values[p.value + 1] };
+    const p = this.model.points[index];
+    return { x: p.x, y: p.y };
   }
+
   view() {
     const points = this.model.points.map((_, index) => this.point(index));
     const minX = Math.min(...points.map((p) => p.x)),
@@ -324,6 +293,19 @@ export class CompositorPathCanvas extends HTMLElement {
     const blocked = this.disabled || !this.model || !!this.drag;
     for (const id of ["x", "y", "point"])
       this.el(id).disabled = blocked || (id === "point" && !!this.error);
+    const selected = this.model?.points[this.selected];
+    if (selected?.axis === "x") this.el("y").disabled = true;
+    if (selected?.axis === "y") this.el("x").disabled = true;
+    for (const id of ["rx", "ry", "angle", "large", "sweep"])
+      this.el(id).disabled = blocked || !selected?.arc;
+    for (const id of [
+      "absolute",
+      "insert",
+      "delete",
+      "convert",
+      "segment-type",
+    ])
+      this.el(id).disabled = blocked || !!this.error;
     this.el("undo").disabled = blocked || !!this.error || !this.history.length;
     this.el("redo").disabled = blocked || !!this.error || !this.future.length;
     this.el("apply").disabled = blocked || !!this.error || !this.dirty;
@@ -342,6 +324,19 @@ export class CompositorPathCanvas extends HTMLElement {
       }
       this.el("point").value = String(this.selected);
       const { x, y } = this.point();
+      const arc = this.model.points[this.selected].arc;
+      this.el("arc").hidden = !arc;
+      if (arc && !keepInputs) {
+        const v = this.model.segments[arc.segment].values;
+        for (const [key, index] of [
+          ["rx", 0],
+          ["ry", 1],
+          ["angle", 2],
+        ])
+          this.el(key).value = String(v[arc.offset + index]);
+        this.el("large").checked = !!v[arc.offset + 3];
+        this.el("sweep").checked = !!v[arc.offset + 4];
+      }
       if (!keepInputs) {
         this.el("x").value = String(x);
         this.el("y").value = String(y);
@@ -351,6 +346,7 @@ export class CompositorPathCanvas extends HTMLElement {
         `${this.model.points.length} points · ${this.dirty ? "Unsaved local canvas edits" : "No local edits"}. Arrow keys move1 unit; Shift10. Escape cancels a drag.`;
     } catch (error) {
       this.model = null;
+      this.el("arc").hidden = true;
       this.el("point").replaceChildren();
       this.el("x").value = this.el("y").value = "";
       this.el("status").textContent = error.message;
@@ -386,8 +382,8 @@ export class CompositorPathCanvas extends HTMLElement {
       ctx.lineTo(c, d);
       ctx.stroke();
     };
-    for (const { command, values } of this.model.segments) {
-      const arity = ARITY[command];
+    for (const { command, values } of this.model.absolute) {
+      const arity = { M: 2, L: 2, C: 6, Q: 4, A: 7, Z: 0 }[command];
       if (command === "Z") {
         x = sx;
         y = sy;
@@ -482,8 +478,8 @@ export class CompositorPathCanvas extends HTMLElement {
       this.value = movedPoint(
         d.before,
         this.selected,
-        Math.max(-1e6, Math.min(1e6, x)),
-        Math.max(-1e6, Math.min(1e6, y)),
+        Math.max(-4e6, Math.min(4e6, x)),
+        Math.max(-4e6, Math.min(4e6, y)),
       );
       this.model = editablePath(this.value);
       const p = this.point();
