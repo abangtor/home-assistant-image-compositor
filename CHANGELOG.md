@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.57.0 — Graphical SVG path points
+
+- Local-coordinate endpoint/control-point canvas for literal absolute M/L/C/Q/Z
+  paths, mouse/touch dragging, numeric coordinates and Bézier guides.
+- Bounded undo/redo, keyboard movement, cancellation and explicit Apply to property
+  draft before normal Preview/Save. Stale rejected Apply retains local edits.
+- Templates/other commands remain text-only; no source XML writes, transform guessing,
+  node insertion/topology changes or automatic animation keyframes.
+
 ## 0.56.0 — SVG discovery, picking, paths and guarded refactoring
 
 - Discover source SVG IDs and select parts from a bounded source-space preview;

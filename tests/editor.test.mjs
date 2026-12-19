@@ -4094,3 +4094,95 @@ test("reference refactor preview is read-only, bound to the exact target and con
   assert.equal(req.refactor_token, "a".repeat(64));
   assert.equal(req.confirm_asset, true);
 });
+
+test("path canvas edits require Apply before guarded property Preview/Save", async () => {
+  const { p, calls } = await svgTimelinePanel();
+  fieldEdit(p, "svg-style-path_data", "M 0 0 L 10 10 Z");
+  const canvas = p.el("path-canvas");
+  canvas.el("x").value = "2";
+  canvas.el("x").dispatchEvent(new Event("input"));
+  assert.equal(p.pathCanvasDirty, true);
+  assert.equal(p.el("save-properties").disabled, true);
+  assert.equal(p.el("keyframe-target").disabled, true);
+  assert.equal(p.el("svg-style-path_data").disabled, true);
+  await p.propertyAction(false);
+  assert.equal(
+    calls.some((c) => c.action === "preview_properties"),
+    false,
+  );
+  canvas.el("apply").click();
+  assert.equal(p.pathCanvasDirty, false);
+  assert.equal(p.propertyDirty, true);
+  assert.match(p.el("svg-style-path_data").value, /M 2 0/);
+  await p.propertyAction(false);
+  assert.equal(
+    calls.find((c) => c.action === "preview_properties").properties.fields
+      .svg_elements.blades.path_data,
+    "M 2 0 L 10 10 Z",
+  );
+});
+test("discarded canvas edits restore clean state and target/layer changes cannot silently lose edits", async () => {
+  const { p } = await svgTimelinePanel();
+  fieldEdit(p, "svg-style-path_data", "M0 0 L10 10");
+  p.propertyDirty = false;
+  const canvas = p.el("path-canvas");
+  canvas.el("x").value = "5";
+  canvas.el("x").dispatchEvent(new Event("input"));
+  globalThis.confirm = () => false;
+  assert.equal(p.selectLayer("root.child"), false);
+  assert.equal(p.pathCanvasDirty, true);
+  globalThis.confirm = () => true;
+  canvas.el("cancel").click();
+  assert.equal(p.pathCanvasDirty, false);
+  assert.equal(p.propertyDirty, false);
+  canvas.el("x").value = "6";
+  canvas.el("x").dispatchEvent(new Event("input"));
+  await p.load();
+  assert.equal(p.pathCanvasDirty, false);
+  assert.equal(p.propertyDirty, false);
+});
+test("path canvas cannot bake Jinja or alter an animated path track", async () => {
+  const { p } = await svgTimelinePanel();
+  fieldEdit(p, "svg-style-path_data", "{{ chosen_path }}");
+  const canvas = p.el("path-canvas");
+  assert.equal(canvas.model, null);
+  assert.match(canvas.el("status").textContent, /Jinja/);
+  fieldEdit(p, "svg-style-path_data", "M0 0 L10 10");
+  const before = JSON.parse(p.el("property-content").value).svg_elements.blades
+    .animate;
+  canvas.el("x").value = "1";
+  canvas.el("x").dispatchEvent(new Event("input"));
+  canvas.el("apply").click();
+  assert.deepEqual(
+    JSON.parse(p.el("property-content").value).svg_elements.blades.animate,
+    before,
+  );
+});
+
+test("path canvas retains stale rejected Apply instead of silently dropping its draft", async () => {
+  const { p } = await svgTimelinePanel();
+  fieldEdit(p, "svg-style-path_data", "M0 0 L10 10");
+  const canvas = p.el("path-canvas");
+  canvas.el("x").value = "4";
+  canvas.el("x").dispatchEvent(new Event("input"));
+  p.el("svg-style-path_data").value = "M0 0 L20 20";
+  canvas.el("apply").click();
+  assert.equal(p.pathCanvasDirty, true);
+  assert.equal(canvas.dirty, true);
+  assert.match(p.el("property-status").textContent, /retained/);
+});
+
+test("path canvas Ctrl+Z is not intercepted by floorplan position history", async () => {
+  const { p } = await svgTimelinePanel();
+  let intercepted = 0;
+  p.travel = () => intercepted++;
+  p.el("path-canvas").dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(intercepted, 0);
+});

@@ -114,3 +114,33 @@ Use exported picture sequences for incompatible artwork/topology changes. Source
 file node creation, arbitrary artwork transforms on a node canvas and raw XML file
 editing are outside this command-control editor. File backups/refactoring above do
 not apply to path property drafts: those use helper options and explicit Save.
+
+## Graphical path-point canvas (0.57)
+
+Select an SVG path binding and open **SVG origin & static styling → Graphical path
+points (local coordinates)**. First copy the discovered source path into the draft,
+or enter a literal `path_data`. The canvas edits **local path coordinates** only:
+source SVG/group transforms, source styling, clipping and animation poses are not
+shown. It is separate from the source-artwork picker and the floorplan preview.
+
+| Control / limit | Behavior |
+| --- | --- |
+| Supported grammar | Literal absolute `M`, `L`, `C`, `Q`, `Z` with repeated parameter groups. Relative commands, H/V/S/T/arcs and Jinja remain text-only with a reason; never auto-converted or evaluated. |
+| Point count/data | At most128 coordinate pairs,4096 UTF-8 bytes/1024 tokens, finite ±1000000 coordinates. Backend path/schema limits still apply. |
+| Canvas | Auto-fitted local path, blue endpoints, orange Bézier controls and dashed guide lines. Existing command letters/order/counts are retained; controls move independently. No topology/node insertion/deletion or whole-shape transform guessing. |
+| Mouse/touch | Drag a nearby point; viewport remains fixed during gesture. One completed drag = one history step. Pointer cancellation/Escape restores pre-drag points. |
+| Selected path point | Accessible dropdown selects endpoint/control, including overlapping or hard-to-touch points. |
+| Point X/Y | Native numeric inputs (`step: any`), no Jinja. Invalid/incomplete input remains visible and blocks Apply until repaired/discarded. |
+| Keyboard on canvas | Arrow keys move selected point1 unit; Shift10 units. Ctrl/Cmd+Z undoes; Shift+Ctrl/Cmd+Z or Ctrl/Cmd+Y redoes. Native input undo is not intercepted by floorplan position history. |
+| Undo/Redo point edit |20 entries per direction,128KiB total retained strings. No helper changes. New edits clear redo. Context/reload/apply clears local history. |
+| Apply path to property draft | Transfers local points into static `path_data` only, then use ordinary explicit Preview/Save properties. Original field/context must still match; rejected Apply keeps points/history. No automatic Save or server call. |
+| Discard canvas edits | Restores last applied/property-field baseline, leaving earlier property drafts intact. Not a reset to original SVG/YAML. |
+| Draft/mode protection | Target/style/timeline controls and Preview/Save are blocked during private canvas edits. Apply or Discard first. Switching layers/reloading uses the ordinary discard guard and resets local context; no silently carried stale points. |
+
+Graphical editing does not change `animate.path_data` or insert keyframes. A path
+track still overrides the static path at playback, so removing that track reveals
+the edited static path. Use the timeline's value editor to change tracked points.
+This is not full vector-illustration software, whole-floorplan SVG node editing,
+arbitrary topology conversion or source SVG/XML file editing. Those broader tools
+remain open; the existing raw path editor/morpher supports more commands than this
+initial graphical surface.

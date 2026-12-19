@@ -1,6 +1,6 @@
 # Complete configuration reference
 
-This reference describes **all integration-owned configuration fields in 0.56.0**.
+This reference describes **all integration-owned configuration fields in 0.57.0**.
 Defaults and limits are checked against the implementation, not inferred from
 Lovelace syntax. `/config` means your HA configuration directory (the actual path
 can differ on Container installs); paths are on the HA server, not your browser.
@@ -1210,3 +1210,13 @@ SVG ID discovery/source-space picking, exact static reference refactoring across
 current YAML graph, local statement-template graphical adjustments and compatible
 path-data editing/morphing are available in bounded forms.
 [Complete controls, defaults, budgets, backup/rollback behavior and limitations](editor-advanced-tools.md).
+
+
+## Graphical path-point editing (0.57)
+
+The selected SVG target's static `path_data` now has a local-coordinate point canvas
+for literal absolute M/L/C/Q/Z paths. Mouse/touch, numeric fields, Bézier guides,
+keyboard and bounded undo operate on a private draft. Explicit Apply transfers it
+to properties; Preview/Save remain separate. No Jinja baking, topology conversion,
+source-file writes or animation keyframe insertion.
+[Complete controls, defaults, limits and remaining scope](editor-advanced-tools.md#graphical-path-point-canvas-057).

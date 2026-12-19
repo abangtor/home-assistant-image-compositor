@@ -259,6 +259,9 @@ async def test_panel_lifecycle_and_native_options_not_hijacked(hass, tmp_path):
             hass, SimpleNamespace(entry_id="second", options={ENABLED: True})
         )
         paths.assert_awaited_once()
+        assert "/image_compositor/path-canvas.js" in {
+            item.url_path for item in paths.await_args.args[0]
+        }
         assert "/image_compositor/keyframe-editor.js" in {
             item.url_path for item in paths.await_args.args[0]
         }

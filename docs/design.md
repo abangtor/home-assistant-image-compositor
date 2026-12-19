@@ -1154,3 +1154,16 @@ arc flags before morphing. sample_track's optional internal interpolation callba
 preserves float coordinates while existing color interpolation remains rounded. Only
 path targets accept path_data; generated SVG revalidated under original safety budgets.
 All tools remain in existing explicit draft/preview/save or confirmed file-write APIs.
+
+
+### Local path-point canvas (0.57)
+
+Separate path-canvas.js module parses a strict literal absolute M/L/C/Q/Z subset,
+128 coordinate pairs/4096 bytes, preserves command topology and uses float coordinates.
+No XML, templates, backend routes or transformed-asset geometry. Own 640x360 auto-fit
+view fixed during drag; mouse/touch/keyboard/numeric edits stay private. Parent marks
+private drafts unsaved, disables conflicting controls/Preview/Save, preserves prior
+property dirty state on discard, and applies only when original field/context match.
+Cancelable path-change retains points/history on rejected Apply. Layer/reload epoch
+invalidates old point contexts. Normal property/source/pose guards authoritative.
+Timeline undo and position undo remain separate; source/Jinja fields not evaluated.

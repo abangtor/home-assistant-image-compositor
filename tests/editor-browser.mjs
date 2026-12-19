@@ -70,6 +70,15 @@ const server = createServer(async (req, res) => {
         "utf8",
       );
       type = "text/javascript";
+    } else if (path === "/path-canvas.js") {
+      body = await readFile(
+        new URL(
+          "../custom_components/image_compositor/www/path-canvas.js",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      type = "text/javascript";
     } else if (path === "/keyframe-editor.js") {
       body = await readFile(
         new URL(
@@ -1926,6 +1935,71 @@ try {
     assert.equal(
       await page.evaluate(() => window.panel.el("svg-style-path_data").value),
       "M0 0 L20 0 L20 20 Z",
+    );
+    await page
+      .getByText("Graphical path points (local coordinates)", { exact: true })
+      .click();
+    const localPath = page.getByLabel("Local SVG path point canvas", {
+      exact: true,
+    });
+    await localPath.scrollIntoViewIfNeeded();
+    const coords = await page.evaluate(() => {
+      const e = window.panel.el("path-canvas"),
+        b = e.canvas.getBoundingClientRect(),
+        p = e.point(),
+        v = e.view();
+      return {
+        x: b.x + ((p.x * v.scale + v.x) * b.width) / 640,
+        y: b.y + ((p.y * v.scale + v.y) * b.height) / 360,
+      };
+    });
+    if (name === "mobile") {
+      const client = await context.newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: coords.x, y: coords.y, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: coords.x + 24, y: coords.y + 12, id: 1 }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } else {
+      await page.mouse.move(coords.x, coords.y);
+      await page.mouse.down();
+      await page.mouse.move(coords.x + 24, coords.y + 12, { steps: 3 });
+      await page.mouse.up();
+    }
+    assert.equal(await page.evaluate(() => window.panel.pathCanvasDirty), true);
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Save properties", exact: true })
+        .isEnabled(),
+      false,
+    );
+    await page
+      .getByRole("button", { name: "Undo point edit", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Redo point edit", exact: true })
+      .click();
+    await page.getByLabel("Path point X", { exact: true }).fill("2.5");
+    await page
+      .getByRole("button", {
+        name: "Apply path to property draft",
+        exact: true,
+      })
+      .click();
+    assert.equal(
+      await page.evaluate(() => window.panel.pathCanvasDirty),
+      false,
+    );
+    assert.match(
+      await page.evaluate(() => window.panel.el("svg-style-path_data").value),
+      /^M 2.5 /,
     );
     await page
       .getByLabel("Track property", { exact: true })
