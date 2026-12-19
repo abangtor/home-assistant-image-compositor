@@ -4279,3 +4279,62 @@ test("reference scopes are opt-in, included in requests and invalidate existing 
   assert.equal(p.assetRefactorPlan, null);
   assert.equal(p.el("asset-refactor-apply").disabled, true);
 });
+
+test("floorplan touch uses primary pointer taps once, ignoring compatibility clicks", async () => {
+  const { p } = await svgManagementPanel();
+  p.svgFloorplan = { layer: p.selected };
+  let picked = 0;
+  p.floorplanSvgClick = () => picked++;
+  const event = {
+    pointerType: "touch",
+    isPrimary: true,
+    pointerId: 7,
+    button: 0,
+    clientX: 40,
+    clientY: 40,
+    target: p.el("stage"),
+  };
+  p.el("stage").onpointerdown(event);
+  p.el("stage").onpointerup({ ...event, clientX: 42 });
+  assert.equal(picked, 1);
+  assert.ok(p.suppressCanvasClickUntil > Date.now());
+  p.canvasSelect(event);
+  assert.equal(picked, 1);
+  assert.equal(p.svgPickTap, null);
+});
+test("floorplan swipes, cancelled pointers, stale contexts and secondary touches do not pick", async () => {
+  const { p } = await svgManagementPanel();
+  p.svgFloorplan = { layer: p.selected };
+  let picked = 0;
+  p.floorplanSvgClick = () => picked++;
+  const event = {
+    pointerType: "pen",
+    isPrimary: true,
+    pointerId: 7,
+    button: 0,
+    clientX: 40,
+    clientY: 40,
+    target: p.el("stage"),
+  };
+  p.el("stage").onpointerdown(event);
+  p.el("stage").onpointermove({ ...event, clientY: 52 });
+  p.el("stage").onpointerup(event);
+  p.canvasSelect(event);
+  assert.equal(picked, 0);
+  p.el("stage").onpointerdown(event);
+  p.el("stage").onpointercancel();
+  p.el("stage").onpointerup(event);
+  p.canvasSelect(event);
+  assert.equal(picked, 0);
+  p.el("stage").onpointerdown({ ...event, isPrimary: false });
+  p.el("stage").onpointerup(event);
+  p.el("stage").onpointerdown(event);
+  p.model = { ...p.model };
+  p.el("stage").onpointerup(event);
+  p.el("stage").onpointerdown(event);
+  p.el("stage").onpointerup({ ...event, pointerId: 8 });
+  assert.ok(p.svgPickTap);
+  p.exitSvgFloorplan();
+  assert.equal(p.svgPickTap, null);
+  assert.equal(picked, 0);
+});

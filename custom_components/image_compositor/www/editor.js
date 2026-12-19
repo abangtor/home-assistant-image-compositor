@@ -834,21 +834,36 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("reset-all").onclick = () => this.reset(true);
     const stage = this.el("stage");
     stage.onpointerdown = (e) => {
+      if (this.svgFloorplan) {
+        this.beginSvgPickTap(e);
+        return;
+      }
       if (!this.beginTransform(e)) this.beginDrag(e);
     };
     stage.onpointermove = (e) => {
+      if (this.svgFloorplan) {
+        this.moveSvgPickTap(e);
+        return;
+      }
       if (this.transformGesture) this.transformMove(e);
       else this.dragMove(e);
     };
     stage.onpointerup = (e) => {
+      if (this.svgFloorplan || this.svgPickTap) {
+        this.endSvgPickTap(e);
+        return;
+      }
       if (this.transformGesture) this.endTransform(e);
       else this.endDrag(e);
     };
     stage.onpointercancel = () => {
+      if (this.svgPickTap) this.suppressCanvasClickUntil = Date.now() + 350;
+      this.svgPickTap = null;
       this.cancelTransform();
       this.cancelDrag();
     };
     stage.onlostpointercapture = () => {
+      this.svgPickTap = null;
       this.cancelTransform();
       this.cancelDrag();
     };
@@ -2642,6 +2657,7 @@ export class ImageCompositorEditor extends HTMLElement {
     }
   }
   exitSvgFloorplan(render = true) {
+    this.svgPickTap = null;
     const report = this.svgFloorplan;
     if (!report) return;
     this.svgFloorplan = null;
@@ -2651,6 +2667,49 @@ export class ImageCompositorEditor extends HTMLElement {
       "SVG floorplan picking ended; prior preview restored.";
     this.preview();
     if (render) this.form();
+  }
+  beginSvgPickTap(event) {
+    if (
+      !this.svgFloorplan ||
+      this.pending ||
+      event.isPrimary === false ||
+      event.button > 0 ||
+      !["touch", "pen"].includes(event.pointerType)
+    )
+      return;
+    this.svgPickTap = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      report: this.svgFloorplan,
+      model: this.model,
+    };
+  }
+  moveSvgPickTap(event) {
+    const tap = this.svgPickTap;
+    if (
+      tap?.pointer === event.pointerId &&
+      Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8
+    )
+      tap.cancelled = true;
+  }
+  endSvgPickTap(event) {
+    const tap = this.svgPickTap;
+    if (!tap || tap.pointer !== event.pointerId) return;
+    this.svgPickTap = null;
+    // Also suppress compatibility clicks after swipes/refused gestures.
+    this.suppressCanvasClickUntil = Date.now() + 350;
+    if (
+      tap.cancelled ||
+      tap.report !== this.svgFloorplan ||
+      tap.model !== this.model ||
+      !this.model?.ready ||
+      this.model.stale ||
+      Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8
+    )
+      return;
+    // Do not depend on mobile compatibility clicks or handle the same tap twice.
+    this.floorplanSvgClick(event);
   }
   floorplanSvgClick(event) {
     const report = this.svgFloorplan;

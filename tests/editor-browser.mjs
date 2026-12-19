@@ -1944,16 +1944,12 @@ try {
     const pickStage = page.locator("#stage");
     await pickStage.scrollIntoViewIfNeeded();
     const pickBox = await pickStage.boundingBox();
-    if (name === "mobile")
-      await page.touchscreen.tap(
-        pickBox.x + pickBox.width / 4,
-        pickBox.y + pickBox.height / 2,
-      );
-    else
-      await page.mouse.click(
-        pickBox.x + pickBox.width / 4,
-        pickBox.y + pickBox.height / 2,
-      );
+    const pickPosition = { x: pickBox.width / 4, y: pickBox.height / 2 };
+    if (name === "mobile") await pickStage.tap({ position: pickPosition });
+    else await pickStage.click({ position: pickPosition });
+    await page.waitForFunction(
+      () => window.panel.el("keyframe-target").value === "blades",
+    );
     assert.equal(
       await page.evaluate(() => window.panel.el("keyframe-target").value),
       "blades",

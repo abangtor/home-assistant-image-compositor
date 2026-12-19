@@ -44,6 +44,7 @@ creates a property draft and leaves picking; normal Preview/Save is still requir
 | Hit regions | Nearest selectable source ID/group, subject to painted foreground occlusion. Logical fill/stroke colors replace gradients and nonzero SVG opacity. Other layers paint black with their alpha. Blend/hue/saturation effects are neutralized, so visually blended/partially transparent/tiny/edge regions may be unpickable. |
 | Edge refusal | Only opaque3×3 logical-color interiors are accepted. Use the ID dropdown for tiny/overlapping parts; clicks never invent IDs or edit source XML. |
 | Freshness | Source/state/settings checked before/after work; source/frame/font signatures checked across rendering, maximum512 distinct files. Changed resources reject the report. External changes after a report still require rediscovery; Preview/Save checks current resources. |
+| Touch/pen | Primary taps within8px use pointer events directly; swipes, cancellation, secondary pointers and changed contexts refuse selection. Compatibility clicks suppressed350ms after a handled/refused tap or swipe. No pointer capture or forced prevention of page scrolling. |
 | Isolation | Mouse/touch, root selection and marker behavior switch to picking; position edits/property changes or mode/helper changes leave it. No automatic Save or source writes. |
 
 ## Reviewed asset-reference refactoring
