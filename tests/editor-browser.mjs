@@ -1139,6 +1139,10 @@ try {
       exact: true,
     });
     await resize.scrollIntoViewIfNeeded();
+    const graphicalPreviewsBefore = await page.evaluate(
+      () =>
+        window.calls.filter((c) => c.action === "preview_properties").length,
+    );
     const handle = await resize.boundingBox();
     await page.mouse.move(
       handle.x + handle.width / 2,
@@ -1158,6 +1162,19 @@ try {
           JSON.parse(window.panel.el("property-patch").value).fields.layout
             .width > 200,
       ),
+    );
+    await page.waitForFunction(
+      (before) =>
+        !window.panel.pending &&
+        window.calls.filter((c) => c.action === "preview_properties").length >
+          before &&
+        window.panel.draftImage &&
+        window.panel.el("preview").src === window.panel.draftImage,
+      graphicalPreviewsBefore,
+    );
+    assert.match(
+      await page.locator("#preview-status").textContent(),
+      /Unsaved property preview/,
     );
     await page.screenshot({
       path: out + "/" + name + "-canvas-transform.png",

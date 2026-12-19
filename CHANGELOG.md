@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.1 — Render graphical transform drafts automatically
+
+- Move/resize/rotation handles now trigger the actual property preview after release
+  when Auto preview is enabled, including nested/Jinja/frozen-pose edits. No auto-save.
+- Preview draft also renders graphical drafts manually. Last good pixels are kept
+  during successive gestures and renders; stale responses cannot replace newer drafts.
+
+
 ## 0.58.0 — Expanded SVG canvas and reviewed reference scopes
 
 - Relative/H/V/smooth/arc path handles, requested-radius/flag controls and confirmed,

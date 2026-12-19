@@ -1194,7 +1194,8 @@ export class ImageCompositorEditor extends HTMLElement {
     this.el("draft").disabled =
       this.pending ||
       timingDrag ||
-      this.propertyDirty ||
+      (this.propertyDirty && !this.graphicalDraft()) ||
+      !!this.transformGesture ||
       this.previewBusy ||
       !this.model?.ready ||
       this.model?.stale;
@@ -1394,7 +1395,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.updateCodeFields();
     this.updateTreeSummary();
     this.drawTransform();
-    if (this.poseMode) {
+    if (this.poseMode && !this.graphicalDraft()) {
       this.el("draft").disabled = true;
       this.el("auto-preview").disabled = true;
     }
@@ -2203,12 +2204,15 @@ export class ImageCompositorEditor extends HTMLElement {
     e.preventDefault();
     if (target) this.focusTree(target);
   }
-  invalidatePreview() {
+  invalidatePreview(keepImage = false) {
     clearTimeout(this.previewTimer);
     this.previewId++;
-    this.draftImage = this.poseMode ? this.poseImage : null;
+    if (!keepImage) this.draftImage = this.poseMode ? this.poseImage : null;
     this.propertyPositions = null;
     this.preview();
+  }
+  graphicalDraft() {
+    return this.propertyDirty && this.canvasDraftGeometry?.id === this.selected;
   }
   schedulePreview() {
     if (this.svgFloorplan) return;
@@ -2219,7 +2223,12 @@ export class ImageCompositorEditor extends HTMLElement {
       !this.el("auto-preview").checked ||
       this.pending ||
       this.drag ||
-      !this.dirty
+      this.transformGesture ||
+      this.keyframeGesture ||
+      this.pathCanvasDirty ||
+      this.keyframeInvalid ||
+      Object.keys(this.propertyErrors || {}).length ||
+      !(this.dirty || this.graphicalDraft())
     )
       return;
     this.el("preview-status").textContent = "Unsaved draft · preview pending…";
@@ -2230,12 +2239,17 @@ export class ImageCompositorEditor extends HTMLElement {
   }
   async requestPreview() {
     if (this.svgFloorplan) return;
-    if (this.poseMode) return;
     if (this.structureMode) return;
     if (this.previewBusy) {
       this.schedulePreview();
       return;
     }
+    if (this.graphicalDraft()) {
+      if (this.model?.ready && !this.model.stale && this.isConnected)
+        await this.propertyAction(false);
+      return;
+    }
+    if (this.poseMode) return;
     if (
       this.pending ||
       this.keyframeGesture ||
@@ -2988,7 +3002,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.exitSvgFloorplan(false);
     if (!this.transformGesture) this.canvasDraftGeometry = null;
     this.propertyDirty = true;
-    this.invalidatePreview();
+    this.invalidatePreview(!!this.transformGesture);
     try {
       let patch = this.readPropertyPatch();
       if (id === "property-patch") {
@@ -3124,7 +3138,10 @@ export class ImageCompositorEditor extends HTMLElement {
       )
     )
       return;
-    this.invalidatePreview();
+    this.invalidatePreview(!save && !!this.graphicalDraft());
+    const previewVersion = this.previewId,
+      previewModel = this.model,
+      previewEntry = this.entryId;
     this.pending = true;
     this.form();
     let saved = false;
@@ -3156,6 +3173,19 @@ export class ImageCompositorEditor extends HTMLElement {
           "Properties saved. Helper reload requested; YAML/includes are unchanged.",
         );
       } else {
+        if (
+          previewVersion !== this.previewId ||
+          previewModel !== this.model ||
+          previewEntry !== this.entryId ||
+          !this.isConnected
+        )
+          return;
+        if (
+          typeof result.png !== "string" ||
+          result.png.length > 8 * 1024 * 1024 ||
+          !/^[A-Za-z0-9+/]+={0,2}$/.test(result.png)
+        )
+          throw Error("Invalid draft image");
         this.draftImage = `data:image/png;base64,${result.png}`;
         this.propertyPositions = result.positions || null;
         this.preview();
@@ -3697,6 +3727,7 @@ export class ImageCompositorEditor extends HTMLElement {
       return true;
     const rect = this.el("stage").getBoundingClientRect();
     if (!rect.width || !rect.height) return true;
+    clearTimeout(this.previewTimer);
     const point = this.transformPoint(e),
       offset = this.sceneDelta(
         geometry,
@@ -3748,6 +3779,7 @@ export class ImageCompositorEditor extends HTMLElement {
       fields: patchFields(this.propertyBaseFields, this.readPropertyPatch()),
       patch: this.el("property-patch").value,
       dirty: this.propertyDirty,
+      previewImage: this.draftImage,
       draft: this.canvasDraftGeometry
         ? structuredClone(this.canvasDraftGeometry)
         : null,
@@ -4016,6 +4048,7 @@ export class ImageCompositorEditor extends HTMLElement {
     this.transformGesture = null;
     this.suppressCanvasClickUntil = Date.now() + 200;
     this.form();
+    this.schedulePreview();
     this.el("property-status").textContent =
       "Unsaved canvas transform. Preview and Save properties apply it; YAML stays unchanged.";
   }
@@ -4027,6 +4060,8 @@ export class ImageCompositorEditor extends HTMLElement {
     this.propertyDirty = drag.dirty;
     this.propertyGeometryGuard = drag.previousGuard;
     this.canvasDraftGeometry = drag.draft;
+    this.draftImage = drag.previewImage;
+    this.preview();
     this.propertyErrors = {};
     this.syncPropertyControls();
     this.form();

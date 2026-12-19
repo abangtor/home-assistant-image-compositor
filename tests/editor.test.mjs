@@ -4338,3 +4338,113 @@ test("floorplan swipes, cancelled pointers, stale contexts and secondary touches
   assert.equal(p.svgPickTap, null);
   assert.equal(picked, 0);
 });
+
+const previewPause = () => new Promise((resolve) => setTimeout(resolve, 1050));
+test("resize auto preview renders pixels after release and never saves", async () => {
+  const { p, calls } = await panel(canvasModel(), fullHandler);
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  assert.equal(
+    calls.some((c) => c.action === "preview_properties"),
+    false,
+  );
+  p.endTransform({ pointerId: 8 });
+  await previewPause();
+  assert.equal(
+    calls.filter((c) => c.action === "preview_properties").length,
+    1,
+  );
+  assert.match(p.el("preview").src, /data:image\/png;base64/);
+  assert.equal(p.propertyDirty, true);
+  assert.equal(
+    calls.some((c) => c.action === "save_properties"),
+    false,
+  );
+});
+test("nested move and frozen endpoint edits automatically render the selected draft", async () => {
+  for (const frozen of [false, true]) {
+    const { p, calls } = await panel(
+      frozen ? endpointModel() : nestedCanvasModel(),
+      fullHandler,
+    );
+    if (frozen) {
+      p.poseMode = true;
+      p.el("track-property").value = "left";
+      p.el("track-endpoint").value = "to";
+    }
+    p.selectLayer("root.child");
+    gesture(p, "move", 40, 26);
+    p.transformMove({ pointerId: 8, clientX: 50, clientY: 36 });
+    p.endTransform({ pointerId: 8 });
+    await previewPause();
+    const request = calls.find((c) => c.action === "preview_properties");
+    assert.equal(request.layer_id, "root.child");
+    if (frozen) assert.equal(request.pose_frame, 1);
+    assert.match(
+      p.el("preview-status").textContent,
+      /Unsaved property preview/,
+    );
+  }
+});
+test("auto preview off keeps a graphical draft manually previewable", async () => {
+  const { p, calls } = await panel(canvasModel(), fullHandler);
+  p.el("auto-preview").checked = false;
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  p.endTransform({ pointerId: 8 });
+  await previewPause();
+  assert.equal(
+    calls.some((c) => c.action === "preview_properties"),
+    false,
+  );
+  assert.equal(p.el("draft").disabled, false);
+  await p.requestPreview();
+  assert.equal(
+    calls.filter((c) => c.action === "preview_properties").length,
+    1,
+  );
+});
+test("successive and cancelled transforms preserve prior pixels; failed previews do not retry", async () => {
+  const { p, calls } = await panel(canvasModel(), (m, d) =>
+    m.action === "preview_properties"
+      ? Promise.reject(Error("bad draft"))
+      : fullHandler(m, d),
+  );
+  p.draftImage = "data:image/png;base64,AQ==";
+  p.preview();
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  assert.equal(p.draftImage, "data:image/png;base64,AQ==");
+  p.cancelTransform();
+  assert.equal(p.draftImage, "data:image/png;base64,AQ==");
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  p.endTransform({ pointerId: 8 });
+  await previewPause();
+  await previewPause();
+  assert.equal(
+    calls.filter((c) => c.action === "preview_properties").length,
+    1,
+  );
+  assert.equal(p.draftImage, "data:image/png;base64,AQ==");
+  assert.equal(p.propertyDirty, true);
+  assert.match(p.el("property-status").textContent, /bad draft/);
+});
+test("stale graphical preview response cannot replace a newer model image", async () => {
+  let resolve;
+  const { p } = await panel(canvasModel(), (m, d) =>
+    m.action === "preview_properties"
+      ? new Promise((r) => (resolve = r))
+      : fullHandler(m, d),
+  );
+  p.el("auto-preview").checked = false;
+  gesture(p, "resize", 30, 20);
+  p.transformMove({ pointerId: 8, clientX: 40, clientY: 25 });
+  p.endTransform({ pointerId: 8 });
+  const request = p.requestPreview();
+  p.model = { ...p.model, revision: "newer" };
+  p.draftImage = "newer-pixels";
+  resolve({ png: "AQ==", width: 100, height: 50 });
+  await request;
+  assert.equal(p.draftImage, "newer-pixels");
+});

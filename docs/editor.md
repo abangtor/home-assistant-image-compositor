@@ -1081,3 +1081,19 @@ variable/default/Jinja literal references. Both scope options default off; ambig
 shared includes/computed paths are never guessed. Original asset retained, backups
 and explicit Apply required.
 [Complete control tables, limits and safety boundaries](editor-advanced-tools.md).
+
+
+## Graphical transform previews (0.58.1)
+
+Selection frames update immediately during a drag. With **Auto preview** checked,
+releasing a move/resize/rotation handle schedules an isolated rendered preview after
+850ms; the actual artwork then updates too. This covers nested objects, confirmed
+Jinja adjustments and selected frozen animation frames/endpoints. Rendering does
+not run continuously per pointer event. Existing resource and freshness guards apply.
+
+| Control / behavior | Details |
+| --- | --- |
+| Auto preview | Existing checkbox; graphical property drafts now participate. Off cancels pending debounce; use Preview draft or Validate & preview properties manually. |
+| Preview draft | Also accepts the current graphical property draft, not just root positions. No settings, YAML or live output changes. |
+| During work | Keep the last successful pixels while handles move or a preview renders. A cancelled gesture restores its previous pixels and property draft. Invalid or failed previews retain edits; no automatic retry of the same failed draft. |
+| Saving | Still explicit Save properties with confirmation; moving/resizing does not auto-save. |
