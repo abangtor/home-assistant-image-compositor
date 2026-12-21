@@ -2736,3 +2736,30 @@ async def test_unsupported_statement_template_blocks_only_affected_control(
     assert "rotate" in child["template_control_blocked"]
     assert "move" not in child["template_control_blocked"]
     assert not child["template_controls"]["rotation"]["supported"]
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        {"fields": {"layout": {"left": 60, "top": 30}}},
+        {"fields": {"layout": {"width": 20}}},
+    ],
+)
+async def test_canvas_patch_changes_preview_pixels_and_saved_output(
+    hass, tmp_path, properties
+):
+    from base64 import b64decode
+
+    e = await entry(hass, tmp_path)
+    before = e.runtime_data.data.content
+    result = await property_action(hass, e, "preview_properties", "room", properties)
+    preview = Image.open(BytesIO(b64decode(result["png"]))).convert("RGBA")
+    if "width" in properties["fields"]["layout"]:
+        assert preview.getpixel((12, 10)) == (255, 0, 0, 255)
+    else:
+        assert preview.getpixel((60, 30)) == (255, 0, 0, 255)
+        assert preview.getpixel((20, 10)) != (255, 0, 0, 255)
+    assert e.runtime_data.data.content == before
+    await property_action(hass, e, "save_properties", "room", properties)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.runtime_data.data.content != before

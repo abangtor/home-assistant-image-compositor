@@ -3206,6 +3206,9 @@ export class ImageCompositorEditor extends HTMLElement {
     } catch (e) {
       this.el("property-status").textContent =
         `Not saved: ${e.message || e}. Edits retained.`;
+      if (!save)
+        this.el("preview-status").textContent =
+          `Preview failed: ${e.message || e}. Edits retained; last image is unchanged.`;
     } finally {
       this.pending = false;
       this.form();

@@ -4429,6 +4429,8 @@ test("successive and cancelled transforms preserve prior pixels; failed previews
   assert.equal(p.draftImage, "data:image/png;base64,AQ==");
   assert.equal(p.propertyDirty, true);
   assert.match(p.el("property-status").textContent, /bad draft/);
+  assert.match(p.el("preview-status").textContent, /Preview failed: bad draft/);
+  assert.match(p.el("preview-status").textContent, /last image is unchanged/);
 });
 test("stale graphical preview response cannot replace a newer model image", async () => {
   let resolve;
