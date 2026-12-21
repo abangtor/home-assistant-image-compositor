@@ -1803,14 +1803,14 @@ async def setup_panel(hass, entry):
             ]
         )
         data["static"] = True
-    if not data.get("entries"):
+    if PANEL not in hass.data.get("frontend_panels", {}):
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL,
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.58.3",
+            module_url="/image_compositor/editor.js?v=0.58.4",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
@@ -1819,5 +1819,15 @@ async def setup_panel(hass, entry):
 def unload_panel(hass, entry):
     data = hass.data.get(DOMAIN + "_editor", {})
     data.get("entries", set()).discard(entry.entry_id)
-    if not data.get("entries") and PANEL in hass.data.get("frontend_panels", {}):
+    remove_unused_panel(hass)
+
+
+def remove_unused_panel(hass):
+    """Keep the route stable during reload, remove it after a genuine last unload."""
+    data = hass.data.get(DOMAIN + "_editor", {})
+    if (
+        not data.get("entries")
+        and not data.get("reloads", 0)
+        and PANEL in hass.data.get("frontend_panels", {})
+    ):
         frontend.async_remove_panel(hass, PANEL)

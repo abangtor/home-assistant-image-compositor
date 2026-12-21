@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import voluptuous as vol
+from homeassistant.components import panel_custom
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from PIL import Image
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -2763,3 +2764,128 @@ async def test_canvas_patch_changes_preview_pixels_and_saved_output(
     await property_action(hass, e, "save_properties", "room", properties)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert e.runtime_data.data.content != before
+
+
+@pytest.mark.parametrize("reset", [False, True])
+async def test_property_save_restore_never_unregisters_active_editor(
+    hass, tmp_path, reset
+):
+    e = await entry(hass, tmp_path, INSPECTOR_LAYER)
+    hass.config.components.add("frontend")
+    await setup_panel(hass, e)
+    panel = hass.data["frontend_panels"][PANEL]
+    if reset:
+        await property_action(hass, e, "save_properties", "inspector", {"left": "60%"})
+        await hass.async_block_till_done(wait_background_tasks=True)
+    with (
+        patch(
+            "custom_components.image_compositor.editor.frontend.async_remove_panel"
+        ) as remove,
+        patch(
+            "custom_components.image_compositor.editor.panel_custom.async_register_panel",
+            wraps=panel_custom.async_register_panel,
+        ) as register,
+    ):
+        await property_action(
+            hass,
+            e,
+            "save_properties",
+            "inspector",
+            {"left": "70%"},
+            reset_properties=reset,
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        remove.assert_not_called()
+        register.assert_not_called()
+    assert hass.data["frontend_panels"][PANEL] is panel
+    assert hass.data[DOMAIN + "_editor"]["entries"] == {e.entry_id}
+    assert not hass.data[DOMAIN + "_editor"]["reloads"]
+    assert e.runtime_data.last_update_success
+
+
+async def test_disabling_last_editor_removes_panel_after_reload(hass, tmp_path):
+    e = await entry(hass, tmp_path)
+    hass.config.components.add("frontend")
+    await setup_panel(hass, e)
+    hass.config_entries.async_update_entry(e, options={**e.options, ENABLED: False})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert PANEL not in hass.data["frontend_panels"]
+    assert not hass.data[DOMAIN + "_editor"]["reloads"]
+
+
+@pytest.mark.parametrize(
+    "outcome", ["failure", "exception", "cancel", "unload_failure"]
+)
+async def test_failed_reload_does_not_leak_panel_retention(hass, tmp_path, outcome):
+    import asyncio
+
+    from custom_components.image_compositor import async_reload_entry
+
+    e = await entry(hass, tmp_path)
+    hass.config.components.add("frontend")
+    await setup_panel(hass, e)
+
+    async def reloading(entry_id):
+        assert PANEL in hass.data["frontend_panels"]
+        if outcome != "unload_failure":
+            unload_panel(hass, e)
+        assert PANEL in hass.data["frontend_panels"]
+        if outcome == "exception":
+            raise RuntimeError("setup failed")
+        if outcome == "cancel":
+            raise asyncio.CancelledError
+        return False
+
+    with patch.object(hass.config_entries, "async_reload", side_effect=reloading):
+        if outcome in ("exception", "cancel"):
+            with pytest.raises(
+                RuntimeError if outcome == "exception" else asyncio.CancelledError
+            ):
+                await async_reload_entry(hass, e)
+        else:
+            await async_reload_entry(hass, e)
+    assert not hass.data[DOMAIN + "_editor"]["reloads"]
+    assert (PANEL in hass.data["frontend_panels"]) == (outcome == "unload_failure")
+
+
+async def test_overlapping_option_reloads_keep_panel_until_last_reload_finishes(
+    hass, tmp_path
+):
+    import asyncio
+
+    from custom_components.image_compositor import async_reload_entry
+
+    e = await entry(hass, tmp_path)
+    second = SimpleNamespace(entry_id="second", options={ENABLED: True})
+    hass.config.components.add("frontend")
+    await setup_panel(hass, e)
+    await setup_panel(hass, second)
+    panel = hass.data["frontend_panels"][PANEL]
+    started = {e.entry_id: asyncio.Event(), "second": asyncio.Event()}
+    resume = {e.entry_id: asyncio.Event(), "second": asyncio.Event()}
+
+    async def reloading(identifier):
+        unload_panel(hass, e if identifier == e.entry_id else second)
+        started[identifier].set()
+        await resume[identifier].wait()
+        return False
+
+    with patch.object(hass.config_entries, "async_reload", side_effect=reloading):
+        tasks = [
+            asyncio.create_task(async_reload_entry(hass, item)) for item in (e, second)
+        ]
+        try:
+            await asyncio.gather(*(event.wait() for event in started.values()))
+            assert hass.data[DOMAIN + "_editor"]["reloads"] == 2
+            assert hass.data["frontend_panels"][PANEL] is panel
+            resume[e.entry_id].set()
+            await tasks[0]
+            assert hass.data["frontend_panels"][PANEL] is panel
+            resume["second"].set()
+            await tasks[1]
+            assert PANEL not in hass.data["frontend_panels"]
+            assert not hass.data[DOMAIN + "_editor"]["reloads"]
+        finally:
+            for event in resume.values():
+                event.set()
+            await asyncio.gather(*tasks)

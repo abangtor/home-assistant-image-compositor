@@ -18,6 +18,11 @@ WebSocket API are admin-only. HA's normal Configure screen remains available;
 the sidebar does not replace it. Headless installations retain all normal helper
 features but cannot display this panel. No custom Lovelace resource is needed.
 
+Save/Restore properties reloads the helper, but keeps the sidebar route registered
+through that reload (0.58.4+), so HA does not navigate away from the editor. The
+selected object is retained when it still exists. Disabling the last editor or
+unloading/removing its helper still removes the sidebar panel.
+
 ## Native HA code editors
 
 The YAML source, Left/Top Jinja expressions and JSON layer-variable fields use

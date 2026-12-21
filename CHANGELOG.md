@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.4 — Keep the editor open through helper option reloads
+
+- Save/Restore properties and other option updates retain the existing sidebar
+  panel while the helper reloads, preventing HA from navigating to its main screen.
+- Setup reuses the registered panel instead of replacing it. Genuine final unloads,
+  disabling the last editor, failed/cancelled reloads and overlapping reloads still
+  clean up correctly. Source YAML/includes are unchanged.
+
 ## 0.58.3 — Preserve raw template conditions across canvas checks
 
 - Isolated editor resolution now compiles a private copy. HA condition validation

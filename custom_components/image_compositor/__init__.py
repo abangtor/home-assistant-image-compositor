@@ -12,7 +12,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .coordinator import CompositorCoordinator
-from .editor import setup_panel, unload_panel, websocket_editor
+from .editor import remove_unused_panel, setup_panel, unload_panel, websocket_editor
 from .outputs import OUTPUT_TYPES, selected_outputs
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -95,4 +95,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: CompositorConfigEntry) 
 
 async def async_reload_entry(hass: HomeAssistant, entry: CompositorConfigEntry) -> None:
     """Apply UI option changes through the normal unload/setup lifecycle."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    # Updating options must not briefly unregister the active sidebar route:
+    # HA navigates away as soon as its panel disappears, even if setup restores it.
+    panel = hass.data.setdefault(DOMAIN + "_editor", {})
+    panel["reloads"] = panel.get("reloads", 0) + 1
+    try:
+        await hass.config_entries.async_reload(entry.entry_id)
+    finally:
+        panel["reloads"] -= 1
+        remove_unused_panel(hass)
