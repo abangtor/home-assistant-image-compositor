@@ -15,7 +15,7 @@ from custom_components.image_compositor.editor import handle_editor, render_prev
 from custom_components.image_compositor.layout_editor import ENABLED, PROPERTIES
 
 
-async def setup(hass, root):
+async def setup(hass, root, template_conditions=False):
     hass.config.config_dir = str(root)
     Image.new("RGBA", (4, 4), "lime").save(root / "badge.png")
     (root / "scene.yaml").write_text("""version: 1
@@ -44,6 +44,28 @@ layers:
     shape_style: {width: 4, height: 4, fill: red}
     layout: {left: "{{ states('sensor.other') | float }}", top: 5}
 """)
+    if template_conditions:
+        path = root / "scene.yaml"
+        text = path.read_text().replace(
+            "condition: state\n"
+            "              entity_id: binary_sensor.badge\n"
+            "              state: 'on'",
+            "condition: template\n"
+            "              value_template: "
+            '"{{ not is_state(badge_entity, hidden_state) }}"',
+        )
+        text = text.replace(
+            "          source: badge.png",
+            "          variables: {badge_entity: binary_sensor.badge, "
+            "hidden_state: 'off'}\n"
+            "          source: badge.png",
+        )
+        text = text.replace(
+            "    shape: circle",
+            '    conditions: [{condition: template, value_template: "{{ true }}"}]\n'
+            "    shape: circle",
+        )
+        path.write_text(text)
     for entity, value in (
         ("parent", "50"),
         ("badge", "20"),
@@ -242,3 +264,42 @@ async def test_final_source_check_cannot_hide_relevant_state_changes(
             with pytest.raises(HomeAssistantError, match="changed"):
                 await action(hass, e, model, "save_properties")
             assert dict(e.options) == before
+
+
+@pytest.mark.parametrize("identifier", ["badge", "unrelated"])
+@pytest.mark.parametrize(
+    "properties", [{"fields": {"layout": {"width": 12}}}, {"left": "60%"}]
+)
+async def test_template_condition_canvas_previews_and_save_keep_raw_definitions(
+    hass, tmp_path, identifier, properties
+):
+    e, model = await setup(hass, tmp_path, template_conditions=True)
+    definitions = deepcopy(e.runtime_data.editor_definitions)
+    files = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    options = deepcopy(dict(e.options))
+    guard = node(model, identifier)["canvas_revision"]
+    for _ in range(2):
+        result = await action(
+            hass,
+            e,
+            model,
+            properties=properties,
+            layer_id=identifier,
+            expected_object_revision=guard,
+        )
+        assert result["png"]
+        assert e.runtime_data.editor_definitions == definitions
+        assert dict(e.options) == options
+    await action(
+        hass,
+        e,
+        model,
+        "save_properties",
+        properties,
+        layer_id=identifier,
+        expected_object_revision=guard,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert e.options[PROPERTIES]["layers"][identifier] == properties
+    assert e.runtime_data.editor_definitions == definitions
+    assert {p: p.read_bytes() for p in tmp_path.iterdir()} == files

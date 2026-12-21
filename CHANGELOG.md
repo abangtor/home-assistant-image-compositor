@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.3 — Preserve raw template conditions across canvas checks
+
+- Isolated editor resolution now compiles a private copy. HA condition validation
+  can no longer replace raw `value_template` strings in shared object definitions.
+- Fixes guarded move/resize Preview/Save failing for root and nested objects with
+  native template conditions. Repeated previews leave source files and raw
+  definitions unchanged.
+
 ## 0.58.2 — Keep canvas drafts valid across unrelated live updates
 
 - Ordinary canvas Preview/Save uses object-scoped geometry guards instead of

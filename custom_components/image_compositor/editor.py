@@ -1224,7 +1224,10 @@ async def resolve_editor_snapshot(hass, entry, candidate, path, layouts):
     from .dependencies import SceneDependencies, condition_dependencies
     from .scene import walk_layers
 
-    candidate, _, checks = await async_compile_scene(hass, candidate, path)
+    # HA condition validation replaces YAML strings with runtime Template objects.
+    # Never let a private preview compile its caller's raw definitions in place:
+    # scoped snapshots intentionally share their selected subtree with that input.
+    candidate, _, checks = await async_compile_scene(hass, deepcopy(candidate), path)
     resolver = CompositorCoordinator(hass, entry)
     resolver.scene, resolver._checks = candidate, checks
     resolver._collecting = SceneDependencies()
@@ -1807,7 +1810,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.58.2",
+            module_url="/image_compositor/editor.js?v=0.58.3",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)
