@@ -4450,3 +4450,33 @@ test("stale graphical preview response cannot replace a newer model image", asyn
   await request;
   assert.equal(p.draftImage, "newer-pixels");
 });
+
+test("ordinary gestures send object-scoped tokens; frozen poses retain whole-scene guards", async () => {
+  for (const frozen of [false, true]) {
+    const m = frozen ? endpointModel() : canvasModel();
+    const layer = frozen ? m.object_tree[0].children[0] : m.layers[0];
+    layer.canvas_revision = "b".repeat(64);
+    m.geometry_revision = "a".repeat(64);
+    m.timeline = { count: 2, duration: 1, fps: 2, loop: false };
+    const { p, calls } = await panel(m, fullHandler);
+    p.el("auto-preview").checked = false;
+    if (frozen) {
+      p.poseMode = true;
+      p.el("track-property").value = "left";
+      p.el("track-endpoint").value = "to";
+      p.selectLayer("root.child");
+    }
+    gesture(p, frozen ? "move" : "resize", 40, 26);
+    p.transformMove({ pointerId: 8, clientX: 50, clientY: 36 });
+    p.endTransform({ pointerId: 8 });
+    await p.propertyAction(false);
+    const request = calls.find((c) => c.action === "preview_properties");
+    assert.ok(request);
+    if (frozen) {
+      assert.equal(request.expected_object_revision, undefined);
+      assert.equal(request.pose_frame, 1);
+    } else {
+      assert.equal(request.expected_object_revision, "b".repeat(64));
+    }
+  }
+});

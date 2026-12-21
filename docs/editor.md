@@ -934,9 +934,15 @@ Graphical drafts carry a private frame token and state revision through Preview
 and Save, including mixed inspector edits. The backend re-resolves the unchanged
 scene before/after rendering and rejects a mismatch or stale frame. The draft is
 retained on failure; refresh/discard and repeat against current geometry rather
-than blindly retrying. This comparison covers the whole scene conservatively,
-so unrelated rendered state changes can invalidate a gesture too. Reset remains
-available. Manual inspector edits without graphical history retain normal behavior.
+than blindly retrying. As of **0.58.2**, ordinary canvas gestures compare the
+selected object's resolved subtree, ancestor context and fresh asset measurements,
+not the entire scene's state counter. A different room, phone marker or sibling
+updating no longer invalidates an otherwise unchanged edit. Changes to the
+selected object, its visibility, parent mapping or asset geometry still reject the
+draft. Newly introduced template dependencies and changes during preview/save are
+checked too. Frozen animation poses retain their conservative whole-scene guard.
+Reset remains available. Manual inspector edits without graphical history retain
+normal behavior.
 Old browser clients cannot activate these snapshot-only handles; refresh after
 updating. Own templated content/geometry and animated ancestor geometry stay
 protected. There is no animation scrubber or live dragging against moving frames.

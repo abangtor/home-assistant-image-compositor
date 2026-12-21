@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.58.2 — Keep canvas drafts valid across unrelated live updates
+
+- Ordinary canvas Preview/Save uses object-scoped geometry guards instead of
+  rejecting a gesture whenever any watched entity updates.
+- Rechecks selected values, ancestors, visibility, fresh asset dimensions and new
+  draft dependencies, including state changes during rendering and final checks.
+- Frozen animation poses keep the conservative whole-scene guard. Preview failures
+  are visible below the image instead of leaving it at “preview pending”.
+
+
 ## 0.58.1 — Render graphical transform drafts automatically
 
 - Move/resize/rotation handles now trigger the actual property preview after release

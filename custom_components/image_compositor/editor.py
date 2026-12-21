@@ -27,6 +27,7 @@ from .asset_refactor import apply_refactor, prepare_refactor
 from .asset_snapshot_editor import measure_asset_snapshot
 from .asset_upload import MAX_ENCODED, prepare_upload, save_upload
 from .asset_usage import usage_report
+from .canvas_snapshot import object_revision, object_snapshot
 from .const import DOMAIN
 from .floorplan_pick import floorplan_pick
 from .layout_editor import (
@@ -1072,6 +1073,16 @@ async def handle_scene(hass, entry, c, msg):
                 template_control_blocked=root.get("template_control_blocked", {}),
             )
         nested_canvas_metadata(c, metadata, ready and not stale, template_budget)
+        if ready and not stale:
+            for identifier, node in metadata.items():
+                node["canvas_revision"] = object_revision(
+                    revision(entry, c),
+                    c.editor_snapshot,
+                    c.data.layer_geometry,
+                    identifier,
+                )
+            for root in roots:
+                root["canvas_revision"] = metadata[root["id"]]["canvas_revision"]
         model = {
             "entry_id": entry.entry_id,
             "title": entry.title,
@@ -1306,7 +1317,53 @@ async def handle_source_preview(hass, entry, c, msg):
         }
 
 
+async def resolve_object_snapshot(hass, entry, scene, path, layouts, identifier):
+    scoped = object_snapshot(scene, identifier)
+    if scoped is None:
+        raise HomeAssistantError("Selected object is no longer visible; refresh")
+    # Explicit scene watchers trigger live updates but do not define object
+    # geometry. Collect actual template/condition reads for this branch instead.
+    scoped["watch_entities"] = []
+    return await resolve_editor_snapshot(hass, entry, scoped, path, layouts)
+
+
+async def check_object_snapshot(hass, entry, c, msg, base, path):
+    """Remeasure the unchanged object without treating siblings as edit conflicts."""
+    if (
+        not c.last_update_success
+        or not c.scene_available
+        or c.data is None
+        or c.editor_snapshot is None
+        or "pose_frame" in msg
+    ):
+        raise HomeAssistantError("Canvas snapshot unavailable; refresh before editing")
+    current = apply_properties(base, property_overrides(entry))
+    identifier = msg.get("layer_id")
+    snapshot, _ = await resolve_object_snapshot(
+        hass, entry, current, path, dict(overrides(entry)), identifier
+    )
+    geometry = await hass.async_add_executor_job(
+        measure_asset_snapshot, c.root, entry.data["scene_file"], snapshot
+    )
+    # State can change while assets are measured. Re-resolve after that await.
+    after, deps = await resolve_object_snapshot(
+        hass, entry, current, path, dict(overrides(entry)), identifier
+    )
+    expected = msg.get("expected_object_revision")
+    if (
+        snapshot != after
+        or expected is None
+        or expected != object_revision(revision(entry, c), after, geometry, identifier)
+    ):
+        raise HomeAssistantError(
+            "Selected object or parent geometry changed; refresh before editing"
+        )
+    return deps, dependency_revision(hass, deps)
+
+
 async def check_geometry_snapshot(hass, entry, c, msg, base, path):
+    if "expected_object_revision" in msg:
+        return await check_object_snapshot(hass, entry, c, msg, base, path)
     if (
         not c.last_update_success
         or not c.scene_available
@@ -1441,11 +1498,32 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
             resolved_definitions,
             {},
         )
-    if msg.get("canvas_edit"):
+    scoped = msg.get("canvas_edit") and "expected_object_revision" in msg
+    if msg.get("canvas_edit") and not scoped:
         await check_geometry_snapshot(hass, entry, c, msg, base, path)
+    if scoped:
+        original_deps, original_stamp = await check_geometry_snapshot(
+            hass, entry, c, msg, base, path
+        )
+        candidate_after, candidate_deps = await resolve_object_snapshot(
+            hass, entry, candidate, path, layouts, identifier
+        )
+        candidate_stamp = dependency_revision(hass, candidate_deps)
+        if object_snapshot(snapshot, identifier) != candidate_after:
+            raise HomeAssistantError(
+                "Selected draft object changed during preview; refresh before editing"
+            )
     fresh_after = await hass.async_add_executor_job(
         read_revision, c.root, entry.data["scene_file"]
     )
+    # No await between the final scoped dependency checks and settings update.
+    if scoped and (
+        dependency_revision(hass, original_deps) != original_stamp
+        or dependency_revision(hass, candidate_deps) != candidate_stamp
+        or not c.scene_available
+        or not c.last_update_success
+    ):
+        raise HomeAssistantError("Selected object changed during preview; refresh")
     if (
         entry.runtime_data is not c
         or c._stopped
@@ -1453,8 +1531,8 @@ async def handle_properties(hass, entry, c, msg, stale, fresh):
         or not entry.options.get(ENABLED)
         or msg.get("expected_revision") != revision(entry, c)
         or fresh_after != fresh
-        or c._state_revision != state_revision
-        or dependency_revision(hass, dependencies) != dependency_before
+        or (not scoped and c._state_revision != state_revision)
+        or (not scoped and dependency_revision(hass, dependencies) != dependency_before)
     ):
         raise HomeAssistantError(
             "Scene/state/settings changed during property preview; refresh"
@@ -1639,6 +1717,9 @@ async def handle_structure(hass, entry, c, msg, stale, fresh):
         vol.Optional("expected_state_revision"): int,
         vol.Optional("floorplan", default=False): bool,
         vol.Optional("pose_frame"): vol.All(int, vol.Range(min=0, max=119)),
+        vol.Optional("expected_object_revision"): vol.All(
+            str, vol.Length(min=64, max=64)
+        ),
         vol.Optional("expected_geometry_revision"): vol.All(
             str, vol.Length(min=64, max=64)
         ),
@@ -1726,7 +1807,7 @@ async def setup_panel(hass, entry):
             webcomponent_name="image-compositor-editor",
             sidebar_title="Image Compositor",
             sidebar_icon="mdi:image-edit",
-            module_url="/image_compositor/editor.js?v=0.58.1",
+            module_url="/image_compositor/editor.js?v=0.58.2",
             require_admin=True,
         )
     data.setdefault("entries", set()).add(entry.entry_id)

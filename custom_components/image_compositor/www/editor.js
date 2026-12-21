@@ -3766,6 +3766,9 @@ export class ImageCompositorEditor extends HTMLElement {
           ? {
               expected_geometry_revision: this.model.geometry_revision,
               expected_state_revision: this.model.state_revision,
+              ...(!this.poseMode && layer.canvas_revision
+                ? { expected_object_revision: layer.canvas_revision }
+                : {}),
               ...(this.poseMode ? { pose_frame: this.model.pose_frame } : {}),
             }
           : null,

@@ -877,6 +877,7 @@ try {
       n.transform_editable = false;
       n.snapshot_transform_editable = true;
       p.model.geometry_revision = "d".repeat(64);
+      n.canvas_revision = "b".repeat(64);
       p.form();
     });
     const nestedSavesBefore = await page.evaluate(
@@ -959,6 +960,7 @@ try {
     );
     assert.equal(savedChildMove.canvas_edit, true);
     assert.equal(savedChildMove.expected_geometry_revision, "d".repeat(64));
+    assert.equal(savedChildMove.expected_object_revision, "b".repeat(64));
     assert.equal(savedChildMove.expected_state_revision, 1);
     assert.equal(savedChildMove.layer_id, "room-icon.label");
     assert.equal(savedChildMove.properties.left, movedPatch.left);
@@ -1256,6 +1258,7 @@ try {
     );
     assert.equal(frozenSave.pose_frame, 3);
     assert.equal(frozenSave.canvas_edit, true);
+    assert.equal(frozenSave.expected_object_revision, undefined);
     assert.equal(frozenSave.expected_geometry_revision, "e".repeat(63) + "3");
     assert.equal(frozenSave.properties.fields?.text, undefined);
     assert.ok(
