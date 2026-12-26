@@ -142,7 +142,54 @@ not scene/layer variables, and referenced entities stay watched while paused.
 Editor draft previews remain available to repair a gated scene. Scene downloads
 preserve the YAML gate; UI-only settings are not included.
 
-The equivalent text can still be pasted into the **UI field**:
+### Availability lists and composition (0.60.0+)
+
+A list means **all templates must be true** (AND). Any false value or runtime
+error makes the outputs unavailable. Use `not` in a template for a blocking
+condition, or `or` within a template for alternatives. These are template strings,
+not native HA condition dictionaries. All entries are evaluated to retain every
+entity dependency, even after an earlier false result or error.
+
+```yaml
+availability_template:
+  - "{{ is_state('input_boolean.floorplan_enabled', 'on') }}"
+  - "{{ has_value('sensor.floorplan_data') }}"
+  - "{{ not is_state('input_boolean.maintenance', 'on') }}"
+```
+
+Reuse a list with `availability_template: !include availability.yaml`, or combine
+sorted list files with `availability_template: !include_dir_merge_list availability`.
+List entries may themselves be included lists; they are flattened in order.
+
+Scene-root merge example, with a shared `common.yaml` fragment:
+
+```yaml
+# common.yaml
+availability_template:
+  - "{{ has_value('sensor.floorplan_data') }}"
+```
+
+```yaml
+# scene.yaml
+<<: !include common.yaml
+version: 1
+canvas: {width: 800, height: 600}
+availability_template:
+  - "{{ not is_state('input_boolean.maintenance', 'on') }}"
+layers: []
+```
+
+When **any availability merge value is a list**, merge-source conditions are
+concatenated in source order, followed by local conditions. Scalar contributions
+become single entries. Availability-only fragments can compose recursively.
+Scalar-only merges retain normal YAML precedence for compatibility. An empty
+local list does **not** clear inherited conditions: it adds none. Empty lists and
+blank entries add no gate; a non-empty UI template overrides the entire YAML list.
+Syntax validation still checks every YAML entry, including overridden entries.
+Limits: 128 templates, 16 nested list levels and 4096 visited list nodes. Exports
+preserve the flattened list without evaluating its Jinja.
+
+The equivalent **single-template** text can still be pasted into the **UI field**:
 
 ```jinja
 {{ is_state('input_boolean.floorplan_enabled', 'on')
@@ -275,7 +322,7 @@ These fields belong in the scene YAML.
 | `canvas.height` | Integer pixels | **Required** | No | `1–4096`; width × height ≤16 MP. |
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
-| `availability_template` | String | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. False/errors pause rendering and make outputs unavailable; entity dependencies are watched. |
+| `availability_template` | String or list of strings | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. False/errors pause rendering and make outputs unavailable; entity dependencies are watched. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
 | `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import / nonempty SVG element tracks, even if its condition is currently false. A timeline alone does not create animated image output. |
 | `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |

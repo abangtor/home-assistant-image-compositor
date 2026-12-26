@@ -7,6 +7,7 @@ import yaml
 from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
+from .availability import availability_templates
 from .template_library import PARAMETER_NAME, ParameterRef, merge_templates
 
 MAX_DOCUMENT_BYTES = 1024 * 1024
@@ -146,7 +147,9 @@ def compose_scene(data, sources, explicit):
     """Compose scene-root collections; keep normal YAML semantics elsewhere."""
     if (
         not isinstance(data, dict)
-        or not ("layers" in data or "templates" in data)
+        or not any(
+            key in data for key in ("layers", "templates", "availability_template")
+        )
         or not sources
     ):
         return data
@@ -195,6 +198,17 @@ def compose_scene(data, sources, explicit):
                 watched.append(entity)
     if watch_sources:
         data["watch_entities"] = watched
+    availability = [
+        source["availability_template"]
+        for source in sources
+        if "availability_template" in source
+    ]
+    if "availability_template" in explicit:
+        availability.append(data["availability_template"])
+    # Opt into additive composition with a list; scalar-only merges retain YAML
+    # precedence for existing scenes. Normalize before concatenating includes.
+    if any(isinstance(value, list) for value in availability):
+        data["availability_template"] = availability_templates(availability)
     return data
 
 

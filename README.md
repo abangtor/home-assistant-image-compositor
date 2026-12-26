@@ -366,6 +366,17 @@ availability_template: >-
      and has_value('sensor.floorplan_data') }}
 ```
 
+For multiple conditions (0.60.0+), all entries must pass:
+
+```yaml
+availability_template:
+  - "{{ has_value('sensor.floorplan_data') }}"
+  - "{{ not is_state('input_boolean.maintenance', 'on') }}"
+```
+
+Lists support `!include`, `!include_dir_merge_list` and additive scene-root merge
+composition. See [availability lists](docs/configuration.md#availability-lists-and-composition-0600).
+
 Or enter HA Jinja in **Configure → Availability template**:
 
 ```jinja

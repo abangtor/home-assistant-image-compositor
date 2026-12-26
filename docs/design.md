@@ -229,7 +229,9 @@ members in declared order before YAML flattens them. After safe construction it:
   field, in which case that field replaces the included defaults;
 - combines variable dictionaries recursively without changing declaration order;
   first include wins conflicts, then local variable keys override included keys;
-- unions source/local watch_entities in order without duplicates.
+- unions source/local watch_entities in order without duplicates;
+- concatenates availability conditions when any contribution is a list, including
+  local conditions after merged sources; scalar-only gates retain YAML precedence.
 
 Version/canvas/other keys and nested style merges keep normal YAML precedence.
 Composition does not mutate source mappings and variable recursion is guarded to
@@ -245,7 +247,8 @@ The optional scene-root `availability_template` (overridden by non-empty UI
 availability text) is syntax-validated at scene compilation and selected on every
 scene reload. It is evaluated before scene/layer variables
 and conditions, using HA boolean conversion and native RenderInfo dependency
-collection. False/errors pause composition and mark both outputs unavailable while
+collection. Lists are AND gates, evaluated without short-circuiting so every
+condition contributes dependencies. False/errors pause composition and mark both outputs unavailable while
 retaining last-good data. Availability dependencies stay subscribed while paused.
 The coordinator notifies listeners even when the cached frame is unchanged, so
 availability transitions propagate to entities and live streams. Runtime template

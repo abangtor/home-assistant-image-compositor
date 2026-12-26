@@ -64,7 +64,9 @@ async def async_prepare_scene(hass, name):
 async def async_compile_scene(hass, scene, path):
     """Validate native conditions and Jinja on a private parsed scene."""
     if CONF_AVAILABILITY_TEMPLATE in scene:
-        Template(scene[CONF_AVAILABILITY_TEMPLATE], hass).ensure_valid()
+        availability = scene[CONF_AVAILABILITY_TEMPLATE]
+        for value in availability if isinstance(availability, list) else [availability]:
+            Template(value, hass).ensure_valid()
     checks = []
     values = list(scene["variables"].values())
     for layer, _ in walk_layers(scene["layers"]):
@@ -275,10 +277,11 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         scene, path, checks = await async_compile_scene(self.hass, scene, path)
         availability = self.entry.options.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
         if not availability:
-            availability = scene.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
-        availability_template = (
-            Template(availability, self.hass) if availability else None
-        )
+            availability = scene.get(CONF_AVAILABILITY_TEMPLATE, "")
+        values = availability if isinstance(availability, list) else [availability]
+        availability_template = [
+            Template(value.strip(), self.hass) for value in values if value.strip()
+        ] or None
         # Install a complete new scene only after loading/compilation succeeds.
         self.scene, self._checks = scene, checks
         self._availability_template = availability_template
@@ -391,17 +394,22 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 previous_availability_error = self.availability_error
                 self.availability_error = None
                 self.scene_available = True
-                if self._availability_template is not None:
+                for template in self._availability_template or []:
                     try:
-                        self.scene_available = result_as_boolean(
-                            self._render_value(self._availability_template, {})
-                        )
+                        available = result_as_boolean(self._render_value(template, {}))
+                        self.scene_available = self.scene_available and available
                     except Exception as err:
                         self.scene_available = False
-                        self.availability_error = str(err)
-                        if self.availability_error != previous_availability_error:
-                            _LOGGER.warning("Availability template failed: %s", err)
+                        if self.availability_error is None:
+                            self.availability_error = str(err)
                         self._collecting.all_states = True
+                if (
+                    self.availability_error is not None
+                    and self.availability_error != previous_availability_error
+                ):
+                    _LOGGER.warning(
+                        "Availability template failed: %s", self.availability_error
+                    )
                 if not self.scene_available:
                     self._dependencies = self._collecting
                     self._collecting = None

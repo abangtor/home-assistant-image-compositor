@@ -13,6 +13,7 @@ from .animation import (
     sequence_indices,
     validate_animation,
 )
+from .availability import availability_templates
 from .numeric import number as number
 from .svg_elements import SVG_ELEMENTS
 from .template_library import expand_templates
@@ -250,7 +251,7 @@ SCENE = vol.Schema(
         },
         vol.Optional("variables", default=dict): VARIABLES,
         vol.Optional("watch_entities", default=list): [str],
-        vol.Optional("availability_template"): str,
+        vol.Optional("availability_template"): availability_templates,
         vol.Optional("animation"): validate_animation,
         vol.Required("layers"): validate_layers,
     }

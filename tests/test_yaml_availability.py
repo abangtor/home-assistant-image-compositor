@@ -126,7 +126,7 @@ async def test_invalid_syntax_rejected_before_installing_scene(hass, tmp_path):
     assert c.scene is previous
 
 
-@pytest.mark.parametrize("gate", [False, 1, None, [], {}])
+@pytest.mark.parametrize("gate", [False, 1, None, {}, [False], [1], [None], [{}]])
 def test_yaml_gate_requires_string(gate):
     with pytest.raises(vol.Invalid):
         validate_scene({**yaml.safe_load(BASE), "availability_template": gate})
@@ -141,3 +141,146 @@ def test_export_preserves_included_availability(tmp_path):
     assert scene["availability_template"] == GATE
     assert yaml.safe_load(exported["text"])["availability_template"] == GATE
     assert path.read_bytes() == original
+
+
+async def test_list_is_and_and_tracks_every_gate(hass, tmp_path):
+    gates = [GATE, "{{ is_state('input_boolean.other', 'on') }}"]
+    e = await setup(hass, tmp_path, gates)
+    c = e.runtime_data
+    assert not c.scene_available and c.data is None
+    assert {"input_boolean.ready", "input_boolean.other"} <= c._dependencies.entities
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not c.scene_available
+    hass.states.async_set("input_boolean.other", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    frame = c.data
+    assert c.scene_available and frame is not None
+    hass.states.async_set("input_boolean.ready", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not c.scene_available and c.data is frame
+    for domain in ("image", "camera"):
+        assert hass.states.get(f"{domain}.yaml_gate").state == "unavailable"
+
+
+async def test_error_does_not_skip_later_templates_and_recovers(hass, tmp_path):
+    e = await setup(hass, tmp_path, ["{{ 1 / states('sensor.divisor') | int }}", GATE])
+    c = e.runtime_data
+    assert not c.scene_available and c.availability_error
+    assert "input_boolean.ready" in c._dependencies.entities
+    hass.states.async_set("sensor.divisor", "1")
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available and c.availability_error is None
+
+
+@pytest.mark.parametrize("gates", [[], ["", "  "], ["{{ true }}", ["{{ true }}"]]])
+async def test_empty_blank_and_nested_lists(hass, tmp_path, gates):
+    e = await setup(hass, tmp_path, gates)
+    assert e.runtime_data.scene_available and e.runtime_data.data is not None
+
+
+async def test_ui_replaces_whole_list_and_clear_restores_it(hass, tmp_path):
+    e = await setup(hass, tmp_path, [GATE, "{{ false }}"], "{{ true }}")
+    assert e.runtime_data.scene_available
+    assert "input_boolean.ready" not in e.runtime_data._dependencies.entities
+    hass.config_entries.async_update_entry(
+        e, options={**e.options, "availability_template": ""}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not e.runtime_data.scene_available
+    assert "input_boolean.ready" in e.runtime_data._dependencies.entities
+
+
+async def test_every_list_template_validated_even_when_ui_overrides(hass, tmp_path):
+    e = await setup(hass, tmp_path, ["{{ true }}"], "{{ true }}")
+    c = e.runtime_data
+    old = c.scene
+    (tmp_path / "gate.yaml").write_text(
+        yaml.safe_dump(["{{ false }}", "{{ broken( }}"])
+    )
+    with pytest.raises(TemplateError):
+        await async_prepare_scene(hass, "scene.yaml")
+    c.reload_scene = True
+    await c.async_refresh()
+    assert not c.last_update_success and c.scene is old
+
+
+async def test_reloading_list_removes_old_entity_dependencies(hass, tmp_path):
+    e = await setup(hass, tmp_path, [GATE])
+    c = e.runtime_data
+    (tmp_path / "gate.yaml").write_text("[]")
+    c.reload_scene = True
+    await c.async_refresh()
+    assert c.scene_available and c._availability_template is None
+    assert "input_boolean.ready" not in c._dependencies.entities
+
+
+def test_include_merge_list_composition_and_export(tmp_path):
+    from custom_components.image_compositor.scene import load_scene
+
+    (tmp_path / "common.yaml").write_text(
+        yaml.safe_dump({"availability_template": [GATE]})
+    )
+    (tmp_path / "other.yaml").write_text(
+        yaml.safe_dump({"availability_template": "{{ true }}"})
+    )
+    # Availability-only fragments compose recursively, without needing layers.
+    (tmp_path / "combined.yaml").write_text(
+        "<<: [!include common.yaml, !include other.yaml]\n"
+        "availability_template: ['{{ 1 }}']\n"
+    )
+    root = tmp_path / "scene.yaml"
+    root.write_text(
+        BASE + "<<: !include combined.yaml\navailability_template: ['{{ 2 }}']\n"
+    )
+    expected = [GATE, "{{ true }}", "{{ 1 }}", "{{ 2 }}"]
+    assert load_scene(tmp_path, "scene.yaml")["availability_template"] == expected
+    scene, result = prepare_export(tmp_path, "scene.yaml", [], {}, {})
+    assert scene["availability_template"] == expected
+    assert yaml.safe_load(result["text"])["availability_template"] == expected
+
+
+def test_directory_and_nested_list_includes(tmp_path):
+    from custom_components.image_compositor.scene import load_scene
+
+    parts = tmp_path / "gates"
+    parts.mkdir()
+    (parts / "01.yaml").write_text(yaml.safe_dump([GATE]))
+    (parts / "02.yaml").write_text(yaml.safe_dump(["{{ true }}"]))
+    root = tmp_path / "scene.yaml"
+    root.write_text(BASE + "availability_template: !include_dir_merge_list gates\n")
+    assert load_scene(tmp_path, "scene.yaml")["availability_template"] == [
+        GATE,
+        "{{ true }}",
+    ]
+    root.write_text(
+        BASE + "availability_template:\n  - !include gates/01.yaml\n  - '{{ true }}'\n"
+    )
+    assert load_scene(tmp_path, "scene.yaml")["availability_template"] == [
+        GATE,
+        "{{ true }}",
+    ]
+
+
+def test_scalar_only_merges_retain_existing_override_semantics(tmp_path):
+    from custom_components.image_compositor.scene import load_scene
+
+    (tmp_path / "base.yaml").write_text("availability_template: '{{ false }}'\n")
+    (tmp_path / "scene.yaml").write_text(
+        BASE + "<<: !include base.yaml\navailability_template: '{{ true }}'\n"
+    )
+    assert load_scene(tmp_path, "scene.yaml")["availability_template"] == "{{ true }}"
+
+
+def test_list_resource_and_cycle_guards():
+    from custom_components.image_compositor.availability import availability_templates
+
+    circular = []
+    circular.append(circular)
+    deep = []
+    for _ in range(17):
+        deep = [deep]
+    for value in (circular, deep, ["{{ true }}"] * 129, [[]] * 4097):
+        with pytest.raises(vol.Invalid):
+            availability_templates(value)

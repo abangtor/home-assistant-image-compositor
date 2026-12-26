@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.60.0 — Composable availability lists
+
+- YAML availability accepts a string or list of template strings; all nonblank
+  entries must pass. Every entry is evaluated to retain entity dependencies.
+- Includes, directory merge lists and nested list includes are supported. Scene-root
+  merges concatenate availability when any contribution is a list; scalar-only
+  merges keep existing precedence. Empty local lists do not clear inherited gates.
+- Non-empty UI availability overrides the whole YAML gate. All YAML templates are
+  syntax-checked; exports preserve the flattened list. Invalid types, cycles and
+  oversized lists are rejected.
+
 ## 0.59.0 — Scene YAML availability
 
 - Scene-root `availability_template` supports the same HA boolean gate as the UI,
