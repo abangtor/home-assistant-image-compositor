@@ -241,7 +241,9 @@ icon scene fragments compose naturally.
 
 ## Availability and render timing
 
-The optional UI `availability_template` is evaluated before scene/layer variables
+The optional scene-root `availability_template` (overridden by non-empty UI
+availability text) is syntax-validated at scene compilation and selected on every
+scene reload. It is evaluated before scene/layer variables
 and conditions, using HA boolean conversion and native RenderInfo dependency
 collection. False/errors pause composition and mark both outputs unavailable while
 retaining last-good data. Availability dependencies stay subscribed while paused.

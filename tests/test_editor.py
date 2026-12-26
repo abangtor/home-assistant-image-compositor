@@ -2889,3 +2889,27 @@ async def test_overlapping_option_reloads_keep_panel_until_last_reload_finishes(
             for event in resume.values():
                 event.set()
             await asyncio.gather(*tasks)
+
+
+async def test_yaml_availability_preview_bypasses_gate_and_validates_syntax(
+    hass, tmp_path
+):
+    e = await entry(hass, tmp_path)
+    path = tmp_path / "s.yaml"
+    path.write_text(path.read_text() + 'availability_template: "{{ false }}"\n')
+    c = e.runtime_data
+    c.reload_scene = True
+    await c.async_refresh()
+    assert not c.scene_available
+    before = c.data
+    original = path.read_bytes()
+    candidate = path.read_text()
+    result = await source_preview(hass, e, "s.yaml", candidate)
+    assert preview_image(result).size == (100, 50)
+    assert c.data is before and not c.scene_available
+    assert path.read_bytes() == original
+    with pytest.raises(HomeAssistantError):
+        await source_preview(
+            hass, e, "s.yaml", candidate.replace("{{ false }}", "{{ broken( }}")
+        )
+    assert path.read_bytes() == original

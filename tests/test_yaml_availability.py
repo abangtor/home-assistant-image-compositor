@@ -1,0 +1,143 @@
+"""Scene-root availability retains UI compatibility and HA dependency tracking."""
+
+import pytest
+import voluptuous as vol
+import yaml
+from homeassistant.exceptions import TemplateError
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.image_compositor.const import DOMAIN
+from custom_components.image_compositor.coordinator import async_prepare_scene
+from custom_components.image_compositor.scene import validate_scene
+from custom_components.image_compositor.scene_export import prepare_export
+
+BASE = "version: 1\ncanvas: {width: 4, height: 4}\nlayers: []\n"
+GATE = "{{ is_state('input_boolean.ready', 'on') }}"
+
+
+async def setup(hass, tmp_path, gate=GATE, ui=""):
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "gate.yaml").write_text(yaml.safe_dump(gate))
+    (tmp_path / "scene.yaml").write_text(
+        BASE + "availability_template: !include gate.yaml\n"
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="YAML gate",
+        data={"name": "YAML gate", "scene_file": "scene.yaml"},
+        options={
+            "entity_types": ["image", "camera"],
+            "debounce_ms": 0,
+            "availability_template": ui,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+async def test_gate_tracks_entities_and_recovers_both_outputs(hass, tmp_path):
+    entry = await setup(hass, tmp_path)
+    c = entry.runtime_data
+    assert c.last_update_success
+    assert not c.scene_available
+    assert c.data is None
+    assert "input_boolean.ready" in c._dependencies.entities
+    for domain in ("image", "camera"):
+        assert hass.states.get(f"{domain}.yaml_gate").state == "unavailable"
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    frame = c.data
+    assert frame is not None
+    for domain in ("image", "camera"):
+        assert hass.states.get(f"{domain}.yaml_gate").state != "unavailable"
+    hass.states.async_set("input_boolean.ready", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not c.scene_available
+    assert c.data is frame
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available
+    assert c.data is frame
+
+
+@pytest.mark.parametrize(
+    "ui, gate, expected",
+    [
+        ("{{ true }}", "{{ false }}", True),
+        ("{{ false }}", "{{ true }}", False),
+        ("  ", "{{ false }}", False),
+        ("", "", True),
+    ],
+)
+async def test_ui_precedence(hass, tmp_path, ui, gate, expected):
+    entry = await setup(hass, tmp_path, gate, ui)
+    assert entry.runtime_data.scene_available is expected
+    if ui.strip():
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, "availability_template": ""}
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.runtime_data.scene_available is not expected
+
+
+async def test_reload_changes_and_removes_gate(hass, tmp_path):
+    entry = await setup(hass, tmp_path, "{{ false }}")
+    c = entry.runtime_data
+    (tmp_path / "gate.yaml").write_text(yaml.safe_dump("{{ true }}"))
+    c.reload_scene = True
+    await c.async_refresh()
+    assert c.scene_available
+    assert c.data is not None
+    (tmp_path / "gate.yaml").write_text(yaml.safe_dump("{{ false }}"))
+    c.reload_scene = True
+    await c.async_refresh()
+    assert not c.scene_available
+    (tmp_path / "scene.yaml").write_text(BASE)
+    c.reload_scene = True
+    await c.async_refresh()
+    assert c.scene_available
+    assert c._availability_template is None
+
+
+async def test_runtime_error_fails_closed_and_recovers(hass, tmp_path):
+    entry = await setup(hass, tmp_path, "{{ 1 / states('sensor.divisor') | int }}")
+    c = entry.runtime_data
+    assert not c.scene_available
+    assert c.availability_error
+    hass.states.async_set("sensor.divisor", "1")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available
+    assert c.availability_error is None
+    assert "sensor.divisor" in c._dependencies.entities
+
+
+async def test_invalid_syntax_rejected_before_installing_scene(hass, tmp_path):
+    entry = await setup(hass, tmp_path, "{{ true }}", "{{ true }}")
+    c = entry.runtime_data
+    previous = c.scene
+    (tmp_path / "gate.yaml").write_text(yaml.safe_dump("{{ broken( }}"))
+    with pytest.raises(TemplateError):
+        await async_prepare_scene(hass, "scene.yaml")
+    c.reload_scene = True
+    await c.async_refresh()
+    assert not c.last_update_success
+    assert c.scene is previous
+
+
+@pytest.mark.parametrize("gate", [False, 1, None, [], {}])
+def test_yaml_gate_requires_string(gate):
+    with pytest.raises(vol.Invalid):
+        validate_scene({**yaml.safe_load(BASE), "availability_template": gate})
+
+
+def test_export_preserves_included_availability(tmp_path):
+    (tmp_path / "gate.yaml").write_text(yaml.safe_dump(GATE))
+    path = tmp_path / "scene.yaml"
+    path.write_text(BASE + "availability_template: !include gate.yaml\n")
+    original = path.read_bytes()
+    scene, exported = prepare_export(tmp_path, "scene.yaml", [], {}, {})
+    assert scene["availability_template"] == GATE
+    assert yaml.safe_load(exported["text"])["availability_template"] == GATE
+    assert path.read_bytes() == original

@@ -63,6 +63,8 @@ async def async_prepare_scene(hass, name):
 
 async def async_compile_scene(hass, scene, path):
     """Validate native conditions and Jinja on a private parsed scene."""
+    if CONF_AVAILABILITY_TEMPLATE in scene:
+        Template(scene[CONF_AVAILABILITY_TEMPLATE], hass).ensure_valid()
     checks = []
     values = list(scene["variables"].values())
     for layer, _ in walk_layers(scene["layers"]):
@@ -131,10 +133,7 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         self._stopped = False
         self.reload_scene = True
         self.force_render = False
-        availability = entry.options.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
-        self._availability_template = (
-            Template(availability, hass) if availability else None
-        )
+        self._availability_template = None
         self.scene_available = True
         self.availability_error = None
         self._published_render_error: str | None = None
@@ -274,8 +273,15 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         scene = apply_properties(scene, property_overrides(self.entry))
         effective = deepcopy(scene) if self.entry.options.get(ENABLED) else None
         scene, path, checks = await async_compile_scene(self.hass, scene, path)
+        availability = self.entry.options.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
+        if not availability:
+            availability = scene.get(CONF_AVAILABILITY_TEMPLATE, "").strip()
+        availability_template = (
+            Template(availability, self.hass) if availability else None
+        )
         # Install a complete new scene only after loading/compilation succeeds.
         self.scene, self._checks = scene, checks
+        self._availability_template = availability_template
         self.editor_definitions = definitions
         self.editor_effective = effective
         self.renderer = SceneRenderer(

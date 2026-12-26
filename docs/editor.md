@@ -328,7 +328,9 @@ not a successful render, so broken YAML can be repaired. Existing files only;
 there is no arbitrary file browser, new-file creator, image/font uploader or
 HA-settings editor. Paths must be actual scene/include YAML under the config
 root. Hidden paths, non-YAML files and `secrets.yaml` are refused. Keep scene
-artwork and HA output/encoding/availability settings in their existing workflows.
+artwork and HA output/encoding settings in their existing workflows. Availability
+can be defined at the scene root with `availability_template` (0.59.0+); a
+non-empty UI availability field overrides it.
 
 Stale drafts are rejected, never blindly retried. Errors retain text. Save one
 file at a time; a multi-file coordinated migration must keep the whole scene
@@ -704,9 +706,10 @@ and does not retry automatically.
 - Create a **new helper with no old editor overrides** pointing at the new file.
   Do not copy the old structural/property/position settings: applying them twice
   can duplicate objects, reference deleted IDs, or overwrite exported values.
-- Configure output entities, formats, resolutions, availability and encoding in
-  the new helper as needed. These HA settings, cached frames and diagnostic
-  attributes are not part of scene YAML and are not exported.
+- Configure output entities, formats, resolutions and encoding in the new helper
+  as needed. These HA settings, cached frames and diagnostic attributes are not
+  exported. Scene-root `availability_template` is preserved; UI availability text
+  is not exported and overrides YAML if set on the new helper.
 - Review the new helper before changing dashboards. The old helper and all its
   source files and saved changes remain untouched.
 

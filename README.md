@@ -358,14 +358,24 @@ Home Assistant hides extra state attributes while an entity is unavailable.
 
 ### Optional availability template
 
-In **Configure → Availability template**, enter HA Jinja, for example:
+Set `availability_template` at the scene YAML root (0.59.0+):
+
+```yaml
+availability_template: >-
+  {{ is_state('input_boolean.floorplan_enabled', 'on')
+     and has_value('sensor.floorplan_data') }}
+```
+
+Or enter HA Jinja in **Configure → Availability template**:
 
 ```jinja
 {{ is_state('input_boolean.floorplan_enabled', 'on')
    and has_value('sensor.floorplan_data') }}
 ```
 
-Blank means no additional availability restriction. Boolean conversion follows
+Non-empty UI text overrides YAML. A blank UI field uses YAML if present; with
+neither set, there is no additional availability restriction. Reload the scene
+after YAML edits. Boolean conversion follows
 HA template rules (true, nonzero numbers, `on`, `yes`, `enable` mean available). False makes
 both outputs unavailable and pauses rendering; no stale bytes are served. The
 last good frame stays in memory and may be reused after availability returns.

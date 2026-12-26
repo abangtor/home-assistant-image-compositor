@@ -49,7 +49,7 @@ MP means **1,000,000 pixels**; MiB means **1,048,576 bytes**.
 | Integration Python code | Updates installed through Marketplace (HACS on older HA)/manual installation. | Restart HA. Reload scene rereads YAML, not Python code. |
 
 **Do not put UI settings such as `entity_types`, `quality`, `image_width` or
-`availability_template` in scene YAML.** Unknown scene fields are rejected.
+other output settings in scene YAML.** Unknown scene fields are rejected.
 The integration is UI-configured: do not add an `image_compositor:` stanza to
 `configuration.yaml`. The keys shown in the UI tables are storage/diagnostic
 names for reference, not instructions to edit HA's internal config-entry storage.
@@ -103,7 +103,7 @@ Set these in **Configure → Output and rendering settings**.
 | `enable_visual_editor` — Enable visual layout editor (admin sidebar) | Boolean | `false` | Lists this loaded scene in the admin-only sidebar editor. Root positions save separately from YAML. Disabling the UI does not remove stored positions; Reset all → Save first to return to YAML. Requires HA frontend and an available output preview. |
 | `debounce_ms` — Burst coalescing delay | Number, milliseconds; UI step 50 | `250` | `0–5000`. The first relevant state change renders immediately. This cooldown batches follow-up bursts; changes arriving during rendering are drained afterwards. `0` removes the cooldown. It is **not** animation FPS or a delay before every update. |
 | `refresh_interval` — Periodic refresh interval | Number, seconds; UI step 1 | `60` | `5–3600`. Rechecks time-based templates/conditions and source files. Does not reread YAML. There is no `0`/disabled-periodic setting. |
-| `availability_template` — Availability template | Optional HA template text | Blank | Blank adds no gate. Otherwise HA boolean conversion decides availability: false **or a runtime error** makes both outputs unavailable, stops serving bytes and pauses composition/encoding. Last-good data stays cached. Uses HA globals, **not** scene/layer variables. Referenced entities remain watched while unavailable. |
+| `availability_template` — Availability template | Optional HA template text | Blank | Non-empty UI text overrides the scene-root `availability_template`; blank uses YAML if present, otherwise adds no gate. HA boolean conversion decides availability: false **or a runtime error** makes both outputs unavailable, stops serving bytes and pauses composition/encoding. Last-good data stays cached. Uses HA globals, **not** scene/layer variables. Referenced entities remain watched while unavailable. |
 
 ### Zero-axis and coordinate rules
 
@@ -126,7 +126,23 @@ rendering mode. If **all** selected outputs are smaller, opt into **Render at ou
 resolution (experimental)** to apply composition/animation-work budgets to the
 reduced grid instead. A native image output still prevents that reduction.
 
-Example availability text, pasted into the **UI field**, not scene YAML:
+Availability can be defined at the **scene YAML root** (also via `!include`):
+
+```yaml
+availability_template: >-
+  {{ is_state('input_boolean.floorplan_enabled', 'on')
+     and has_value('sensor.floorplan_data') }}
+```
+
+A non-empty **UI availability field overrides YAML**. Clear the UI field to use
+the YAML gate. Blank/missing YAML and a blank UI field mean no availability gate.
+After changing YAML, use **Reload scene** or `image_compositor.reload`. YAML
+syntax is validated even when a UI override is set. Availability uses HA globals,
+not scene/layer variables, and referenced entities stay watched while paused.
+Editor draft previews remain available to repair a gated scene. Scene downloads
+preserve the YAML gate; UI-only settings are not included.
+
+The equivalent text can still be pasted into the **UI field**:
 
 ```jinja
 {{ is_state('input_boolean.floorplan_enabled', 'on')
@@ -259,6 +275,7 @@ These fields belong in the scene YAML.
 | `canvas.height` | Integer pixels | **Required** | No | `1–4096`; width × height ≤16 MP. |
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
+| `availability_template` | String | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. False/errors pause rendering and make outputs unavailable; entity dependencies are watched. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
 | `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import / nonempty SVG element tracks, even if its condition is currently false. A timeline alone does not create animated image output. |
 | `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |
@@ -986,7 +1003,8 @@ layers:
 
 Remember: the sequence's `once` applies **inside** the two-second clip. Root
 `loop: true` still repeats the finished clip. Configure output checkboxes,
-resolution, encoding and availability in HA separately.
+resolution and encoding in HA separately. Availability can be set in YAML with
+`availability_template` or overridden in the helper UI.
 
 ### Static affine nested graphical controls (0.39)
 

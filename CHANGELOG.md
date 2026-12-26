@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.59.0 — Scene YAML availability
+
+- Scene-root `availability_template` supports the same HA boolean gate as the UI,
+  including entity dependency tracking, fail-closed errors and last-good caching.
+- Non-empty UI text takes precedence; blank UI text uses YAML if present. Reload
+  scene to apply YAML edits or remove the gate. Includes and scene exports retain it.
+- Jinja syntax is checked during scene validation, including when overridden by UI.
+  Editor previews remain usable while availability is false.
+
 ## 0.58.4 — Keep the editor open through helper option reloads
 
 - Save/Restore properties and other option updates retain the existing sidebar
