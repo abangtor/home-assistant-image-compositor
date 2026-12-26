@@ -247,12 +247,15 @@ The optional scene-root `availability_template` (overridden by non-empty UI
 availability text) is syntax-validated at scene compilation and selected on every
 scene reload. It is evaluated before scene/layer variables
 and conditions, using HA boolean conversion and native RenderInfo dependency
-collection. Lists are AND gates, evaluated without short-circuiting so every
-condition contributes dependencies. False/errors pause composition and mark both outputs unavailable while
+collection. Lists default to AND; `availability_mode: or` selects any-true
+combination over the full flattened list. All entries evaluate without
+short-circuiting, and runtime errors count as false entries while remaining
+reported. Empty gates are unrestricted in either mode. A false combined result
+pauses composition and marks both outputs unavailable while
 retaining last-good data. Availability dependencies stay subscribed while paused.
 The coordinator notifies listeners even when the cached frame is unchanged, so
 availability transitions propagate to entities and live streams. Runtime template
-errors fail closed, log once per changed error and recover on state/periodic checks.
+errors contribute false, log once per changed error and recover on state/periodic checks.
 
 `render_time` uses a monotonic clock around successful executor renders (asset
 checks, decode, composition, resize and encoding). Cached returns preserve the

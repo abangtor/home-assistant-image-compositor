@@ -144,9 +144,11 @@ preserve the YAML gate; UI-only settings are not included.
 
 ### Availability lists and composition (0.60.0+)
 
-A list means **all templates must be true** (AND). Any false value or runtime
-error makes the outputs unavailable. Use `not` in a template for a blocking
-condition, or `or` within a template for alternatives. These are template strings,
+By default, a list means **all templates must be true** (AND). Set
+`availability_mode: or` (0.61.0+) to require **at least one true template** instead.
+Runtime errors count as false entries and are still reported: they block AND, but
+do not veto another true entry in OR. Use `not` in a template for a blocking
+condition. These are template strings,
 not native HA condition dictionaries. All entries are evaluated to retain every
 entity dependency, even after an earlier false result or error.
 
@@ -156,6 +158,21 @@ availability_template:
   - "{{ has_value('sensor.floorplan_data') }}"
   - "{{ not is_state('input_boolean.maintenance', 'on') }}"
 ```
+
+OR example:
+
+```yaml
+availability_mode: or  # "and" is the default
+availability_template:
+  - "{{ is_state('input_boolean.manual_enable', 'on') }}"
+  - "{{ is_state('binary_sensor.someone_home', 'on') }}"
+```
+
+The mode applies to the **entire combined list**, not separately to each included
+fragment. It uses normal YAML merge precedence: a local mode overrides an included
+mode. Only lowercase `and` and `or` are accepted. Missing templates, empty lists
+and all-blank lists remain unrestricted in either mode. A single template behaves
+the same in either mode. Scene downloads preserve an explicitly configured mode.
 
 Reuse a list with `availability_template: !include availability.yaml`, or combine
 sorted list files with `availability_template: !include_dir_merge_list availability`.
@@ -322,7 +339,8 @@ These fields belong in the scene YAML.
 | `canvas.height` | Integer pixels | **Required** | No | `1–4096`; width × height ≤16 MP. |
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
-| `availability_template` | String or list of strings | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. False/errors pause rendering and make outputs unavailable; entity dependencies are watched. |
+| `availability_mode` | `and` or `or` | `and` | No | Combine the entire YAML gate list: all true or any true. Normal merge precedence; no effect on an absent/empty list or the single UI override. |
+| `availability_template` | String or list of strings | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. Entries combine using `availability_mode`; errors count as false entries and are reported. Entity dependencies are watched. |
 | `watch_entities` | List of entity-ID strings | `[]` | No | **Adds** explicit state/attribute dependencies to automatic discovery; does not restrict it. No wildcards, file paths or polling configuration here. |
 | `animation` | Mapping | Absent | No | Optional scene timeline. Required if any layer defines nonempty `animate` tracks or a `frames` sequence / `animated_source` import / nonempty SVG element tracks, even if its condition is currently false. A timeline alone does not create animated image output. |
 | `templates` | Named mapping or list of library mappings | Absent | Parameter values can contain Jinja | Build-time component library, expanded before validation. See the tables below; not a runtime HA template string. |

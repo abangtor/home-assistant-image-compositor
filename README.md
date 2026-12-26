@@ -366,13 +366,17 @@ availability_template: >-
      and has_value('sensor.floorplan_data') }}
 ```
 
-For multiple conditions (0.60.0+), all entries must pass:
+For multiple conditions (0.60.0+), all entries must pass by default. Set
+`availability_mode: or` (0.61.0+) to accept any true entry:
 
 ```yaml
 availability_template:
   - "{{ has_value('sensor.floorplan_data') }}"
   - "{{ not is_state('input_boolean.maintenance', 'on') }}"
 ```
+
+Use `availability_mode: and` for all entries (the default). Runtime errors count
+as false entries and are reported; an OR gate can still pass via another entry.
 
 Lists support `!include`, `!include_dir_merge_list` and additive scene-root merge
 composition. See [availability lists](docs/configuration.md#availability-lists-and-composition-0600).

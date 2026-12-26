@@ -15,11 +15,13 @@ BASE = "version: 1\ncanvas: {width: 4, height: 4}\nlayers: []\n"
 GATE = "{{ is_state('input_boolean.ready', 'on') }}"
 
 
-async def setup(hass, tmp_path, gate=GATE, ui=""):
+async def setup(hass, tmp_path, gate=GATE, ui="", mode=None):
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "gate.yaml").write_text(yaml.safe_dump(gate))
     (tmp_path / "scene.yaml").write_text(
-        BASE + "availability_template: !include gate.yaml\n"
+        BASE
+        + "availability_template: !include gate.yaml\n"
+        + (yaml.safe_dump({"availability_mode": mode}) if mode is not None else "")
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -284,3 +286,94 @@ def test_list_resource_and_cycle_guards():
     for value in (circular, deep, ["{{ true }}"] * 129, [[]] * 4097):
         with pytest.raises(vol.Invalid):
             availability_templates(value)
+
+
+@pytest.mark.parametrize("mode", ["and", "or"])
+@pytest.mark.parametrize(
+    "values",
+    [[], [False], [True], [False, True], [True, False], [True, True], [False, False]],
+)
+async def test_availability_mode_truth_table(hass, tmp_path, mode, values):
+    gates = ["{{ true }}" if value else "{{ false }}" for value in values]
+    e = await setup(hass, tmp_path, gates, mode=mode)
+    expected = (any(values) if mode == "or" else all(values)) if values else True
+    assert e.runtime_data.scene_available is expected
+    for domain in ("image", "camera"):
+        assert (
+            hass.states.get(f"{domain}.yaml_gate").state != "unavailable"
+        ) is expected
+
+
+async def test_or_tracks_every_gate_and_mode_reload(hass, tmp_path):
+    other = "{{ is_state('input_boolean.other', 'on') }}"
+    hass.states.async_set("input_boolean.ready", "on")
+    e = await setup(hass, tmp_path, [GATE, other], mode="or")
+    c = e.runtime_data
+    assert c.scene_available
+    assert {"input_boolean.ready", "input_boolean.other"} <= c._dependencies.entities
+    hass.states.async_set("input_boolean.other", "on")
+    hass.states.async_set("input_boolean.ready", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available
+    path = tmp_path / "scene.yaml"
+    path.write_text(
+        path.read_text().replace("availability_mode: or", "availability_mode: and")
+    )
+    c.reload_scene = True
+    await c.async_refresh()
+    assert not c.scene_available
+    hass.states.async_set("input_boolean.ready", "on")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available
+
+
+@pytest.mark.parametrize("mode, expected", [("and", False), ("or", True)])
+@pytest.mark.parametrize(
+    "gates", [["{{ 1 / 0 }}", "{{ true }}"], ["{{ true }}", "{{ 1 / 0 }}"]]
+)
+async def test_mode_runtime_errors_are_false_entries(
+    hass, tmp_path, mode, expected, gates
+):
+    e = await setup(hass, tmp_path, gates, mode=mode)
+    assert e.runtime_data.scene_available is expected
+    assert e.runtime_data.availability_error
+
+
+async def test_or_error_can_recover_and_ui_still_overrides(hass, tmp_path):
+    e = await setup(
+        hass, tmp_path, ["{{ 1 / states('sensor.divisor') | int }}", GATE], mode="or"
+    )
+    c = e.runtime_data
+    assert not c.scene_available and c.availability_error
+    hass.states.async_set("sensor.divisor", "1")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert c.scene_available and c.availability_error is None
+    hass.config_entries.async_update_entry(
+        e, options={**e.options, "availability_template": "{{ false }}"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not e.runtime_data.scene_available
+
+
+@pytest.mark.parametrize("mode", ["xor", "AND", "OR", "", None, False, [], {}])
+def test_invalid_availability_modes(mode):
+    with pytest.raises(vol.Invalid):
+        validate_scene({**yaml.safe_load(BASE), "availability_mode": mode})
+
+
+def test_merged_mode_local_precedence_and_export(tmp_path):
+    from custom_components.image_compositor.scene import load_scene
+
+    (tmp_path / "common.yaml").write_text(
+        "availability_mode: or\navailability_template: ['{{ false }}']\n"
+    )
+    path = tmp_path / "scene.yaml"
+    path.write_text(
+        BASE + "<<: !include common.yaml\navailability_template: ['{{ true }}']\n"
+    )
+    assert load_scene(tmp_path, "scene.yaml")["availability_mode"] == "or"
+    path.write_text(path.read_text() + "availability_mode: and\n")
+    assert load_scene(tmp_path, "scene.yaml")["availability_mode"] == "and"
+    scene, result = prepare_export(tmp_path, "scene.yaml", [], {}, {})
+    assert scene["availability_mode"] == "and"
+    assert yaml.safe_load(result["text"])["availability_mode"] == "and"

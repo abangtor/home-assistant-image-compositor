@@ -393,16 +393,22 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
                 self._collecting.all_states = self._static_dependencies.all_states
                 previous_availability_error = self.availability_error
                 self.availability_error = None
-                self.scene_available = True
+                results = []
                 for template in self._availability_template or []:
                     try:
-                        available = result_as_boolean(self._render_value(template, {}))
-                        self.scene_available = self.scene_available and available
+                        results.append(
+                            result_as_boolean(self._render_value(template, {}))
+                        )
                     except Exception as err:
-                        self.scene_available = False
+                        results.append(False)
                         if self.availability_error is None:
                             self.availability_error = str(err)
                         self._collecting.all_states = True
+                # No configured gates remains unrestricted, including in OR mode.
+                combine = (
+                    any if self.scene.get("availability_mode", "and") == "or" else all
+                )
+                self.scene_available = combine(results) if results else True
                 if (
                     self.availability_error is not None
                     and self.availability_error != previous_availability_error

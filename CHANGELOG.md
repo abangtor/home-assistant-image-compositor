@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.61.0 — Availability AND/OR selection
+
+- Scene-root `availability_mode: and` (default) or `or` selects all-true or any-true
+  combination for the complete availability list, including merged conditions.
+- Runtime errors are reported and count as false entries. All templates still
+  evaluate for entity tracking; empty/blank gates remain unrestricted in both modes.
+- Mode values are validated, follow normal YAML merge precedence and survive export.
+  A non-empty UI availability template still overrides the entire YAML gate.
+
 ## 0.60.0 — Composable availability lists
 
 - YAML availability accepts a string or list of template strings; all nonblank
