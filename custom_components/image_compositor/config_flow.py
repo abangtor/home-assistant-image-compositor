@@ -19,6 +19,7 @@ from .const import (
     CONF_CAMERA_HEIGHT,
     CONF_CAMERA_WIDTH,
     CONF_DEBOUNCE_MS,
+    CONF_DEBUG_SHOW_ALL,
     CONF_ENTITY_TYPES,
     CONF_IMAGE_HEIGHT,
     CONF_IMAGE_WIDTH,
@@ -422,6 +423,10 @@ class CompositorOptionsFlow(config_entries.OptionsFlow):
                     vol.Required(
                         CONF_RENDER_AT_OUTPUT_RESOLUTION,
                         default=options.get(CONF_RENDER_AT_OUTPUT_RESOLUTION, False),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_DEBUG_SHOW_ALL,
+                        default=options.get(CONF_DEBUG_SHOW_ALL, False),
                     ): selector.BooleanSelector(),
                     vol.Required(
                         ENABLED, default=options.get(ENABLED, False)

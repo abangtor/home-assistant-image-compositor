@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import (
     CONF_AVAILABILITY_TEMPLATE,
     CONF_DEBOUNCE_MS,
+    CONF_DEBUG_SHOW_ALL,
     CONF_JPEG_BACKGROUND,
     CONF_OUTPUT_FORMAT,
     CONF_PNG_COMPRESSION,
@@ -321,6 +322,10 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
 
     def resolve_snapshot(self, positions=None):
         """Resolve a private scene on HA's loop, recording template dependencies."""
+        debug_show_all = bool(
+            self.scene.get(CONF_DEBUG_SHOW_ALL, False)
+            or self.entry.options.get(CONF_DEBUG_SHOW_ALL, False)
+        )
         variables = self._variables(self.scene["variables"], {})
         checks_by_id = {
             layer["id"]: (checks, templates)
@@ -344,11 +349,12 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
             for layer in nodes:
                 local = self._variables(layer["variables"], parent)
                 checks, templates = checks_by_id[layer["id"]]
-                for template in templates:
+                for template in () if debug_show_all else templates:
                     info = template.async_render_to_info(local)
                     self._collecting.add_render(info)
-                visible = parent_visible and not any(
-                    check(self.hass, local) is False for check in checks
+                visible = debug_show_all or (
+                    parent_visible
+                    and not any(check(self.hass, local) is False for check in checks)
                 )
                 children = None
                 if "group" in layer:

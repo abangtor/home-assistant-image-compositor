@@ -253,6 +253,7 @@ SCENE = vol.Schema(
         vol.Optional("watch_entities", default=list): [str],
         vol.Optional("availability_template"): availability_templates,
         vol.Optional("availability_mode"): vol.In(("and", "or")),
+        vol.Optional("debug_show_all"): bool,
         vol.Optional("animation"): validate_animation,
         vol.Required("layers"): validate_layers,
     }

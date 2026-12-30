@@ -269,3 +269,24 @@ Edits survive errors; there is no blind retry. Disable Auto preview for expensiv
 artwork and use Preview draft manually. Normal asset budgets still apply, and
 preview composition can delay a queued state render under the scene lock. Save is
 always separate. See [draft limits](editor.md#draft-previews-and-resource-limits).
+
+## Show layers hidden by conditions (0.62.0+)
+
+Temporarily enable **Configure → Debug: show layers regardless of conditions**,
+or set this at the scene YAML root and press **Reload scene**:
+
+```yaml
+debug_show_all: true
+```
+
+Either enables debug mode for live image/camera output and editor previews. It
+bypasses every layer condition, including conditions on template instances,
+groups and their children. Includes/scene merges use normal scalar precedence;
+YAML exports preserve the flag. A UI-only checkbox remains a helper setting.
+
+This can expose normally hidden artwork. Turn **both** the checkbox and YAML flag
+off (or remove the YAML key) when finished. Debug mode does not force opacity,
+change clipping or draw order, supply missing assets, bypass validation, or bypass
+helper availability. Overlapping layers may still cover each other. Runtime
+condition evaluation is skipped, but conditions must still be valid HA config.
+Newly visible content templates and assets still need to render successfully.

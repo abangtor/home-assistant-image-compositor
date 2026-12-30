@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.62.0 — Show-all debugging
+
+- Scene-root `debug_show_all: true` or the Configure checkbox bypasses layer
+  conditions recursively, including hidden groups and template children.
+- Conditions remain validated; runtime evaluation is skipped. Availability,
+  opacity, clipping, resource limits and render errors keep their usual behavior.
+- Reloads restore normal visibility when both flags are off. Includes and exports
+  retain YAML configuration; UI-only flags remain helper settings.
+
 ## 0.61.0 — Availability AND/OR selection
 
 - Scene-root `availability_mode: and` (default) or `or` selects all-true or any-true

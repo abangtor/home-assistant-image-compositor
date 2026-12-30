@@ -23,3 +23,5 @@ CONF_IMAGE_HEIGHT = "image_height"
 CONF_CAMERA_WIDTH = "camera_width"
 CONF_CAMERA_HEIGHT = "camera_height"
 CONF_RENDER_AT_OUTPUT_RESOLUTION = "render_at_output_resolution"
+
+CONF_DEBUG_SHOW_ALL = "debug_show_all"
