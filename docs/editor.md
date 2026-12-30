@@ -566,7 +566,7 @@ without hand-written YAML. Storage is not fileless.
 
 | Control | Behavior |
 | --- | --- |
-| Guided builder | Choose Text, MDI icon, Image/SVG, Group or any basic shape. Set ID, content/color and shape/group dimensions, then Build object draft. Native HA highlighting is available for content/color Jinja. No server call occurs until Preview add. |
+| Guided builder | Choose Text, Icon (MDI / local pack), Image/SVG, Group or any basic shape. Set ID, content/color and shape/group dimensions, then Build object draft. Native HA highlighting is available for content/color Jinja. No server call occurs until Preview add. |
 | Suggest unique ID | Generates `new_<type>`, then numbered suffixes against the entire current object tree, including hidden/nested definitions. Server validation remains authoritative. |
 | Add object / New layer (JSON) | Concrete layer mapping with unique ID and one normal content type. Groups may include concrete child layers. Strict JSON, Jinja quoted in strings; normal layer schema applies. No `!include`, `!param` or template-instance declarations in this field. |
 | Parent / Before sibling | Blank parent = scene root, otherwise an existing group ID. Blank before = append (drawn later/above earlier siblings). Before must identify an existing sibling in that target group. |
@@ -755,9 +755,9 @@ Existing scenes, includes and component libraries are never rewritten.
 
 | Field/type | Default and behavior |
 | --- | --- |
-| Object type | Text on opening. Text, MDI icon, static Image/SVG, Group, rectangle, rounded rectangle, circle, ellipse, line, polyline, polygon, arc. |
+| Object type | Text on opening. Text, Icon (MDI / local pack), static Image/SVG, Group, rectangle, rounded rectangle, circle, ellipse, line, polyline, polygon, arc. |
 | New object ID | Suggested `new_text`; 1–128 trimmed characters. Client rejects a current duplicate; server rechecks all IDs and scene limits. |
-| Text / MDI name / image path | Empty text means `New text`; empty icon means `mdi:home`. Image/SVG needs an existing HA-local path, e.g. `/local/art.svg` or a path relative to the main scene. Jinja strings are preserved, not executed in the browser. No asset upload/download or remote URL support is added. |
+| Text / icon name / image path | Empty text means `New text`; empty icon means `mdi:home`. Image/SVG needs an existing HA-local path, e.g. `/local/art.svg` or a path relative to the main scene. Jinja strings are preserved, not executed in the browser. No asset upload/download or remote URL support is added. |
 | Primary color | `#00bcd4`; CSS/Jinja string. Text color, icon glyph color, shape fill, or line/polyline/arc stroke. Group/image ignore this field. Invalid runtime colors fail normal preview validation. |
 | Local width/height | `100 × 60`, whole pixels 1–4096 and at most 16 MP. Used only for shapes and group local canvases, not text/icon/image layout resizing. Circle uses width for both axes and disables height. |
 | Placement | Center anchor at `50%`, `50%` in the destination parent. Adjust JSON before preview or use the property/canvas editor after saving. |
@@ -1111,3 +1111,12 @@ not run continuously per pointer event. Existing resource and freshness guards a
 | Preview draft | Also accepts the current graphical property draft, not just root positions. No settings, YAML or live output changes. |
 | During work | Keep the last successful pixels while handles move or a preview renders. A cancelled gesture restores its previous pixels and property draft. Invalid or failed previews retain edits; no automatic retry of the same failed draft. |
 | Saving | Still explicit Save properties with confirmation; moving/resizing does not auto-save. |
+
+
+### Local-pack icons (0.63.0+)
+
+Declare packs under scene-root `icon_packs` in Edit all YAML, then use the guided
+Icon type (the content field retains its MDI label) or property inspector with `my:boat` (or any configured prefix). Names
+and styles support the same Jinja as MDI. Pack registration is YAML-only; there is
+no automatic pack download/import, prefix discovery, icon catalog or frontend
+completion for local packs. [Pack setup and formats](icon-packs.md).

@@ -197,7 +197,7 @@ Do not use these room entities blindly; replace them with your own.
 - [Import animated GIF/WebP/APNG files](docs/animated-sources.md) · [Runnable import demo](examples/animated-import/scene.yaml)
 - [Animate icons/images: rotation, pulsing and movement](docs/animation.md) · [Runnable demo](examples/animated-badges.yaml)
 - [Full YAML schema and rendering behavior](docs/design.md)
-- [Examples](examples/) · [Troubleshooting](docs/troubleshooting.md)
+- [Examples](examples/) · [Local icon packs](docs/icon-packs.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ## Dashboard
 

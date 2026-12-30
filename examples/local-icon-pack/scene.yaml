@@ -1,0 +1,16 @@
+version: 1
+canvas: {width: 320, height: 120, background: '#16202a'}
+icon_packs:
+  local:
+    directory: image_compositor/local-icon-pack/icons
+  manifest:
+    manifest: image_compositor/local-icon-pack/pack.json
+layers:
+  - id: directory_badge
+    icon: local:boat
+    icon_style: {size: 40, padding: 12, color: '#ffcc00', background: '#293b4b'}
+    layout: {left: '30%', top: '50%'}
+  - id: manifest_badge
+    icon: manifest:diamond
+    icon_style: {size: 40, padding: 12, color: '#22ccbb', background: '#293b4b'}
+    layout: {left: '70%', top: '50%'}

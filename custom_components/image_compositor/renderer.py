@@ -26,6 +26,7 @@ from .const import CONTENT_TYPES
 from .dirty_regions import CanvasState, RootState, dirty_region, intersects
 from .drawing import render_shape, render_text
 from .editor_geometry import measure_canvas
+from .icon_packs import IconPackLoader
 from .icons import render_icon
 from .render_cache import (
     DEFAULT_CACHE_BYTES,
@@ -310,12 +311,19 @@ class SceneRenderer:
             for layer, _ in walk_layers(scene["layers"])
         ):
             scene = deepcopy(scene)  # Imported sequences never mutate HA's snapshot.
+        packs = IconPackLoader(self.root, scene.get("icon_packs", {}))
+        pack_icons = {}
         prepared, stats = [], {}
         total_bytes = 0
         references = 0
         all_layers = list(walk_layers(scene["layers"], scene["canvas"]))
         for layer, parent_canvas in all_layers:
             paths = []
+            if "icon" in layer and not layer["icon"].startswith("mdi:"):
+                try:
+                    pack_icons[layer["id"]] = packs.resolve(layer["icon"])
+                except (OSError, ValueError) as err:
+                    raise ValueError(f"Layer '{layer['id']}': {err}") from err
             font = layer.get("text_style", {}).get("font")
             if font:
                 font_path = asset_path(self.root, self.directory, font)
@@ -356,6 +364,10 @@ class SceneRenderer:
                     stats[path] = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
                 paths.append((path, *stats[path]))
             prepared.append((layer, paths, parent_canvas))
+        for path, stamp in packs.stats.items():
+            if path not in stats:
+                total_bytes += stamp[2]
+                stats[path] = stamp
         if total_bytes > 128 * 1024 * 1024:
             raise ValueError("Scene asset byte budget exceeded")
         key = fingerprint(
@@ -417,7 +429,9 @@ class SceneRenderer:
         self._timings["metadata_time"] = perf_counter() - started
         asset_started = perf_counter()
         imported, containers, svg_keys = {}, {}, {}
-        total_pixels = actual_bytes = 0
+        total_pixels = 0
+        actual_bytes = packs.bytes_read
+        self._asset_bytes_read += packs.bytes_read
         for layer, paths, parent in prepared:
             if (
                 "svg_elements" in layer
@@ -609,12 +623,17 @@ class SceneRenderer:
                                     style,
                                     font_path,
                                     stats.get(font_path),
+                                    pack_icons.get(layer["id"]),
                                 )
                             )
                             image = self._cache.get("layer", content_key)
                             if image is None:
                                 if "icon" in layer:
-                                    image = render_icon(layer["icon"], style)
+                                    image = render_icon(
+                                        layer["icon"],
+                                        style,
+                                        svg=pack_icons.get(layer["id"]),
+                                    )
                                 elif "text" in layer:
                                     image = render_text(
                                         layer["text"],

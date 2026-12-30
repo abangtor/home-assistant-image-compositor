@@ -384,6 +384,8 @@ class CompositorCoordinator(DataUpdateCoordinator[RenderedFrame | None]):
         snapshot = {"canvas": self.scene["canvas"], "layers": layers}
         if "animation" in self.scene:
             snapshot["animation"] = self.scene["animation"]
+        if "icon_packs" in self.scene:
+            snapshot["icon_packs"] = self.scene["icon_packs"]
         return snapshot
 
     async def _async_update_data(self):

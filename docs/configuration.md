@@ -340,6 +340,7 @@ These fields belong in the scene YAML.
 | `canvas.height` | Integer pixels | **Required** | No | `1–4096`; width × height ≤16 MP. |
 | `canvas.background` | Hex color | `#00000000` | No | `#RRGGBB` or `#RRGGBBAA`; the last pair is alpha. Quote `#` colors in YAML. Unlike icon colors, named colors and CSS expressions are not accepted here. |
 | `variables` | Mapping | `{}` | Scalar values only | Scene-wide values, evaluated in declaration order. Literal lists/maps are allowed, but nested template strings inside them are not recursively rendered. |
+| `icon_packs` | Prefix → pack mapping | Absent | No | Up to 32 local packs. Each prefix has exactly `directory` or `manifest`, a literal configuration-relative path. `mdi` is reserved. Includes merge by prefix, earlier sources win; local definitions replace that prefix. See [formats, paths and limits](icon-packs.md). |
 | `debug_show_all` | Boolean | `false` | No | Debug condition bypass for all layers/groups/children. Enabled when YAML or Configure checkbox is true; normal merge precedence. Can expose hidden artwork. Does not bypass availability or other rendering rules. |
 | `availability_mode` | `and` or `or` | `and` | No | Combine the entire YAML gate list: all true or any true. Normal merge precedence; no effect on an absent/empty list or the single UI override. |
 | `availability_template` | String or list of strings | Absent (no gate) | Yes | HA Jinja availability gate; non-empty UI availability overrides YAML. No scene/layer variables. Entries combine using `availability_mode`; errors count as false entries and are reported. Entity dependencies are watched. |
@@ -412,7 +413,7 @@ A reusable component instance uses `template` instead; see the preceding tables.
 | `layers[].id` | String | **Required** | No | Unique, nonempty identifier, 1–128 characters. It is a layer identifier, not an HA entity ID. |
 | `layers[].source` | Local path | None | Yes | One static PNG/JPEG/WebP or safe-subset SVG file. `/local/a.png` means `/config/www/a.png`; other relative paths start at the **main scene file's** directory. No remote URLs, absolute paths other than `/local/`, queries or fragments. Animated containers are rejected. |
 | `layers[].animated_source` | Local path | None | Yes | One animated GIF/WebP/APNG, 2–120 playable frames, ≤16 MP canvas / 64 MP decoded picture areas per file. Requires root `animation`; embedded holds feed sequence playback. Same confined path rules as `source`. APNG posters are excluded. See [import timing, limits and example](animated-sources.md). |
-| `layers[].icon` | `mdi:` name | None | Yes | Bundled MDI 7.4.47 icon, e.g. `mdi:fan`. No remote/custom icon packs; unknown names fail rendering. |
+| `layers[].icon` | `prefix:name` | None | Yes | Bundled `mdi:` or a configured local `icon_packs` prefix. SVG masks use existing icon styling. Unknown names/prefixes fail rendering. No remote lookup or browser JS execution. See [icon packs](icon-packs.md). |
 | `layers[].frames` | List of 2–120 local paths | None | Individual paths | Ordered static picture sequence. Same path rules as `source`; pictures must share EXIF-oriented dimensions. The list itself is not a Jinja expression. Requires a root timeline. |
 | `layers[].sequence` | Mapping | See sequence defaults | No | Valid with `frames` or `animated_source`; mode, reverse, per-picture holds and sampling guard. Imports default to embedded holds; explicit `durations` override them. |
 | `layers[].svg_elements` | ID-to-controls mapping | Absent | Control values/endpoints, not IDs | Only on a `source` SVG. 1–32 targets; static transforms/paint or animated tracks. See [complete element tables](#svg-element-controls). |
@@ -984,7 +985,7 @@ but stream traffic scales with the number of connected clients.
 | Lovelace condition `entity`, `state_not` | Backend `entity_id` and native `condition: not` nesting. |
 | `filter`, `mix-blend-mode`, `hue-rotate(...)`, `${...}` | `hue`, `saturation`, `opacity`, `blend_mode` and HA Jinja. No CSS/JS interpreter or C++ Inja engine. |
 | Layer `height`, `scale`, arbitrary CSS `transform` | Aspect-preserving `layout.width`, whole-layer `rotation`, and final output width/height settings. |
-| `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` names, or a local `.svg` source. |
+| `var(--theme-color)` / inline SVG markup / remote icon names | Literal/templated valid colors, bundled `mdi:` / configured local-pack names, or a local `.svg` source. |
 | Animated GIF/APNG/WebP as one `source` | Use `animated_source` and a root timeline. `source` remains static-only; GIF/APNG export is unsupported. |
 | Custom easing functions, per-frame Jinja, automatic state crossfades | Unsupported. Multi-point keyframes and held segments are supported in0.51; numeric layer/group tracks now have a draft-only visual timeline (0.52). |
 | Scene tap actions/navigation/visibility | Dashboard overlays/card visibility. Rendered pixels do not become interactive buttons. |

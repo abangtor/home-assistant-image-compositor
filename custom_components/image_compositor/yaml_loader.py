@@ -148,7 +148,8 @@ def compose_scene(data, sources, explicit):
     if (
         not isinstance(data, dict)
         or not any(
-            key in data for key in ("layers", "templates", "availability_template")
+            key in data
+            for key in ("layers", "templates", "availability_template", "icon_packs")
         )
         or not sources
     ):
@@ -169,6 +170,19 @@ def compose_scene(data, sources, explicit):
         templates = merge_templates(templates, data["templates"], overwrite=True)
     if templates or "templates" in data:
         data["templates"] = templates
+    packs = {}
+    for source in sources:
+        if "icon_packs" in source:
+            if not isinstance(source["icon_packs"], dict):
+                raise ValueError("Merged icon_packs must be mappings")
+            for prefix, definition in source["icon_packs"].items():
+                packs.setdefault(prefix, definition)
+    if "icon_packs" in explicit:
+        if not isinstance(data["icon_packs"], dict):
+            raise ValueError("Scene icon_packs must be a mapping")
+        packs.update(data["icon_packs"])
+    if packs or "icon_packs" in data:
+        data["icon_packs"] = packs
     variables = {}
     for source in sources:
         if "variables" in source:

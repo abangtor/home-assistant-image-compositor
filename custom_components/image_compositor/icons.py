@@ -1,13 +1,16 @@
-"""Offline, anti-aliased Material Design icon badges using a bundled font."""
+"""Offline anti-aliased font and safe SVG-mask icon badges."""
 
 import json
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from xml.etree import ElementTree as ET
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
+from .icon_packs import clean_icon_svg
 from .scene import number
+from .svg import render_svg, svg_size
 
 ASSETS = Path(__file__).parent / "assets" / "mdi"
 _FONT_LOCK = Lock()
@@ -30,12 +33,12 @@ def rgba(value, opacity=1):
     return r, g, b, round(a * number(opacity, 0, 1))
 
 
-def render_icon(name, style):
+def render_icon(name, style, *, svg=None):
     """Render an icon and optional background, independently controlling alpha."""
-    if not isinstance(name, str) or not name.startswith("mdi:"):
+    if svg is None and (not isinstance(name, str) or not name.startswith("mdi:")):
         raise ValueError("Icon must be an mdi: name, for example mdi:lightbulb")
-    point = codepoints().get(name[4:])
-    if point is None:
+    point = codepoints().get(name[4:]) if svg is None else None
+    if svg is None and point is None:
         raise ValueError(f"Unknown bundled MDI 7.4.47 icon: {name}")
     size = round(number(style["size"], 1, 512))
     padding = round(number(style["padding"], 0, 256))
@@ -72,19 +75,38 @@ def render_icon(name, style):
             image.alpha_composite(border_image)
     glyph_size = size * scale
     mask = Image.new("L", (glyph_size, glyph_size))
-    with _FONT_LOCK:
-        font = icon_font(glyph_size)
-        character = chr(point)
-        left, top, right, bottom = font.getbbox(character)
-        ImageDraw.Draw(mask).text(
-            (
-                (glyph_size - right + left) / 2 - left,
-                (glyph_size - bottom + top) / 2 - top,
-            ),
-            character,
-            font=font,
-            fill=255,
+    if svg is not None:
+        # Validate before XML inspection and before calling the native rasterizer.
+        svg = clean_icon_svg(svg)
+        markup, _, _ = svg_size(svg, 1)
+        root = ET.fromstring(markup)
+        _, _, view_width, view_height = map(
+            float, root.get("viewBox").replace(",", " ").split()
         )
+        requested = max(1, round(glyph_size * min(1, view_width / view_height)))
+        markup, width, height = svg_size(svg, requested)
+        root = ET.fromstring(markup)
+        root.set("color", "#ffffff")  # Resolve currentColor without browser CSS.
+        raster = render_svg(ET.tostring(root, encoding="unicode"), width, height)
+        raster.thumbnail((glyph_size, glyph_size), Image.Resampling.LANCZOS)
+        mask.paste(
+            raster.getchannel("A"),
+            ((glyph_size - raster.width) // 2, (glyph_size - raster.height) // 2),
+        )
+    else:
+        with _FONT_LOCK:
+            font = icon_font(glyph_size)
+            character = chr(point)
+            left, top, right, bottom = font.getbbox(character)
+            ImageDraw.Draw(mask).text(
+                (
+                    (glyph_size - right + left) / 2 - left,
+                    (glyph_size - bottom + top) / 2 - top,
+                ),
+                character,
+                font=font,
+                fill=255,
+            )
     if rotation:
         mask = mask.rotate(-rotation, resample=Image.Resampling.BICUBIC, expand=True)
         mask.thumbnail((glyph_size, glyph_size), Image.Resampling.LANCZOS)

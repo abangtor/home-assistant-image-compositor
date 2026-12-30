@@ -28,7 +28,7 @@ expansion, arbitrary custom tags and Python objects remain unsupported.
 - Optional `svg_elements` on a source SVG targets IDs with typed transforms/paint
   or timeline tracks; static XML remains safe-subset only.
 - Each layer has exactly one content field: `source` (local static raster/SVG path), `animated_source` (GIF/WebP/APNG), `icon`
-  (literal/Jinja `mdi:` name), `frames` (2–120 static picture paths), `text`,
+  (literal/Jinja `prefix:name`, bundled MDI or a configured local pack), `frames` (2–120 static picture paths), `text`,
   `shape`, or `group`. See [the drawing reference](configuration.md#text-layers). Sequence
   settings include mode/reverse/holds/skip opt-in. `icon_style` is only valid on icon layers.
   Image layer behavior is unchanged.
@@ -1175,3 +1175,16 @@ property dirty state on discard, and applies only when original field/context ma
 Cancelable path-change retains points/history on rejected Apply. Layer/reload epoch
 invalidates old point contexts. Normal property/source/pose guards authoritative.
 Timeline undo and position undo remain separate; source/Jinja fields not evaluated.
+
+
+### Local icon packs (0.63.0)
+
+Scene `icon_packs` declarations survive resolution/export and merge by prefix.
+The worker loader reads only used icons, using descriptor-based no-follow opens,
+per-file bounds and per-render manifest memoization. File stamps enter the frame
+key; SVG bytes enter layer content keys. Cached transforms/animation/output
+therefore invalidate with changed artwork. Pack reads count toward scene byte
+budgets. MDI remains font-backed; local SVGs are safe-rasterized to alpha masks,
+then colored/composited through the existing badge path. SVG metadata is discarded;
+all remaining markup is validated before native rasterization. No browser pack
+code is executed. See [configuration and supported formats](icon-packs.md).

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.0 — Generic local icon packs
+
+- Scene-root `icon_packs` registers SVG directories, SVG-file JSON maps and
+  Iconify-style body manifests under custom prefixes; MDI stays bundled/offline.
+- Existing badge colors, alpha, backgrounds, borders, rotation, groups and animation
+  apply to monochrome SVG masks. Spook `my:` files can be mapped explicitly.
+- Strict SVG validation, no-follow config confinement, file/scene budgets and
+  file-aware cache invalidation apply. No remote lookup, JS, alias or flip metadata.
+- Includes merge by prefix; definitions survive scene export and isolated previews.
+
 ## 0.62.0 — Show-all debugging
 
 - Scene-root `debug_show_all: true` or the Configure checkbox bypasses layer

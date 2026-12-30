@@ -166,7 +166,7 @@ A layer must have **exactly one of `source`, `icon`, `frames`, `text`, `shape`, 
 See [text/drawing/SVG/groups](drawing.md) for the new content types.
 See [picture sequences](picture-sequences.md) for multi-image animation. Icons unknown to the bundled
 version produce a useful render error and preserve the last good image. Arbitrary
-Safe static SVGs are supported through `source`; remote icon lookups and custom icon packs are not.
+Safe static SVGs are supported through `source`; [local SVG icon packs](icon-packs.md) are also supported through `icon`. Remote icon lookup and browser-only JS packs are not.
 See [examples/icon-badges.yaml](../examples/icon-badges.yaml) for a complete scene.
 
 

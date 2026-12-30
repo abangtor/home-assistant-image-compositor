@@ -14,6 +14,7 @@ from .animation import (
     validate_animation,
 )
 from .availability import availability_templates
+from .icon_packs import validate_icon_packs
 from .numeric import number as number
 from .svg_elements import SVG_ELEMENTS
 from .template_library import expand_templates
@@ -251,6 +252,7 @@ SCENE = vol.Schema(
         },
         vol.Optional("variables", default=dict): VARIABLES,
         vol.Optional("watch_entities", default=list): [str],
+        vol.Optional("icon_packs"): validate_icon_packs,
         vol.Optional("availability_template"): availability_templates,
         vol.Optional("availability_mode"): vol.In(("and", "or")),
         vol.Optional("debug_show_all"): bool,
